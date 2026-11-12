@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
@@ -19,22 +19,17 @@ interface BookingCheckoutProps {
   onBack: () => void;
 }
 
-type Method = "card" | "momo";
+type Method = "card" | "ghana";
 
 const property = rooms[0];
-/** "off" hides MoMo; "sandbox" enables it with MTN's test numbers. Set at build time. */
-const MOMO_MODE = process.env.NEXT_PUBLIC_MOMO_MODE ?? "off";
-const MOMO_ENABLED = MOMO_MODE === "sandbox" || MOMO_MODE === "live";
-const POLL_MS = 4000;
-const POLL_LIMIT_MS = 6 * 60_000;
+/**
+ * Paystack (MoMo on any network, Ghana cards). "off" shows it as coming soon;
+ * "test" adds a test-mode note. Set at build time.
+ */
+const PAYSTACK_MODE = process.env.NEXT_PUBLIC_PAYSTACK_MODE ?? "off";
+const PAYSTACK_ENABLED = PAYSTACK_MODE === "test" || PAYSTACK_MODE === "live";
 
-interface MomoWait {
-  bookingId: string;
-  eventId: string;
-  number: string;
-}
-
-/** MoMo always charges in cedis, whatever currency the site is showing. */
+/** Paystack always charges in cedis, whatever currency the site is showing. */
 function formatGhs(amount: number): string {
   return `GH₵${amount.toLocaleString("en-US")}`;
 }
@@ -67,55 +62,9 @@ export function BookingCheckout({
   const [phone, setPhone] = useState("");
   const [guests, setGuests] = useState(Math.min(2, maxGuests));
   const [method, setMethod] = useState<Method>("card");
-  const [momoNumber, setMomoNumber] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [momoWait, setMomoWait] = useState<MomoWait | null>(null);
-
-  // While waiting for MoMo approval, ask the server every few seconds.
-  useEffect(() => {
-    if (!momoWait) return;
-    let stopped = false;
-    const started = Date.now();
-    let timer: ReturnType<typeof setTimeout>;
-
-    async function poll() {
-      try {
-        const res = await fetch(
-          `/api/booking/status?b=${momoWait!.bookingId}&e=${momoWait!.eventId}`,
-          { cache: "no-store" }
-        );
-        const data = await res.json();
-        if (stopped) return;
-        if (data.status === "confirmed") {
-          window.location.assign(`/reserve/confirmed?b=${momoWait!.bookingId}&e=${momoWait!.eventId}`);
-          return;
-        }
-        if (data.status === "failed") {
-          setMomoWait(null);
-          setSubmitting(false);
-          setError(data.message ?? "The MoMo payment didn't go through. Nothing was charged.");
-          return;
-        }
-      } catch {
-        // Network blip: keep polling.
-      }
-      if (Date.now() - started > POLL_LIMIT_MS) {
-        setMomoWait(null);
-        setSubmitting(false);
-        setError("We didn't hear back from MTN in time. If you approved the payment, message us on WhatsApp and we'll confirm it.");
-        return;
-      }
-      timer = setTimeout(poll, POLL_MS);
-    }
-
-    timer = setTimeout(poll, POLL_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [momoWait]);
 
   const label = cn(
     "block font-body text-[10px] font-medium uppercase tracking-[0.2em]",
@@ -145,15 +94,10 @@ export function BookingCheckout({
           phone,
           guests,
           method,
-          momoNumber: method === "momo" ? momoNumber : undefined,
           website,
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.momo) {
-        setMomoWait({ ...data.momo, number: momoNumber });
-        return;
-      }
       if (!res.ok || !data.url) {
         setError(data.error ?? "Something went wrong. Please try again.");
         setSubmitting(false);
@@ -199,38 +143,6 @@ export function BookingCheckout({
       </span>
     </label>
   );
-
-  if (momoWait) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        // The form is taller than this screen; bring the instructions into view.
-        ref={(el) => el?.scrollIntoView({ block: "center", behavior: "smooth" })}
-        className={cn("font-body", isDark ? "text-cream" : "text-black")}
-      >
-        <span className={label}>MTN Mobile Money</span>
-        <h3 className="mt-3 font-heading text-h3 font-light">Approve on your phone</h3>
-        <p className={cn("mt-3 text-small", isDark ? "text-cream/70" : "text-gray")}>
-          We&apos;ve sent a payment request for <strong>{formatGhs(totalGhs)}</strong> to{" "}
-          <strong>{momoWait.number}</strong>. Enter your MoMo PIN on your phone to confirm.
-        </p>
-        <p className={cn("mt-3 text-xs", isDark ? "text-cream/50" : "text-gray")}>
-          No prompt? Dial <strong>*170#</strong>, choose <strong>My Wallet</strong>, then{" "}
-          <strong>My Approvals</strong>.
-        </p>
-        <div className="mt-6 flex items-center gap-3 text-xs">
-          <span
-            className={cn(
-              "h-4 w-4 animate-spin rounded-full border-2 border-t-transparent",
-              isDark ? "border-cream/60" : "border-green"
-            )}
-          />
-          <span className={isDark ? "text-cream/60" : "text-gray"}>Waiting for approval… keep this page open.</span>
-        </div>
-      </div>
-    );
-  }
 
   return (
     // The id is how the hub tells a reservation from the contact form: the
@@ -315,38 +227,23 @@ export function BookingCheckout({
         <div className="mt-3 space-y-2">
           {methodOption(
             "card",
-            "Credit or debit card",
+            "International card",
             `Visa, Mastercard, Amex, Apple Pay · charged in USD (about $${approxUsd.toLocaleString("en-US")})`
           )}
           {methodOption(
-            "momo",
-            "MTN Mobile Money",
-            MOMO_ENABLED
-              ? `Pay ${formatGhs(totalGhs)} from your MTN wallet · approve with your PIN`
+            "ghana",
+            "Mobile Money or Ghana card",
+            PAYSTACK_ENABLED
+              ? `MTN, Telecel or AirtelTigo MoMo, or a Ghana-issued card · charged in cedis (${formatGhs(totalGhs)})`
               : "Coming soon",
-            !MOMO_ENABLED
+            !PAYSTACK_ENABLED
           )}
         </div>
 
-        {method === "momo" && (
-          <div className="mt-4 block">
-            <label htmlFor="booking-momo" className={label}>MTN MoMo number to charge</label>
-            <PhoneInput
-              id="booking-momo"
-              required
-              fixedCountry="GH"
-              isDark={isDark}
-              inputClassName={input}
-              autoComplete="off"
-              placeholder="24 123 4567"
-              onChange={setMomoNumber}
-            />
-            {MOMO_MODE === "sandbox" && (
-              <span className={cn("mt-1.5 block font-body text-[11px]", isDark ? "text-amber-200/70" : "text-amber-700")}>
-                Sandbox: any number succeeds. 46733123450 fails, 46733123451 is declined.
-              </span>
-            )}
-          </div>
+        {method === "ghana" && PAYSTACK_MODE === "test" && (
+          <span className={cn("mt-3 block font-body text-[11px]", isDark ? "text-amber-200/70" : "text-amber-700")}>
+            Test mode: Paystack shows test numbers and cards, and no real money is taken.
+          </span>
         )}
       </fieldset>
 
@@ -371,13 +268,11 @@ export function BookingCheckout({
       >
         {submitting
           ? "Holding your dates…"
-          : method === "momo"
-            ? "Send MoMo payment request"
-            : "Continue to secure payment"}
+          : "Continue to secure payment"}
       </button>
       <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
-        {method === "momo"
-          ? "MTN will ask you to approve the payment on your phone. Your dates are held for 10 minutes."
+        {method === "ghana"
+          ? "You'll pay on Paystack's secure page. Your dates are held for 30 minutes."
           : "You'll pay on Stripe's secure page. Your dates are held for 30 minutes."}
       </p>
       <BookingHelp href={whatsappUrl} isDark={isDark} />

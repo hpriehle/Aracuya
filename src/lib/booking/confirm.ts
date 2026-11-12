@@ -1,4 +1,5 @@
-// Turning a paid Stripe Checkout session into a confirmed booking.
+// Turning a paid Stripe Checkout session or Paystack transaction into a
+// confirmed booking.
 // Called from the webhook and from the confirmation page (whichever runs
 // first); confirmBooking() is idempotent so emails go out once.
 
@@ -6,9 +7,14 @@ import type Stripe from "stripe";
 import { confirmBooking, getEvent, releaseHold, type BookingProps } from "./calendar";
 import { sendBookingEmails, sendOwnerAlert } from "./email";
 import { ghlBookingConfirmed } from "./ghl-booking";
-import { reportReferralBooking } from "./referral-report";
+import { reportPaystackReferralBooking, reportReferralBooking } from "./referral-report";
 import { isStripeTestMode } from "@/lib/payments/stripe";
-import { getRequestToPayStatus, isMomoSandbox, momoFailureMessage } from "@/lib/payments/momo";
+import {
+  isPaystackTestMode,
+  paystackPaidLabel,
+  transactionMetadata,
+  type PaystackTransaction,
+} from "@/lib/payments/paystack";
 
 export function paidLabel(session: Stripe.Checkout.Session): string {
   const amount = (session.amount_total ?? 0) / 100;
@@ -66,49 +72,73 @@ export async function releaseStripeSession(session: Stripe.Checkout.Session): Pr
   if (eventId) await releaseHold(eventId);
 }
 
-export type MomoBookingState =
-  | { status: "confirmed" }
-  | { status: "pending" }
-  | { status: "failed"; message: string };
-
 /**
- * Settle a MoMo booking by asking MTN for the payment status. Used by the
- * widget's polling and by MTN's callback (whose body is never trusted).
- * Idempotent: confirmBooking() only emails the first time.
+ * Turn a Paystack payment into a confirmed booking. Called from the webhook
+ * and from the confirmation page (whichever runs first) with a transaction
+ * fetched from Paystack's API, never one taken from a request body.
+ * Returns the booking, or null when it wasn't paid or needs a human.
  */
-export async function checkMomoBooking(eventId: string, bookingId: string): Promise<MomoBookingState> {
+export async function finalizePaystackTransaction(tx: PaystackTransaction): Promise<BookingProps | null> {
+  if (tx.status !== "success") return null;
+  const m = transactionMetadata(tx);
+  const eventId = m.eventId;
+  if (!eventId) return null;
+
+  const label = paystackPaidLabel(tx);
+  // A Google error throws, so the webhook answers 500 and Paystack retries
+  // instead of the owner getting a false "no hold" alert.
   const event = await getEvent(eventId);
   const props = event?.extendedProperties?.private;
-  if (!event || props?.bookingId !== bookingId) {
-    return { status: "failed", message: "This booking request has expired. Please start again." };
-  }
-  if (props.status === "confirmed") return { status: "confirmed" };
-  if (props.provider !== "momo" || !props.paymentRef) return { status: "pending" };
+  if (props?.status === "confirmed" && props.bookingId === m.bookingId) return props;
 
-  const result = await getRequestToPayStatus(props.paymentRef);
+  const alertOwner = (problem: string, explanation: string) =>
+    sendOwnerAlert(`paid booking ${m.bookingId} ${problem}`, [
+      explanation,
+      "Check the calendar, add the booking by hand, or refund in Paystack.",
+      "",
+      `Booking: ${m.bookingId}`,
+      `Stay: ${m.checkIn} → ${m.checkOut}`,
+      `Rooms: ${m.roomsLabel}`,
+      `Guest: ${m.guestName} (${tx.customer?.email ?? "no email"}, ${m.guestPhone})`,
+      `Paid: ${label}`,
+      `Paystack reference: ${tx.reference}`,
+    ]);
 
-  if (result.status === "SUCCESSFUL") {
-    const label = `GH₵${Number(props.totalGhs).toLocaleString("en-US")} by MTN MoMo${isMomoSandbox() ? " (sandbox)" : ""}`;
-    const { newlyConfirmed, props: confirmed } = await confirmBooking(eventId, {
-      paymentRef: result.financialTransactionId || props.paymentRef,
-      paidLabel: label,
-    });
-    if (newlyConfirmed) {
-      await ghlBookingConfirmed(confirmed, label, isMomoSandbox());
-      await sendBookingEmails(confirmed, label, isMomoSandbox());
-    }
-    return { status: "confirmed" };
-  }
-
-  if (result.status === "FAILED") {
-    await releaseHold(eventId);
-    return { status: "failed", message: momoFailureMessage(result.reason) };
+  if (!event || !props || props.bookingId !== m.bookingId || props.status !== "hold") {
+    console.error("[booking] paid Paystack transaction without a hold", tx.reference);
+    await alertOwner("has no calendar hold", "A guest paid, but their calendar hold no longer exists, so the dates are NOT blocked.");
+    return null;
   }
 
-  // Still waiting for the guest to approve. Give up once the hold runs out.
-  if (new Date(props.expiresAt ?? 0).getTime() <= Date.now()) {
-    await releaseHold(eventId);
-    return { status: "failed", message: momoFailureMessage("EXPIRED") };
+  const expected = Math.round(Number(props.totalGhs) * 100);
+  if (tx.currency !== "GHS" || tx.amount < expected) {
+    console.error("[booking] Paystack amount mismatch", tx.reference, tx.currency, tx.amount, expected);
+    await alertOwner("paid the wrong amount", `Expected GH₵${props.totalGhs}; Paystack received ${label}. The booking was NOT confirmed.`);
+    return null;
   }
-  return { status: "pending" };
+
+  // Paystack's page has no time limit. Once the hold has run out the dates
+  // stop counting as taken, so someone else may have booked them since.
+  const paidAt = Date.parse(tx.paid_at ?? "") || Date.now();
+  if (props.expiresAt && paidAt > Date.parse(props.expiresAt)) {
+    console.error("[booking] Paystack payment after the hold expired", tx.reference);
+    await alertOwner(
+      "arrived after the hold expired",
+      "A guest paid after their 30-minute hold ran out. The dates may have been booked by someone else since, so this booking was NOT confirmed automatically."
+    );
+    return null;
+  }
+
+  const { newlyConfirmed, props: confirmed } = await confirmBooking(eventId, {
+    paymentRef: tx.reference,
+    paidLabel: label,
+  });
+  if (newlyConfirmed) {
+    // The Abeiku report runs alongside the guest notices; it never throws.
+    const referral = reportPaystackReferralBooking(tx);
+    await ghlBookingConfirmed(confirmed, label, isPaystackTestMode());
+    await sendBookingEmails(confirmed, label, isPaystackTestMode());
+    await referral;
+  }
+  return confirmed;
 }

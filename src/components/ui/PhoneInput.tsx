@@ -26,7 +26,7 @@ interface PhoneInputProps {
   inputClassName: string;
   isDark: boolean;
   defaultCountry?: CountryCode;
-  /** Lock the country (e.g. MTN MoMo is Ghana-only). */
+  /** Lock the country (e.g. a Ghana-only number). */
   fixedCountry?: CountryCode;
   required?: boolean;
   placeholder?: string;

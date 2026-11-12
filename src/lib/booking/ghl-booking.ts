@@ -9,7 +9,7 @@
 //   website booking confirmed  paid; removed and re-added on every booking so
 //                              "tag added" fires again for returning guests
 //
-// Test payments (Stripe test mode, MoMo sandbox) are skipped unless
+// Test payments (Stripe or Paystack test mode) are skipped unless
 // GHL_SYNC_TEST_BOOKINGS=on, and are then tagged "test booking".
 // Never throws: a GHL outage must not break a booking.
 

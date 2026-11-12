@@ -2,6 +2,50 @@
 
 Status: draft, 2026-11-03. Build in the Aracuya site now and move it to Abeiku later.
 
+## Update 2026-11-12: Paystack replaces MTN MoMo direct
+
+The Ghana business (a sole proprietorship) is registered, so local payments go
+through **Paystack**: Mobile Money on every network (MTN, Telecel, AirtelTigo)
+and Ghana-issued cards, charged in GHS on Paystack's hosted page. Stripe stays
+for international cards. The MTN-direct code (`momo.ts`, `/api/momo/callback`,
+`/api/booking/status`, the phone-approval screen) is removed; it is still in
+git history and in Abeiku. Sections below that describe MTN direct are history.
+
+How it works:
+- Checkout option "Mobile Money or Ghana card" → `POST /api/booking` with
+  `method: "ghana"` → 30-minute hold → `transaction/initialize` (reference =
+  booking ID) → guest pays on Paystack → back to `/reserve/confirmed?reference=`.
+- `/api/paystack/webhook` (signed with the secret key) and the confirmation page
+  both re-fetch the transaction from Paystack and confirm the hold; whichever
+  runs first wins, emails go out once.
+- A confirmed Paystack booking is reported to Abeiku exactly like a card one
+  (`reportPaystackReferralBooking`, same contract): `amount_paid` and
+  `currency` are the GH₵ paid, `room_total_usd` is the total converted at the
+  rate when the guest started paying. Failure never breaks a booking.
+- Paystack's page never expires. A payment that lands after the hold ran out,
+  for the wrong amount, or without a hold is **not** confirmed; the owner gets
+  an alert and the guest is told it's being confirmed by hand.
+- Paystack's "Cancel payment" link goes to `/api/booking/cancel`, which frees
+  the dates. Holds abandoned by closing the tab stop counting after 30 minutes
+  but stay in Google Calendar (as Stripe's do until Stripe's expiry webhook).
+
+Go-live checklist:
+1. Sign up at paystack.com as a registered business (sole proprietorship):
+   Certificate of Registration, owner's Ghana Card, TIN, payout account in a
+   matching name, Ghana Post GPS address. Turn on Mobile Money and Cards.
+2. Test key: `bash scripts/set-paystack-key.sh`, then
+   `NEXT_PUBLIC_PAYSTACK_MODE=test` in `.env.local`. Test with Paystack's test
+   MoMo numbers and cards on a deploy preview
+   (`bash scripts/push-netlify-env.sh preview`).
+3. Paystack dashboard → Settings → API Keys & Webhooks: webhook URL
+   `https://aracuya.com/api/paystack/webhook` (test and live).
+4. Once activated: `bash scripts/set-paystack-key.sh .env.production.local`
+   with the live key, `bash scripts/push-netlify-env.sh production
+   .env.production.local`, merge, redeploy. The push script sets
+   `NEXT_PUBLIC_PAYSTACK_MODE=live` from the key; without a live key it sets
+   `off` and the option shows "Coming soon".
+5. Remove the old `MOMO_*` and `NEXT_PUBLIC_MOMO_MODE` variables from Netlify.
+
 ## Decisions made
 
 | Topic | Decision |
