@@ -211,6 +211,8 @@ export interface BookingDetails {
   totalGhs: number;
   provider: "stripe" | "paystack";
   referral?: string;
+  /** Browser details for the Meta Purchase event (metaBrowserProps). */
+  meta?: BookingProps;
 }
 
 export type BookingProps = Record<string, string>;
@@ -309,6 +311,7 @@ export async function createHold(
     guests: String(d.guests),
     roomsLabel: d.roomsLabel,
     ...(d.referral ? { referral: d.referral.slice(0, 60) } : {}),
+    ...d.meta,
   };
 
   const hold = await insertEvent({

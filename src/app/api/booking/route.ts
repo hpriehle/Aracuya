@@ -15,6 +15,7 @@ import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { rooms as roomData } from "@/data/rooms";
 import { rangeFits } from "@/lib/booking/availability";
 import { REF_COOKIE, parseRefCode } from "@/lib/referral";
+import { metaBrowserProps } from "@/lib/meta/capi";
 import {
   CalendarNotConfiguredError,
   SoldOutError,
@@ -127,6 +128,7 @@ export async function POST(request: NextRequest) {
       totalGhs: q.totalGhs,
       provider: method === "card" ? "stripe" : "paystack",
       referral: parseRefCode(request.cookies.get(REF_COOKIE)?.value) ?? undefined,
+      meta: metaBrowserProps(request),
     };
 
     if (method === "ghana") {

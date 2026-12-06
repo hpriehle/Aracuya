@@ -8,6 +8,7 @@ import { confirmBooking, getEvent, releaseHold, type BookingProps } from "./cale
 import { sendBookingEmails, sendOwnerAlert } from "./email";
 import { ghlBookingConfirmed } from "./ghl-booking";
 import { reportPaystackReferralBooking, reportReferralBooking } from "./referral-report";
+import { sendMetaPurchase } from "@/lib/meta/capi";
 import { isStripeTestMode } from "@/lib/payments/stripe";
 import {
   isPaystackTestMode,
@@ -42,9 +43,15 @@ export async function finalizeStripeSession(
     if (newlyConfirmed) {
       // The Abeiku report runs alongside the guest notices; it never throws.
       const referral = reportReferralBooking(session);
+      const meta = sendMetaPurchase(props, {
+        value: (session.amount_total ?? 0) / 100,
+        currency: (session.currency ?? "usd").toUpperCase(),
+        test: isStripeTestMode(),
+      });
       await ghlBookingConfirmed(props, label, isStripeTestMode());
       await sendBookingEmails(props, label, isStripeTestMode());
       await referral;
+      await meta;
     }
     return props;
   } catch (err) {
@@ -136,9 +143,15 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
   if (newlyConfirmed) {
     // The Abeiku report runs alongside the guest notices; it never throws.
     const referral = reportPaystackReferralBooking(tx);
+    const meta = sendMetaPurchase(confirmed, {
+      value: tx.amount / 100,
+      currency: tx.currency,
+      test: isPaystackTestMode(),
+    });
     await ghlBookingConfirmed(confirmed, label, isPaystackTestMode());
     await sendBookingEmails(confirmed, label, isPaystackTestMode());
     await referral;
+    await meta;
   }
   return confirmed;
 }

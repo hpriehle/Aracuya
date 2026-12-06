@@ -3,9 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { finalizePaystackTransaction, finalizeStripeSession, paidLabel } from "@/lib/booking/confirm";
-import { getStripe } from "@/lib/payments/stripe";
-import { paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
+import { getStripe, isStripeTestMode } from "@/lib/payments/stripe";
+import { isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
+import { metaPurchaseSkipped } from "@/lib/meta/capi";
+import { MetaEvent } from "@/lib/meta/pixel";
 
 export const metadata: Metadata = {
   title: "Booking confirmed",
@@ -44,6 +46,8 @@ async function loadPaystackBooking(reference: string) {
       totalGhs: Number(m.totalGhs),
       paid_label: paystackPaidLabel(tx),
       receiptNote: `Paystack will email a receipt to ${tx.customer?.email ?? "you"}.`,
+      // Same value, currency and id as the server-side Purchase (finalizePaystackTransaction).
+      purchase: { value: tx.amount / 100, currency: tx.currency, test: isPaystackTestMode() },
     };
   } catch (err) {
     console.error("[reserve/confirmed] paystack", err);
@@ -71,6 +75,12 @@ async function loadBooking(sessionId: string | undefined) {
       totalGhs: Number(m.totalGhs),
       paid_label: paidLabel(session),
       receiptNote: `A receipt is on its way to ${session.customer_details?.email ?? session.customer_email ?? "your email"}.`,
+      // Same value, currency and id as the server-side Purchase (finalizeStripeSession).
+      purchase: {
+        value: (session.amount_total ?? 0) / 100,
+        currency: (session.currency ?? "usd").toUpperCase(),
+        test: isStripeTestMode(),
+      },
     };
   } catch (err) {
     console.error("[reserve/confirmed]", err);
@@ -106,6 +116,13 @@ export default async function ConfirmedPage({
         <div className="w-full max-w-md rounded-lg border border-white/10 bg-white/5 p-6 text-cream backdrop-blur-xl md:p-8">
           {booking?.paid ? (
             <>
+              {booking.confirmed && !metaPurchaseSkipped(booking.purchase.test) && (
+                <MetaEvent
+                  name="Purchase"
+                  params={{ value: booking.purchase.value, currency: booking.purchase.currency }}
+                  eventId={booking.bookingId}
+                />
+              )}
               <span className="block font-body text-[10px] font-medium uppercase tracking-[0.2em] text-cream/50">
                 Booking {booking.bookingId}
               </span>
