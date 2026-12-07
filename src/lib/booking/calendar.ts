@@ -15,7 +15,7 @@
 //   BOOKING_CALENDAR_WRITES=on|off
 //                         Whether holds/bookings are written to the real calendar.
 //                         Default: real payments yes, test payments (Stripe test
-//                         mode, MoMo sandbox) no, so testing never blocks real
+//                         mode, Paystack test mode) no, so testing never blocks real
 //                         dates. In-memory bookings still count in availability.
 
 import { randomUUID } from "node:crypto";
@@ -59,7 +59,7 @@ export function isMockCalendar(): boolean {
 
 /**
  * Whether a booking goes to the real Google Calendar. Test payments
- * (Stripe test mode, MoMo sandbox) stay in memory unless
+ * (Stripe or Paystack test mode) stay in memory unless
  * BOOKING_CALENDAR_WRITES=on; BOOKING_CALENDAR_WRITES=off keeps everything in memory.
  */
 function writesToGoogle(testPayment: boolean): boolean {
@@ -209,7 +209,7 @@ export interface BookingDetails {
   guestPhone: string;
   guests: number;
   totalGhs: number;
-  provider: "stripe" | "momo";
+  provider: "stripe" | "paystack";
   referral?: string;
 }
 
@@ -224,7 +224,7 @@ function bookingDescription(d: BookingDetails, extra: string[] = []): string {
     `Guests: ${d.guests}`,
     `Rooms: ${d.roomsLabel}`,
     `Total: GH₵${d.totalGhs.toLocaleString("en-US")}`,
-    `Payment: ${d.provider === "stripe" ? "card (Stripe)" : "MTN MoMo"}`,
+    `Payment: ${d.provider === "stripe" ? "card (Stripe)" : "MoMo or Ghana card (Paystack)"}`,
     ...(d.referral ? [`Referral: ${d.referral}`] : []),
     ...extra,
   ].join("\n");

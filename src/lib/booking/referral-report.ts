@@ -11,6 +11,7 @@
 // on Abeiku being up.
 
 import type Stripe from "stripe";
+import { transactionMetadata, type PaystackTransaction } from "@/lib/payments/paystack";
 
 const DEFAULT_URL = "https://abeiku.com/api/public/referral/aracuya/booking";
 const TIMEOUT_MS = 5_000;
@@ -23,8 +24,12 @@ export interface ReferralReport {
   check_in: string | null;
   check_out: string | null;
   nights: number | null;
-  /** Nights only, in USD. Aracuya adds no fees today, so it equals amount_paid. */
-  room_total_usd: number;
+  /**
+   * Nights only, in USD. Aracuya adds no fees today, so for a card (USD) it
+   * equals amount_paid. Paystack is paid in GH₵: this is the total converted
+   * at the rate when the guest started paying, or null if no rate was known.
+   */
+  room_total_usd: number | null;
   total_ghs: number | null;
   ghs_per_usd: number | null;
   amount_paid: number;
@@ -74,11 +79,43 @@ export function buildReferralReport(
   };
 }
 
-export async function reportReferralBooking(session: Stripe.Checkout.Session): Promise<void> {
+/** The report for a paid Paystack transaction (GH₵), or null if it carries no booking. */
+export function buildPaystackReferralReport(
+  tx: PaystackTransaction,
+  paidAt: Date = new Date()
+): ReferralReport | null {
+  const m = transactionMetadata(tx);
+  if (!m.bookingId) return null;
+  const totalGhs = num(m.totalGhs);
+  const ghsPerUsd = num(m.ghsPerUsd);
+  return {
+    event: "paid",
+    booking_ref: m.bookingId,
+    ref_code: m.refCode || null,
+    check_in: m.checkIn || null,
+    check_out: m.checkOut || null,
+    nights: num(m.nights),
+    room_total_usd: totalGhs && ghsPerUsd ? Math.round((totalGhs / ghsPerUsd) * 100) / 100 : null,
+    total_ghs: totalGhs,
+    ghs_per_usd: ghsPerUsd,
+    amount_paid: tx.amount / 100,
+    currency: tx.currency.toLowerCase(),
+    paid_at: paidAt.toISOString(),
+    guest_name: m.guestName || null,
+    guest_email: tx.customer?.email || null,
+    guest_phone: m.guestPhone || null,
+    room: m.rooms ? { id: m.rooms, name: m.roomsLabel || m.rooms } : null,
+    rooms_count: num(m.rooms),
+    guests: num(m.guests),
+  };
+}
+
+/** `build` runs inside the try: a malformed payment must not break the booking either. */
+async function send(build: () => ReferralReport | null, bookingRef: string | undefined): Promise<void> {
   try {
     const secret = process.env.ABEIKU_REFERRAL_SECRET;
     if (!secret) return;
-    const report = buildReferralReport(session);
+    const report = build();
     if (!report) return;
 
     const res = await fetch(process.env.ABEIKU_REFERRAL_URL || DEFAULT_URL, {
@@ -92,6 +129,14 @@ export async function reportReferralBooking(session: Stripe.Checkout.Session): P
       console.error("[referral] Abeiku report failed", report.booking_ref, res.status);
     }
   } catch (err) {
-    console.error("[referral] Abeiku report failed", session.metadata?.bookingId, err);
+    console.error("[referral] Abeiku report failed", bookingRef, err);
   }
+}
+
+export function reportReferralBooking(session: Stripe.Checkout.Session): Promise<void> {
+  return send(() => buildReferralReport(session), session.metadata?.bookingId);
+}
+
+export function reportPaystackReferralBooking(tx: PaystackTransaction): Promise<void> {
+  return send(() => buildPaystackReferralReport(tx), tx.reference);
 }

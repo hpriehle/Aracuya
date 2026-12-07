@@ -14,7 +14,7 @@ const ghlBookingConfirmed = vi.fn(async () => {});
 vi.mock("@/lib/booking/calendar", () => ({ confirmBooking, releaseHold, getEvent: vi.fn() }));
 vi.mock("@/lib/booking/email", () => ({ sendBookingEmails, sendOwnerAlert: vi.fn(async () => {}) }));
 vi.mock("@/lib/booking/ghl-booking", () => ({ ghlBookingConfirmed }));
-vi.mock("@/lib/payments/momo", () => ({}));
+
 
 const { POST } = await import("./route");
 

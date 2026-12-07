@@ -2,10 +2,9 @@ import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { WHATSAPP_NUMBER } from "@/data/rooms";
-import { checkMomoBooking, finalizeStripeSession, paidLabel } from "@/lib/booking/confirm";
-import { getEvent } from "@/lib/booking/calendar";
-import { eachNight } from "@/lib/booking/availability";
+import { finalizePaystackTransaction, finalizeStripeSession, paidLabel } from "@/lib/booking/confirm";
 import { getStripe } from "@/lib/payments/stripe";
+import { paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 
 export const metadata: Metadata = {
@@ -25,26 +24,29 @@ function formatDate(date: string): string {
   });
 }
 
-/** MoMo bookings: the widget redirects here with ?b=&e= once MTN confirms. */
-async function loadMomoBooking(bookingId: string, eventId: string) {
+/** Paystack bookings: Paystack sends the guest back with ?reference=<bookingId>. */
+async function loadPaystackBooking(reference: string) {
   try {
-    const state = await checkMomoBooking(eventId, bookingId);
-    if (state.status !== "confirmed") return { paid: false as const };
-    const p = (await getEvent(eventId))?.extendedProperties?.private ?? {};
+    const tx = await verifyTransaction(reference);
+    if (tx.status !== "success") return { paid: false as const };
+    // The webhook normally confirms first; this covers it arriving late.
+    // null = paid but needs a human (hold gone or expired); the owner has been alerted.
+    const confirmed = (await finalizePaystackTransaction(tx)) !== null;
+    const m = transactionMetadata(tx);
     return {
       paid: true as const,
-      confirmed: true,
-      bookingId: p.bookingId,
-      roomsLabel: p.roomsLabel,
-      checkIn: p.checkIn,
-      checkOut: p.checkOut,
-      nights: String(eachNight(p.checkIn, p.checkOut).length),
-      totalGhs: Number(p.totalGhs),
-      paid_label: p.paid ?? "MTN MoMo",
-      receiptNote: "MTN will send you an SMS receipt.",
+      confirmed,
+      bookingId: m.bookingId,
+      roomsLabel: m.roomsLabel,
+      checkIn: m.checkIn,
+      checkOut: m.checkOut,
+      nights: m.nights,
+      totalGhs: Number(m.totalGhs),
+      paid_label: paystackPaidLabel(tx),
+      receiptNote: `Paystack will email a receipt to ${tx.customer?.email ?? "you"}.`,
     };
   } catch (err) {
-    console.error("[reserve/confirmed] momo", err);
+    console.error("[reserve/confirmed] paystack", err);
     return null;
   }
 }
@@ -79,11 +81,13 @@ async function loadBooking(sessionId: string | undefined) {
 export default async function ConfirmedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string; b?: string; e?: string }>;
+  searchParams: Promise<{ session_id?: string; reference?: string }>;
 }) {
-  const { session_id, b, e } = await searchParams;
+  const { session_id, reference } = await searchParams;
   const booking =
-    b && e && /^ARC-[0-9A-F]{8}$/.test(b) ? await loadMomoBooking(b, e) : await loadBooking(session_id);
+    reference && /^ARC-[0-9A-F]{8}$/.test(reference)
+      ? await loadPaystackBooking(reference)
+      : await loadBooking(session_id);
 
   return (
     <section className="relative min-h-dvh w-full overflow-hidden">
