@@ -5,6 +5,7 @@ import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CurrencyProvider } from "@/context/CurrencyContext";
+import { MetaPageView } from "@/lib/meta/pixel";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -101,6 +102,8 @@ export default function RootLayout({
     ],
   };
 
+  const pixelId = process.env.META_PIXEL_ID;
+
   return (
     <html lang="en">
       <head>
@@ -117,6 +120,18 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
+        {/* Meta Pixel, only when META_PIXEL_ID is set. A plain inline tag so
+            fbq exists before any component tracks an event. */}
+        {pixelId && (
+          <>
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${JSON.stringify(pixelId)});`,
+              }}
+            />
+            <MetaPageView />
+          </>
+        )}
         <noscript>
           <style>{`.opacity-0 { opacity: 1 !important; }`}</style>
         </noscript>

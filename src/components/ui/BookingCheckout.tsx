@@ -1,5 +1,6 @@
 "use client";
 
+import { trackMeta } from "@/lib/meta/pixel";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { rooms } from "@/data/rooms";
@@ -81,6 +82,7 @@ export function BookingCheckout({
     e.preventDefault();
     setError("");
     setSubmitting(true);
+    trackMeta("InitiateCheckout");
     try {
       const res = await fetch("/api/booking", {
         method: "POST",

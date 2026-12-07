@@ -1,3 +1,4 @@
+import { MetaEvent } from "@/lib/meta/pixel";
 import { Metadata } from "next";
 import Image from "next/image";
 import { BookingWidget } from "@/components/ui/BookingWidget";
@@ -40,6 +41,7 @@ export default async function ReservePage({
 
   return (
     <section className="relative min-h-dvh w-full overflow-hidden">
+      <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
       <div className="absolute inset-0 bg-black/50 z-10" />
 
       <Image
