@@ -2,7 +2,7 @@
 //
 //   node --env-file=.env.local scripts/paystack-test-link.mjs --stub   # stand-in for Abeiku, logs each report
 //   npx next dev -p 3210                                               # the site, same .env.local
-//   node --env-file=.env.local scripts/paystack-test-link.mjs          # prints a checkout URL + booking_ref
+//   BASE_URL=http://localhost:3210 node --env-file=.env.local scripts/paystack-test-link.mjs   # prints a checkout URL + booking_ref
 //
 // .env.local: PAYSTACK_SECRET_KEY=sk_test_..., NEXT_PUBLIC_PAYSTACK_MODE=test,
 //   ABEIKU_REFERRAL_SECRET=anything, ABEIKU_REFERRAL_URL=http://127.0.0.1:4010/booking,
@@ -16,7 +16,9 @@ import { createServer } from "node:http";
 
 // BASE_URL: the site to book on. The PR's Netlify Deploy Preview runs in test mode:
 //   BASE_URL=https://deploy-preview-18--aracuya.netlify.app node --env-file=.env.local scripts/paystack-test-link.mjs
-const SITE = (process.env.BASE_URL ?? process.env.SITE ?? "http://localhost:3210").replace(/\/$/, "");
+// No default: a missing BASE_URL must not quietly book on some other site.
+if (!process.argv.includes("--stub") && !process.env.BASE_URL) throw new Error("Set BASE_URL to the site to book on");
+const SITE = (process.env.BASE_URL ?? "").replace(/\/$/, "");
 if (/aracuya\.com/.test(SITE)) throw new Error("Never the live site");
 const LOG = "/tmp/aracuya-abeiku-stub.log";
 
