@@ -14,7 +14,10 @@
 import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 
-const SITE = process.env.SITE ?? "http://localhost:3210";
+// BASE_URL: the site to book on. The PR's Netlify Deploy Preview runs in test mode:
+//   BASE_URL=https://deploy-preview-18--aracuya.netlify.app node --env-file=.env.local scripts/paystack-test-link.mjs
+const SITE = (process.env.BASE_URL ?? process.env.SITE ?? "http://localhost:3210").replace(/\/$/, "");
+if (/aracuya\.com/.test(SITE)) throw new Error("Never the live site");
 const LOG = "/tmp/aracuya-abeiku-stub.log";
 
 if (process.argv.includes("--stub")) {
@@ -28,22 +31,23 @@ if (process.argv.includes("--stub")) {
   }).listen(4010, "127.0.0.1", () => console.log(`Abeiku stand-in on 127.0.0.1:4010, logging to ${LOG}`));
 } else {
   if (!process.env.PAYSTACK_SECRET_KEY?.startsWith("sk_test_")) throw new Error("PAYSTACK_SECRET_KEY must be a test key");
-  // A random night 1 to 6 months out, so repeated runs don't fight over one hold.
-  const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-  const n = 30 + Math.floor(Math.random() * 150);
+  // A random night in 2028 (bookings open 548 days ahead), far from real stays;
+  // random so repeated runs don't fight over one hold.
+  const day = (n) => new Date(Date.UTC(2028, 0, n)).toISOString().slice(0, 10);
+  const n = 10 + Math.floor(Math.random() * 120);
   const res = await fetch(`${SITE}/api/booking`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Cookie: "aracuya_ref=harrison-test",
-      "x-forwarded-for": `10.0.0.${n}`, // the route allows 5 attempts per IP per 10 minutes
+      "x-forwarded-for": `10.0.0.${n}`, // local only: the route allows 5 attempts per IP per 10 minutes
     },
     body: JSON.stringify({
       rooms: 1,
       checkIn: day(n),
       checkOut: day(n + 1),
       name: "Harrison Test",
-      email: "harrison-test@example.com",
+      email: "harrison@riehle.co", // the guest confirmation goes to him, not to a stranger
       phone: "+233 24 123 4567",
       guests: 2,
       method: "ghana",
@@ -53,8 +57,10 @@ if (process.argv.includes("--stub")) {
   const { url, error } = await res.json();
   if (!url) throw new Error(`Booking failed: ${res.status} ${error}`);
   // The booking ID is the Paystack reference of the transaction just created.
-  const latest = await fetch("https://api.paystack.co/transaction?perPage=1", {
+  const latest = await fetch("https://api.paystack.co/transaction?perPage=10", {
     headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
   }).then((r) => r.json());
-  console.log(`checkout_url: ${url}\nbooking_ref:  ${latest.data[0].reference}`);
+  const tx = latest.data.find((t) => t.metadata?.checkIn === day(n) && t.reference.startsWith("ARC-"));
+  if (!tx) throw new Error(`Booked ${day(n)} on ${SITE}, but no such transaction on this Paystack key: is it the site's key?`);
+  console.log(`checkout_url: ${url}\nbooking_ref:  ${tx.reference}`);
 }
