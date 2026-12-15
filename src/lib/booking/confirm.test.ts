@@ -13,6 +13,8 @@ vi.mock("./email", () => ({ sendBookingEmails, sendOwnerAlert: vi.fn(async () =>
 vi.mock("./ghl-booking", () => ({ ghlBookingConfirmed }));
 vi.mock("@/lib/payments/stripe", () => ({ isStripeTestMode: () => true }));
 vi.mock("@/lib/payments/momo", () => ({}));
+const sendMetaPurchase = vi.fn(async () => {});
+vi.mock("@/lib/meta/capi", () => ({ sendMetaPurchase }));
 
 const { finalizeStripeSession } = await import("./confirm");
 
@@ -57,6 +59,19 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe("finalizeStripeSession → Meta", () => {
+  it("sends one Purchase with the amount charged, only when newly confirmed", async () => {
+    sendMetaPurchase.mockClear();
+    await finalizeStripeSession(session());
+    expect(sendMetaPurchase).toHaveBeenCalledTimes(1);
+    expect(sendMetaPurchase).toHaveBeenCalledWith(PROPS, { value: 59.75, currency: "USD", test: true });
+
+    confirmBooking.mockResolvedValue({ newlyConfirmed: false, props: PROPS });
+    await finalizeStripeSession(session());
+    expect(sendMetaPurchase).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("finalizeStripeSession → Abeiku", () => {
   it("POSTs the agreed report when it confirms a paid booking with a ref code", async () => {
