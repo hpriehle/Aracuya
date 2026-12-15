@@ -1,12 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { getCountries, getCountryCallingCode, type CountryCode } from "libphonenumber-js/min";
+import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/min";
 import { cn } from "@/lib/utils";
 
 /** Regional-indicator emoji flag for an ISO 3166 country code. */
 export function flagEmoji(country: string): string {
   return String.fromCodePoint(...[...country.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0)));
+}
+
+/** "0551234567" in Ghana → "+233 55 123 4567": drops the national trunk 0 where the country uses one. */
+export function internationalPhone(country: CountryCode, national: string): string {
+  if (!national.replace(/\D/g, "")) return "";
+  return (
+    parsePhoneNumberFromString(national, country)?.formatInternational() ??
+    `+${getCountryCallingCode(country)} ${national.trim()}`
+  );
 }
 
 /** The visitor's country from their browser language (en-US → US), if we know it. */
@@ -61,10 +70,7 @@ export function PhoneInput({
   }, []);
 
   const dial = getCountryCallingCode(country);
-  const emit = (c: CountryCode, n: string) => {
-    const digits = n.replace(/\D/g, "");
-    onChange(digits ? `+${getCountryCallingCode(c)} ${n.trim()}` : "");
-  };
+  const emit = (c: CountryCode, n: string) => onChange(internationalPhone(c, n));
 
   const prefix = (
     <span className="pointer-events-none flex items-center gap-1.5 whitespace-nowrap">

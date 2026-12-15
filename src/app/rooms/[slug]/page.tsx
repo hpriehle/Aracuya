@@ -1,3 +1,4 @@
+import { MetaEvent } from "@/lib/meta/pixel";
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
 import { getRoomBySlug, rooms } from "@/data/rooms";
@@ -135,6 +136,7 @@ export default async function RoomPage({ params }: RoomPageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(roomJsonLd) }}
       />
+      <MetaEvent name="ViewContent" params={{ content_name: room.name, content_type: "hotel" }} />
       <RoomHero room={room} />
       <RoomDetails room={room} />
       <RoomGallery room={room} />
