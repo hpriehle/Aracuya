@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { whatsappBookingUrl } from "./whatsapp";
+import { whatsappBookingUrl, whatsappBookingText } from "./whatsapp";
+import { internationalPhone } from "@/components/ui/PhoneInput";
 
 describe("whatsappBookingUrl", () => {
   it("opens the booking number with every detail the manager needs, total in cedis", () => {
@@ -30,5 +31,24 @@ describe("whatsappBookingUrl", () => {
         "Total: GH₵2,700",
       ].join("\n")
     );
+  });
+});
+
+describe("phone in the WhatsApp text (and on card bookings)", () => {
+  it("drops the leading 0 a Ghanaian types before their number", () => {
+    const phone = internationalPhone("GH", "0551234567");
+    expect(phone).toBe("+233 55 123 4567");
+    expect(internationalPhone("GH", "551234567")).toBe(phone);
+    expect(whatsappBookingText({
+      room: "1 Room", checkIn: "2027-01-08", checkOut: "2027-01-09", nights: 1, guests: 1,
+      name: "Kofi", email: "k@example.com", phone, totalGhs: 700,
+    })).toContain("Phone: +233 55 123 4567");
+  });
+
+  it("keeps a 0 that belongs to the number, and passes through what it can't parse", () => {
+    expect(internationalPhone("IT", "06 1234 5678")).toBe("+39 06 1234 5678");
+    expect(internationalPhone("US", "2015550123")).toBe("+1 201 555 0123");
+    expect(internationalPhone("GH", "12")).toBe("+233 12");
+    expect(internationalPhone("GH", "")).toBe("");
   });
 });
