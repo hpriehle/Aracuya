@@ -348,7 +348,7 @@ export function BookingCheckout({
             MOMO_ENABLED ? "MTN Mobile Money" : "Mobile Money",
             MOMO_ENABLED
               ? `Pay ${formatGhs(totalGhs)} from your MTN wallet · approve with your PIN`
-              : `MTN, Telecel or AirtelTigo MoMo · arranged with our manager on WhatsApp · charged in cedis (${formatGhs(totalGhs)})`
+              : `MTN, Telecel or AirtelTigo MoMo · book on WhatsApp · charged in cedis (${formatGhs(totalGhs)})`
           )}
         </div>
 
@@ -403,7 +403,7 @@ export function BookingCheckout({
       </button>
       <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
         {method === "momo" && MOMO_VIA_WHATSAPP
-          ? "Our manager confirms your dates and sends MoMo payment details on WhatsApp."
+          ? "We confirm your dates and send MoMo payment details on WhatsApp."
           : method === "momo"
           ? "MTN will ask you to approve the payment on your phone. Your dates are held for 10 minutes."
           : "You'll pay on Stripe's secure page. Your dates are held for 30 minutes."}
