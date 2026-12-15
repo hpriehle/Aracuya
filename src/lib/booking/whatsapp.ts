@@ -20,10 +20,10 @@ const day = (d: string) =>
     year: "numeric",
   });
 
-/** The prefilled message for a MoMo / Ghana card booking the manager takes by hand. */
+/** The prefilled message for a Mobile Money booking the manager takes by hand. */
 export function whatsappBookingText(b: WhatsAppBooking): string {
   return [
-    "Hello Aracuya, I'd like to book and pay by Mobile Money / Ghana card.",
+    "Hello Aracuya, I'd like to book and pay by Mobile Money.",
     "",
     `Room: ${b.room}`,
     `Check-in: ${day(b.checkIn)}`,

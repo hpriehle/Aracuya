@@ -18,7 +18,7 @@ describe("whatsappBookingUrl", () => {
     expect(url.startsWith("https://wa.me/233551542355?text=")).toBe(true);
     expect(decodeURIComponent(url.split("?text=")[1])).toBe(
       [
-        "Hello Aracuya, I'd like to book and pay by Mobile Money / Ghana card.",
+        "Hello Aracuya, I'd like to book and pay by Mobile Money.",
         "",
         "Room: 2 Rooms",
         "Check-in: Fri, Jan 8, 2027",

@@ -1,5 +1,5 @@
 // POST /api/booking/lead — server-side Meta Lead when a guest continues to
-// WhatsApp to pay by MoMo or Ghana card. No hold, no booking: the manager
+// WhatsApp to pay by MoMo. No hold, no booking: the manager
 // books by hand. The browser pixel fires Lead with the same event_id.
 //
 // Body: { rooms, checkIn, checkOut, name, email, phone, eventId }

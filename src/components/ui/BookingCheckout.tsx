@@ -25,7 +25,7 @@ type Method = "card" | "momo";
 
 const property = rooms[0];
 /**
- * The one switch for the MoMo / Ghana card option, set at build time.
+ * The one switch for the Mobile Money option, set at build time.
  * Unset or "off": the guest continues on WhatsApp and the manager books by hand
  * (until Paystack is live). "sandbox"/"live": MTN MoMo charged on the site.
  */
@@ -345,10 +345,10 @@ export function BookingCheckout({
           )}
           {methodOption(
             "momo",
-            MOMO_ENABLED ? "MTN Mobile Money" : "Mobile Money or Ghana card",
+            MOMO_ENABLED ? "MTN Mobile Money" : "Mobile Money",
             MOMO_ENABLED
               ? `Pay ${formatGhs(totalGhs)} from your MTN wallet · approve with your PIN`
-              : `MTN, Telecel or AirtelTigo MoMo, or a Ghana-issued card · charged in cedis (${formatGhs(totalGhs)})`
+              : `MTN, Telecel or AirtelTigo MoMo · arranged with our manager on WhatsApp · charged in cedis (${formatGhs(totalGhs)})`
           )}
         </div>
 
