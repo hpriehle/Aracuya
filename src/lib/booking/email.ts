@@ -10,6 +10,7 @@
 
 import { Resend } from "resend";
 import type { BookingProps } from "./calendar";
+import { utmSourceLabel } from "@/lib/referral";
 
 const TEST_SENDER = "Aracuya Bookings <onboarding@resend.dev>";
 
@@ -58,6 +59,7 @@ export async function sendBookingEmails(p: BookingProps, paidLabel: string, test
       `Email: ${p.guestEmail}`,
       `Phone: ${p.guestPhone}`,
       ...(p.referral ? [`Referral: ${p.referral}`] : []),
+      ...(utmSourceLabel(p) ? [`Source: ${utmSourceLabel(p)}`] : []),
       `Payment ref: ${p.paymentRef}`,
       "",
       "The dates are blocked on the Aracuya Villas Google Calendar.",

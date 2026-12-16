@@ -1,4 +1,5 @@
 import { WHATSAPP_NUMBER } from "@/data/rooms";
+import { UTM_COOKIE, parseUtm } from "@/lib/referral";
 
 export interface WhatsAppBooking {
   room: string;
@@ -10,6 +11,21 @@ export interface WhatsAppBooking {
   email: string;
   phone: string;
   totalGhs: number;
+  /** Short ad reference, e.g. "meta-siteboard-rounds" (whatsappAdRef). */
+  adRef?: string;
+}
+
+/** "meta-siteboard-rounds" from the aracuya_utm cookie in document.cookie, or "" when the guest didn't come from an ad. */
+export function whatsappAdRef(cookies: string): string {
+  const raw = cookies.split("; ").find((c) => c.startsWith(`${UTM_COOKIE}=`))?.slice(UTM_COOKIE.length + 1);
+  if (!raw) return "";
+  let utm: Record<string, string>;
+  try {
+    utm = parseUtm(new URLSearchParams(decodeURIComponent(raw)));
+  } catch {
+    return ""; // malformed cookie
+  }
+  return [utm.utm_source, utm.utm_campaign].filter(Boolean).join("-");
 }
 
 const day = (d: string) =>
@@ -34,6 +50,7 @@ export function whatsappBookingText(b: WhatsAppBooking): string {
     `Phone: ${b.phone}`,
     `Email: ${b.email}`,
     `Total: GH₵${b.totalGhs.toLocaleString("en-US")}`,
+    ...(b.adRef ? [`Ref: ${b.adRef}`] : []),
   ].join("\n");
 }
 

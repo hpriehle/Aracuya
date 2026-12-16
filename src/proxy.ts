@@ -2,9 +2,10 @@
 // partner's code in a 30-day first-party cookie (a later ?ref overwrites it)
 // and count the click on the partner's Abeiku dashboard. The click report is
 // best effort: it waits at most 2 s and never blocks or fails the page.
+// It also runs for ad clicks (utm_*, fbclid): the first one is kept 30 days.
 
 import { NextResponse, type NextRequest } from "next/server";
-import { REF_COOKIE, REF_MAX_AGE_SECONDS, parseRefCode } from "@/lib/referral";
+import { REF_COOKIE, REF_MAX_AGE_SECONDS, UTM_COOKIE, parseRefCode, parseUtm } from "@/lib/referral";
 
 const VISIT_URL =
   process.env.ABEIKU_VISIT_URL || "https://abeiku.com/api/public/referral/aracuya/visit";
@@ -22,6 +23,15 @@ export async function proxy(request: NextRequest) {
       secure: request.nextUrl.protocol === "https:",
     });
     await reportVisit(request, code);
+  }
+  const utm = parseUtm(request.nextUrl.searchParams);
+  if (Object.keys(utm).length && !request.cookies.has(UTM_COOKIE)) {
+    response.cookies.set(UTM_COOKIE, new URLSearchParams(utm).toString(), {
+      maxAge: REF_MAX_AGE_SECONDS,
+      path: "/",
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+    });
   }
   return response;
 }
@@ -87,10 +97,14 @@ function safeAtob(s: string): string | null {
 }
 
 export const config = {
+  // Next needs a literal here (no .map): one entry per query key.
   matcher: [
-    {
-      source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)",
-      has: [{ type: "query", key: "ref" }],
-    },
+    { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "ref" }] },
+    { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "utm_source" }] },
+    { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "utm_medium" }] },
+    { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "utm_campaign" }] },
+    { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "utm_content" }] },
+    { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "utm_term" }] },
+    { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "fbclid" }] },
   ],
 };

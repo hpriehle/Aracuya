@@ -19,6 +19,11 @@ vi.mock("@/lib/booking/availability", async (orig) => ({
   ...(await orig<typeof import("@/lib/booking/availability")>()),
   rangeFits: () => true,
 }));
+const sendMetaEvent = vi.fn(async (..._args: unknown[]) => {});
+vi.mock("@/lib/meta/capi", async (orig) => ({
+  ...(await orig<typeof import("@/lib/meta/capi")>()),
+  sendMetaEvent,
+}));
 vi.mock("@/lib/booking/ghl-booking", () => ({ ghlBookingStarted: vi.fn(async () => {}) }));
 vi.mock("@/lib/booking/pricing", async (orig) => ({
   ...(await orig<typeof import("@/lib/booking/pricing")>()),
@@ -37,7 +42,7 @@ function day(offset: number) {
 }
 
 let ipCounter = 0;
-function book(cookie?: string) {
+function book(cookie?: string, extra: Record<string, unknown> = {}) {
   return POST(
     new NextRequest("https://aracuya.com/api/booking", {
       method: "POST",
@@ -55,6 +60,7 @@ function book(cookie?: string) {
         phone: "+233 24 123 4567",
         guests: 2,
         method: "card",
+        ...extra,
       }),
     })
   );
@@ -80,5 +86,33 @@ describe("POST /api/booking (card)", () => {
   it("ignores a tampered cookie", async () => {
     await book("aracuya_ref=%3Cscript%3E");
     expect(createSession.mock.calls[0][0].metadata).not.toHaveProperty("refCode");
+  });
+
+  it("puts the ad click from the aracuya_utm cookie into the Stripe metadata", async () => {
+    await book("aracuya_utm=utm_source%3Dmeta%26utm_campaign%3Dsiteboard-rounds%26utm_content%3Dtest-ad%26fbclid%3DTEST");
+    const { metadata } = createSession.mock.calls[0][0];
+    expect(metadata).toMatchObject({
+      utm_source: "meta",
+      utm_campaign: "siteboard-rounds",
+      utm_content: "test-ad",
+      fbclid: "TEST",
+    });
+  });
+
+  it("sends the server InitiateCheckout in USD with the browser's event id and the UTMs", async () => {
+    sendMetaEvent.mockClear();
+    await book("aracuya_utm=utm_source%3Dmeta%26utm_campaign%3Dsiteboard-rounds", { eventId: "IC-ABC123XYZ" });
+    expect(sendMetaEvent).toHaveBeenCalledTimes(1);
+    expect(sendMetaEvent).toHaveBeenCalledWith(
+      "InitiateCheckout",
+      expect.objectContaining({ bookingId: "IC-ABC123XYZ", guestEmail: "guest@example.com", utm_source: "meta", utm_campaign: "siteboard-rounds" }),
+      { value: Math.ceil((1400 / 11.716) * 100) / 100, currency: "USD", test: true } // 2 nights × GH₵700
+    );
+  });
+
+  it("sends no InitiateCheckout without a valid event id", async () => {
+    sendMetaEvent.mockClear();
+    await book(undefined, { eventId: "<script>" });
+    expect(sendMetaEvent).not.toHaveBeenCalled();
   });
 });
