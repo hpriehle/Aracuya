@@ -13,13 +13,19 @@ const post = (body: unknown) =>
   POST(new NextRequest("https://aracuya.com/api/booking/lead", { method: "POST", body: JSON.stringify(body) }));
 
 describe("POST /api/booking/lead", () => {
-  it("sends one Lead with the quoted total in GHS and the browser's event id", async () => {
+  it("sends InitiateCheckout and Lead with the quoted total in GHS and the browser's event id", async () => {
     const res = await post({
       rooms: 1, checkIn: "2027-06-01", checkOut: "2027-06-03",
       name: "Ama", email: "ama@example.com", phone: "+233 24 123 4567",
       eventId: "LEAD-ABC123XYZ", value: 1,
     });
     expect(res.status).toBe(200);
+    expect(sendMetaEvent).toHaveBeenCalledTimes(2);
+    expect(sendMetaEvent).toHaveBeenCalledWith(
+      "InitiateCheckout",
+      expect.objectContaining({ bookingId: "LEAD-ABC123XYZ" }),
+      { value: 1400, currency: "GHS", test: false }
+    );
     expect(sendMetaEvent).toHaveBeenCalledWith(
       "Lead",
       expect.objectContaining({ bookingId: "LEAD-ABC123XYZ", guestPhone: "+233 24 123 4567", metaFbp: "fb.1.2.3", metaUrl: "https://aracuya.com/reserve" }),

@@ -8,6 +8,7 @@ import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import type { NextRequest } from "next/server";
 import type { BookingProps } from "@/lib/booking/calendar";
 import { siteOrigin } from "@/lib/booking/origin";
+import { UTM_COOKIE, parseUtm } from "@/lib/referral";
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 
@@ -22,6 +23,8 @@ export function metaBrowserProps(request: NextRequest): BookingProps {
     metaUa: (request.headers.get("user-agent") ?? "").slice(0, 500),
     metaFbp: (request.cookies.get("_fbp")?.value ?? "").slice(0, 200),
     metaFbc: (request.cookies.get("_fbc")?.value ?? "").slice(0, 500),
+    // The ad click that brought the guest (first touch), kept on the booking.
+    ...parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? "")),
   };
   return Object.fromEntries(Object.entries(props).filter(([, v]) => v));
 }
@@ -40,7 +43,7 @@ type Payment = { value: number; currency: string; test?: boolean };
 export const sendMetaPurchase = (booking: BookingProps, payment: Payment) =>
   sendMetaEvent("Purchase", booking, payment);
 
-/** One server-side event (Purchase, Lead) with the booking ref as event_id. Never throws. */
+/** One server-side event (Purchase, Lead, InitiateCheckout) with the booking ref as event_id. Never throws. */
 export async function sendMetaEvent(eventName: string, booking: BookingProps, payment: Payment): Promise<void> {
   const pixelId = process.env.META_PIXEL_ID;
   const token = process.env.META_CAPI_TOKEN;
@@ -80,7 +83,12 @@ export async function sendMetaEvent(eventName: string, booking: BookingProps, pa
             action_source: "website",
             event_source_url: booking.metaUrl || "https://aracuya.com/reserve/confirmed",
             user_data,
-            custom_data: { value: payment.value, currency: payment.currency, order_id: booking.bookingId },
+            custom_data: {
+              value: payment.value,
+              currency: payment.currency,
+              order_id: booking.bookingId,
+              ...Object.fromEntries(Object.entries(booking).filter(([k]) => k.startsWith("utm_"))),
+            },
           },
         ],
         ...(testCode ? { test_event_code: testCode } : {}),

@@ -72,6 +72,17 @@ describe("sendMetaPurchase", () => {
     expect(sent().data[0].user_data).toEqual({ em: [sha("a@b.co")], fn: [sha("ama")] });
   });
 
+  it("adds the booking's utm_* fields to custom_data", async () => {
+    await sendMetaPurchase({ ...BOOKING, utm_source: "meta", utm_campaign: "siteboard-rounds", fbclid: "X" }, PAID);
+    expect(sent().data[0].custom_data).toEqual({
+      value: 59.75,
+      currency: "USD",
+      order_id: "ARC-1A2B3C4D",
+      utm_source: "meta",
+      utm_campaign: "siteboard-rounds",
+    });
+  });
+
   it("adds test_event_code when META_TEST_EVENT_CODE is set", async () => {
     process.env.META_TEST_EVENT_CODE = "TEST123";
     await sendMetaPurchase(BOOKING, { ...PAID, test: true });
@@ -102,13 +113,13 @@ describe("sendMetaPurchase", () => {
 });
 
 describe("metaBrowserProps", () => {
-  it("reads ip, user agent and the _fbp/_fbc cookies at checkout", () => {
+  it("reads ip, user agent, the _fbp/_fbc cookies and the ad click at checkout", () => {
     const request = new NextRequest("https://x.netlify.app/api/booking", {
       headers: {
         host: "aracuya.com",
         "x-nf-client-connection-ip": "41.66.1.2",
         "user-agent": "Mozilla/5.0",
-        cookie: "_fbp=fb.1.1.2; _fbc=fb.1.1.Ab",
+        cookie: "_fbp=fb.1.1.2; _fbc=fb.1.1.Ab; aracuya_utm=utm_source%3Dmeta%26utm_campaign%3Dsiteboard-rounds",
       },
     });
     expect(metaBrowserProps(request)).toEqual({
@@ -117,6 +128,8 @@ describe("metaBrowserProps", () => {
       metaUa: "Mozilla/5.0",
       metaFbp: "fb.1.1.2",
       metaFbc: "fb.1.1.Ab",
+      utm_source: "meta",
+      utm_campaign: "siteboard-rounds",
     });
   });
 

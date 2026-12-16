@@ -8,7 +8,7 @@ import type { PricingTier } from "@/types/room";
 import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
-import { whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
 import { trackMeta } from "@/lib/meta/pixel";
 
 interface BookingCheckoutProps {
@@ -138,16 +138,19 @@ export function BookingCheckout({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    // One id per submit: the browser pixel and the server (CAPI) send the same event_id, so Meta counts it once.
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
     if (method === "momo" && MOMO_VIA_WHATSAPP) {
       if (website) return;
       const lead = { rooms: tier.rooms, checkIn, checkOut, name, email, phone };
       // Opened before any await, so browsers treat it as the guest's own tap.
       window.open(
-        whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs }),
+        whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: whatsappAdRef(document.cookie) }),
         "_blank",
         "noopener,noreferrer"
       );
-      const eventId = `LEAD-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+      const eventId = `LEAD-${id}`;
+      trackMeta("InitiateCheckout", { value: totalGhs, currency: "GHS" }, eventId);
       trackMeta("Lead", { value: totalGhs, currency: "GHS" }, eventId);
       fetch("/api/booking/lead", {
         method: "POST",
@@ -158,7 +161,12 @@ export function BookingCheckout({
       return;
     }
     setSubmitting(true);
-    trackMeta("InitiateCheckout");
+    const eventId = `IC-${id}`;
+    trackMeta(
+      "InitiateCheckout",
+      method === "card" ? { value: approxUsd, currency: "USD" } : { value: totalGhs, currency: "GHS" },
+      eventId
+    );
     try {
       const res = await fetch("/api/booking", {
         method: "POST",
@@ -174,6 +182,7 @@ export function BookingCheckout({
           method,
           momoNumber: method === "momo" ? momoNumber : undefined,
           website,
+          eventId,
         }),
       });
       const data = await res.json().catch(() => ({}));

@@ -21,6 +21,7 @@
 import { randomUUID } from "node:crypto";
 import { google, type calendar_v3 } from "googleapis";
 import { rooms } from "@/data/rooms";
+import { utmSourceLabel } from "@/lib/referral";
 import {
   addDays,
   eventToBlock,
@@ -228,6 +229,7 @@ function bookingDescription(d: BookingDetails, extra: string[] = []): string {
     `Total: GH₵${d.totalGhs.toLocaleString("en-US")}`,
     `Payment: ${d.provider === "stripe" ? "card (Stripe)" : "MTN MoMo"}`,
     ...(d.referral ? [`Referral: ${d.referral}`] : []),
+    ...(utmSourceLabel(d.meta ?? {}) ? [`Source: ${utmSourceLabel(d.meta ?? {})}`] : []),
     ...extra,
   ].join("\n");
 }

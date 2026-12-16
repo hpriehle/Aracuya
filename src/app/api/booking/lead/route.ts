@@ -1,4 +1,4 @@
-// POST /api/booking/lead — server-side Meta Lead when a guest continues to
+// POST /api/booking/lead — server-side Meta InitiateCheckout + Lead when a guest continues to
 // WhatsApp to pay by MoMo. No hold, no booking: the manager
 // books by hand. The browser pixel fires Lead with the same event_id.
 //
@@ -22,19 +22,21 @@ export async function POST(request: NextRequest) {
   try {
     // The value comes from the server's own price, not from the browser.
     const q = quote(body.rooms, body.checkIn, body.checkOut);
-    await sendMetaEvent(
-      "Lead",
-      {
-        ...metaBrowserProps(request),
-        metaUrl: `${siteOrigin(request)}/reserve`,
-        bookingId: eventId,
-        guestName: str(body.name, 100),
-        guestEmail: str(body.email, 200),
-        guestPhone: str(body.phone, 30),
-      },
-      // Previews run on Stripe test keys: their leads only go to Meta as test events.
-      { value: q.totalGhs, currency: "GHS", test: isStripeTestMode() }
-    );
+    const booking = {
+      ...metaBrowserProps(request),
+      metaUrl: `${siteOrigin(request)}/reserve`,
+      bookingId: eventId,
+      guestName: str(body.name, 100),
+      guestEmail: str(body.email, 200),
+      guestPhone: str(body.phone, 30),
+    };
+    // Previews run on Stripe test keys: their leads only go to Meta as test events.
+    const payment = { value: q.totalGhs, currency: "GHS", test: isStripeTestMode() };
+    // The browser fires both with this event_id, so each pair counts once.
+    await Promise.all([
+      sendMetaEvent("InitiateCheckout", booking, payment),
+      sendMetaEvent("Lead", booking, payment),
+    ]);
   } catch (err) {
     if (err instanceof QuoteError) return NextResponse.json({ error: err.message }, { status: 400 });
     throw err;
