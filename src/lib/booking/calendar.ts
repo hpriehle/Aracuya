@@ -25,6 +25,7 @@ import { utmSourceLabel } from "@/lib/referral";
 import {
   addDays,
   eventToBlock,
+  isExpiredHold,
   parseICalBlocks,
   rangeFits,
   nightlyFreeRooms,
@@ -180,7 +181,8 @@ export async function listBlocks(
       .map((e) => eventToBlock(e, TOTAL_ROOMS, now))
       .filter((b): b is CalendarBlock => b !== null);
 
-  const [googleEvents, ...feeds] = await Promise.all([
+  const [, googleEvents, ...feeds] = await Promise.all([
+    sweepExpiredHolds(now).catch((err) => console.error("[holds] sweep failed", err)),
     listGoogleEvents(start, end),
     ...icalFeedUrls().map(listICalBlocks),
   ]);
@@ -190,6 +192,26 @@ export async function listBlocks(
     ...toBlocks(memoryEventsInRange(start, end)),
     ...feeds.flat(),
   ];
+}
+
+const SWEEP_EVERY_MS = 5 * 60_000;
+let lastSweep = 0;
+
+/**
+ * Delete unpaid holds past their expiry, on any date, so they never linger on
+ * the calendar. Runs with availability reads, at most every 5 min per instance.
+ */
+export async function sweepExpiredHolds(now: number = Date.now()): Promise<void> {
+  if (isMockCalendar() || now - lastSweep < SWEEP_EVERY_MS) return;
+  lastSweep = now;
+  const { calendar, calendarId } = getClient();
+  const res = await calendar.events.list({
+    calendarId,
+    privateExtendedProperty: ["source=aracuya-site", "status=hold"],
+    maxResults: 2500,
+  });
+  const expired = (res.data.items ?? []).filter((e) => isExpiredHold(e, now));
+  await Promise.all(expired.map((e) => deleteEvent(e.id!)));
 }
 
 export async function getFreeRooms(start: string, end: string) {
