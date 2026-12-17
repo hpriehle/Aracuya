@@ -5,7 +5,7 @@ import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CurrencyProvider } from "@/context/CurrencyContext";
-import { MetaPageView } from "@/lib/meta/pixel";
+import { MetaPageView, MetaWhatsAppContact } from "@/lib/meta/pixel";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -130,6 +130,7 @@ export default function RootLayout({
               }}
             />
             <MetaPageView />
+            <MetaWhatsAppContact />
           </>
         )}
         <noscript>

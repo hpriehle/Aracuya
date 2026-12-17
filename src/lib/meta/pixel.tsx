@@ -5,6 +5,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { UTM_COOKIE, parseUtm } from "@/lib/referral";
 
 type Params = Record<string, string | number>;
 
@@ -21,6 +22,35 @@ export function trackMeta(name: string, params: Params = {}, eventId?: string) {
 export function MetaPageView() {
   const pathname = usePathname();
   useEffect(() => trackMeta("PageView"), [pathname]);
+  return null;
+}
+
+/**
+ * Contact on every tap of a WhatsApp link (wa.me) anywhere on the site, with the ad's utm_* params,
+ * and the same event_id sent server-side (/api/meta/contact) so Meta counts the pair once.
+ */
+export function MetaWhatsAppContact() {
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      const link = (e.target as Element | null)?.closest?.('a[href*="wa.me/"]');
+      if (!link) return;
+      const eventId = `CONTACT-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+      const raw = document.cookie.split("; ").find((c) => c.startsWith(`${UTM_COOKIE}=`))?.slice(UTM_COOKIE.length + 1);
+      let utm: Params = {};
+      try {
+        utm = raw ? parseUtm(new URLSearchParams(decodeURIComponent(raw))) : {};
+      } catch {} // malformed cookie: send without UTMs
+      trackMeta("Contact", utm, eventId);
+      fetch("/api/meta/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventId, path: window.location.pathname }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
   return null;
 }
 
