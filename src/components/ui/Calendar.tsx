@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { addDays, eachNight } from "@/lib/booking/availability";
 
 interface CalendarProps {
   variant?: "light" | "dark";
@@ -14,6 +15,8 @@ interface CalendarProps {
   roomsNeeded?: number;
   /** Called with free-room counts per night as months load. */
   onAvailability?: (nights: Record<string, number>) => void;
+  /** Month to open on, as "YYYY-MM"; ignored once it is in the past. */
+  initialMonth?: string;
 }
 
 const DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -47,6 +50,37 @@ function getFirstDayOfMonth(year: number, month: number): number {
   return new Date(year, month, 1).getDay();
 }
 
+/** The month the calendar opens on: initialMonth, unless it is before the current month. */
+export function startMonth(initialMonth?: string, now = new Date()): { year: number; month: number } {
+  const current = { year: now.getFullYear(), month: now.getMonth() };
+  if (!initialMonth) return current;
+  const [year, m] = initialMonth.split("-").map(Number);
+  return year * 12 + m - 1 < current.year * 12 + current.month ? current : { year, month: m - 1 };
+}
+
+const dayMonth = (d: string) =>
+  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** "26–28 Dec", "29 Dec–4 Jan", "26 Dec". */
+const span = (a: string, b: string) =>
+  a === b ? dayMonth(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${dayMonth(b)}` : `${dayMonth(a)}–${dayMonth(b)}`;
+
+/**
+ * Why a stay can't run from checkIn to checkOut, with two stays that can:
+ * "26–28 Dec are booked. Pick 29 Dec–4 Jan or 25–26 Dec." "" when every night is free.
+ */
+export function bookedMessage(nights: Record<string, number>, checkIn: string, checkOut: string, roomsNeeded: number): string {
+  const full = (d: string) => (nights[d] ?? Number.POSITIVE_INFINITY) < roomsNeeded;
+  const stay = eachNight(checkIn, checkOut);
+  const first = stay.find(full);
+  if (!first) return "";
+  let last = first;
+  while (full(addDays(last, 1))) last = addDays(last, 1);
+  const after = addDays(last, 1);
+  const afterOut = addDays(after, stay.length);
+  const later = eachNight(after, afterOut).some(full) ? `a check-in from ${dayMonth(after)}` : span(after, afterOut);
+  return `${span(first, last)} ${first === last ? "is" : "are"} booked. Pick ${later} or ${span(checkIn, first)}.`;
+}
+
 export function Calendar({
   variant = "light",
   checkIn,
@@ -56,17 +90,19 @@ export function Calendar({
   onClose,
   roomsNeeded = 1,
   onAvailability,
+  initialMonth,
 }: CalendarProps) {
   const today = useMemo(() => {
     const now = new Date();
     return toDateStr(now);
   }, []);
 
-  const [year, setYear] = useState(() => new Date().getFullYear());
-  const [month, setMonth] = useState(() => new Date().getMonth());
+  const [year, setYear] = useState(() => startMonth(initialMonth).year);
+  const [month, setMonth] = useState(() => startMonth(initialMonth).month);
   // Free rooms per night, merged across every month fetched so far.
   const [nights, setNights] = useState<Record<string, number>>({});
   const [selectingCheckOut, setSelectingCheckOut] = useState(false);
+  const [blocked, setBlocked] = useState("");
 
   const isDark = variant === "dark";
 
@@ -151,6 +187,7 @@ export function Calendar({
 
   function handleDayClick(dateStr: string) {
     if (isDisabled(dateStr)) return;
+    setBlocked("");
 
     if (!selectingCheckOut || !checkIn) {
       // Selecting check-in
@@ -165,10 +202,8 @@ export function Calendar({
         onSelectCheckOut("");
       } else {
         if (!rangeIsFree(checkIn, dateStr)) {
-          // Can't book across full nights — start over from the clicked date
-          // (if that night itself is full, isDisabled already stopped the click).
-          onSelectCheckIn(dateStr);
-          onSelectCheckOut("");
+          // Can't book across full nights: keep the check-in and say why, instead of silently starting over.
+          setBlocked(bookedMessage(nights, checkIn, dateStr, roomsNeeded));
         } else {
           onSelectCheckOut(dateStr);
           setSelectingCheckOut(false);
@@ -248,6 +283,12 @@ export function Calendar({
           ? "Select check-out date"
           : "Select check-in date"}
       </p>
+
+      {blocked && (
+        <p role="alert" className={cn("mt-2 rounded px-3 py-2 text-center font-body text-xs", isDark ? "bg-amber-200/15 text-amber-100" : "bg-amber-50 text-amber-800")}>
+          {blocked}
+        </p>
+      )}
 
       {/* Day headers */}
       <div className="mt-3 grid grid-cols-7 gap-0">

@@ -21,6 +21,7 @@
 import { randomUUID } from "node:crypto";
 import { google, type calendar_v3 } from "googleapis";
 import { rooms } from "@/data/rooms";
+import { utmSourceLabel } from "@/lib/referral";
 import {
   addDays,
   eventToBlock,
@@ -233,6 +234,8 @@ export interface BookingDetails {
   totalGhs: number;
   provider: "stripe" | "momo";
   referral?: string;
+  /** Browser details for the Meta Purchase event (metaBrowserProps). */
+  meta?: BookingProps;
 }
 
 export type BookingProps = Record<string, string>;
@@ -248,6 +251,7 @@ function bookingDescription(d: BookingDetails, extra: string[] = []): string {
     `Total: GH₵${d.totalGhs.toLocaleString("en-US")}`,
     `Payment: ${d.provider === "stripe" ? "card (Stripe)" : "MTN MoMo"}`,
     ...(d.referral ? [`Referral: ${d.referral}`] : []),
+    ...(utmSourceLabel(d.meta ?? {}) ? [`Source: ${utmSourceLabel(d.meta ?? {})}`] : []),
     ...extra,
   ].join("\n");
 }
@@ -331,6 +335,7 @@ export async function createHold(
     guests: String(d.guests),
     roomsLabel: d.roomsLabel,
     ...(d.referral ? { referral: d.referral.slice(0, 60) } : {}),
+    ...d.meta,
   };
 
   const hold = await insertEvent({

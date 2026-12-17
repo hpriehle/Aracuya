@@ -1,9 +1,10 @@
 // POST /api/booking — validate, price, hold the dates, start payment.
 //
-// Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, momoNumber, website }
+// Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, momoNumber, website, eventId }
 //   method:     "card" (Stripe, cards issued outside Ghana) | "momo" (MTN Mobile Money)
 //   momoNumber: the MTN wallet to charge (method "momo" only)
 //   website:    honeypot, must be empty
+//   eventId:    "IC-…", the browser pixel's InitiateCheckout id (sent again via CAPI)
 // Response:
 //   card → { url }                     redirect the browser there to pay
 //   momo → { momo: { bookingId, eventId } }  poll GET /api/booking/status
@@ -16,6 +17,8 @@ import { ghlBookingStarted } from "@/lib/booking/ghl-booking";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { rooms as roomData } from "@/data/rooms";
 import { rangeFits } from "@/lib/booking/availability";
+import { REF_COOKIE, UTM_COOKIE, parseRefCode, parseUtm } from "@/lib/referral";
+import { metaBrowserProps, sendMetaEvent } from "@/lib/meta/capi";
 import {
   CalendarNotConfiguredError,
   SoldOutError,
@@ -123,6 +126,22 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  // Server half of the browser's InitiateCheckout (same event_id); runs alongside the booking.
+  const icId = str(body.eventId, 40);
+  const initiate = /^IC-[0-9A-Z]{6,20}$/.test(icId)
+    ? (method === "card" ? getGhsPerUsd().then((r) => ghsToUsdCents(q.totalGhs, r) / 100) : Promise.resolve(q.totalGhs))
+        .then((value) =>
+          sendMetaEvent(
+            "InitiateCheckout",
+            { ...metaBrowserProps(request), metaUrl: `${siteOrigin(request)}/reserve`, bookingId: icId, guestName: name, guestEmail: email, guestPhone: phone },
+            method === "card"
+              ? { value, currency: "USD", test: isStripeTestMode() }
+              : { value, currency: "GHS", test: isMomoSandbox() }
+          )
+        )
+        .catch(() => {}) // no exchange rate: skip the event, never the booking
+    : Promise.resolve();
+
   try {
     const free = await getFreeRooms(q.checkIn, q.checkOut);
     if (!rangeFits(free, q.checkIn, q.checkOut, q.tier.rooms)) {
@@ -141,7 +160,8 @@ export async function POST(request: NextRequest) {
       guests,
       totalGhs: q.totalGhs,
       provider: method === "card" ? "stripe" : "momo",
-      referral: request.cookies.get("aracuya_ref")?.value,
+      referral: parseRefCode(request.cookies.get(REF_COOKIE)?.value) ?? undefined,
+      meta: metaBrowserProps(request),
     };
 
     if (method === "momo") {
@@ -162,6 +182,8 @@ export async function POST(request: NextRequest) {
     }
     console.error("[booking] failed:", err);
     return fail(502, "Something went wrong starting payment. Please try again or book on WhatsApp.");
+  } finally {
+    await initiate;
   }
 }
 
@@ -196,7 +218,10 @@ async function startCard(
       guestName: name,
       guestPhone: phone,
       guests: String(guests),
-      ...(details.referral ? { referral: details.referral.slice(0, 60) } : {}),
+      // Partner ref code (from a ?ref link); reported to Abeiku once paid.
+      ...(details.referral ? { refCode: details.referral } : {}),
+      // Ad click (utm_*, fbclid) from the aracuya_utm cookie.
+      ...parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? "")),
     };
 
     const session = await stripe.checkout.sessions.create({

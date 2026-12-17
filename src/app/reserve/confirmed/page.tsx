@@ -5,8 +5,10 @@ import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { checkMomoBooking, finalizeStripeSession, paidLabel } from "@/lib/booking/confirm";
 import { getEvent } from "@/lib/booking/calendar";
 import { eachNight } from "@/lib/booking/availability";
-import { getStripe } from "@/lib/payments/stripe";
+import { getStripe, isStripeTestMode } from "@/lib/payments/stripe";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
+import { metaPurchaseSkipped } from "@/lib/meta/capi";
+import { MetaEvent } from "@/lib/meta/pixel";
 
 export const metadata: Metadata = {
   title: "Booking confirmed",
@@ -42,6 +44,7 @@ async function loadMomoBooking(bookingId: string, eventId: string) {
       totalGhs: Number(p.totalGhs),
       paid_label: p.paid ?? "MTN MoMo",
       receiptNote: "MTN will send you an SMS receipt.",
+      purchase: undefined, // the browser Purchase covers card bookings only
     };
   } catch (err) {
     console.error("[reserve/confirmed] momo", err);
@@ -69,6 +72,12 @@ async function loadBooking(sessionId: string | undefined) {
       totalGhs: Number(m.totalGhs),
       paid_label: paidLabel(session),
       receiptNote: `A receipt is on its way to ${session.customer_details?.email ?? session.customer_email ?? "your email"}.`,
+      // Same value, currency and id as the server-side Purchase (finalizeStripeSession).
+      purchase: {
+        value: (session.amount_total ?? 0) / 100,
+        currency: (session.currency ?? "usd").toUpperCase(),
+        test: isStripeTestMode(),
+      },
     };
   } catch (err) {
     console.error("[reserve/confirmed]", err);
@@ -89,7 +98,7 @@ export default async function ConfirmedPage({
     <section className="relative min-h-dvh w-full overflow-hidden">
       <div className="absolute inset-0 z-10 bg-black/60" />
       <Image
-        src="/images/hero/main.jpg"
+        src="/images/hero/aracuya-aerial-view.jpg"
         alt="Aracuya floating villa"
         fill
         priority
@@ -102,6 +111,13 @@ export default async function ConfirmedPage({
         <div className="w-full max-w-md rounded-lg border border-white/10 bg-white/5 p-6 text-cream backdrop-blur-xl md:p-8">
           {booking?.paid ? (
             <>
+              {booking.purchase && booking.confirmed && !metaPurchaseSkipped(booking.purchase.test) && (
+                <MetaEvent
+                  name="Purchase"
+                  params={{ value: booking.purchase.value, currency: booking.purchase.currency }}
+                  eventId={booking.bookingId}
+                />
+              )}
               <span className="block font-body text-[10px] font-medium uppercase tracking-[0.2em] text-cream/50">
                 Booking {booking.bookingId}
               </span>

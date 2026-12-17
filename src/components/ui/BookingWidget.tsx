@@ -13,6 +13,8 @@ interface BookingWidgetProps {
   variant?: "light" | "dark";
   /** The guest just came back from Stripe without paying. */
   paymentCancelled?: boolean;
+  /** Month the calendar opens on, as "YYYY-MM". Defaults to the current month. */
+  initialMonth?: string;
 }
 
 const property = rooms[0];
@@ -35,7 +37,7 @@ function formatDateFull(dateStr: string): string {
   });
 }
 
-export function BookingWidget({ variant = "light", paymentCancelled = false }: BookingWidgetProps) {
+export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth }: BookingWidgetProps) {
   const [selectedTier, setSelectedTier] = useState(0);
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
@@ -44,6 +46,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
   const [nights, setNights] = useState<Record<string, number>>({});
   const { formatPrice } = useCurrency();
   const calendarRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const tier = property.pricingTiers[selectedTier];
 
@@ -80,9 +83,11 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
     if (!calendarOpen) return;
 
     function handleClickOutside(e: MouseEvent) {
+      // Taps inside the card are handled by openFromCard.
       if (
         calendarRef.current &&
-        !calendarRef.current.contains(e.target as Node)
+        !calendarRef.current.contains(e.target as Node) &&
+        !cardRef.current?.contains(e.target as Node)
       ) {
         setCalendarOpen(false);
       }
@@ -127,8 +132,16 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
     );
   }
 
+  // Visitors tapped the card, the "Dates" label and the price expecting a date picker: any tap
+  // on the card that isn't a control opens it (or closes it when open).
+  function openFromCard(e: React.MouseEvent) {
+    if ((e.target as Element).closest("button, a, input, select, label")) return;
+    setCalendarOpen((open) => !open);
+  }
+  const noDates = !checkIn || !checkOut;
+
   return (
-    <div className={shell}>
+    <div ref={cardRef} className={cn(shell, "cursor-pointer")} onClick={openFromCard}>
       {notice && (
         <p
           role="status"
@@ -222,27 +235,25 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
         </span>
 
         <button
+          type="button"
           onClick={() => setCalendarOpen(!calendarOpen)}
           className={cn(
-            "mt-2 flex w-full items-center justify-between border-b py-2 text-left font-body text-small transition-colors",
-            isDark
-              ? "border-cream/20 hover:border-cream/40"
-              : "border-gray-light hover:border-green/40",
-            calendarOpen &&
-              (isDark ? "border-cream/50" : "border-green")
+            "mt-2 flex w-full items-center justify-between text-left font-body text-small transition-colors",
+            noDates
+              ? cn(
+                  "rounded px-5 py-3.5 font-medium uppercase tracking-wide",
+                  isDark ? "bg-cream text-black hover:bg-white" : "bg-green text-white hover:bg-green-light"
+                )
+              : cn(
+                  "border-b py-2",
+                  isDark
+                    ? "border-cream/20 text-cream hover:border-cream/40"
+                    : "border-gray-light text-black hover:border-green/40",
+                  calendarOpen && (isDark ? "border-cream/50" : "border-green")
+                )
           )}
         >
-          <span
-            className={cn(
-              checkIn
-                ? isDark
-                  ? "text-cream"
-                  : "text-black"
-                : isDark
-                  ? "text-cream/30"
-                  : "text-gray/50"
-            )}
-          >
+          <span>
             {checkIn && checkOut
               ? `${formatDateDisplay(checkIn)} — ${formatDateDisplay(checkOut)}`
               : checkIn
@@ -258,7 +269,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
             strokeWidth="1.5"
             className={cn(
               "transition-transform duration-200",
-              isDark ? "text-cream/40" : "text-gray",
+              !noDates && (isDark ? "text-cream/40" : "text-gray"),
               calendarOpen && "rotate-180"
             )}
           >
@@ -268,7 +279,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
 
         {/* Calendar dropdown */}
         {calendarOpen && (
-          <div className="absolute left-0 right-0 z-50 mt-2">
+          <div className="mt-2 cursor-default" onClick={(e) => e.stopPropagation()}>
             <Calendar
               variant={variant}
               checkIn={checkIn}
@@ -278,6 +289,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
               onClose={() => setCalendarOpen(false)}
               roomsNeeded={tier.rooms}
               onAvailability={handleAvailability}
+              initialMonth={initialMonth}
             />
           </div>
         )}
@@ -308,6 +320,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
             </span>
           </p>
         )}
+        {!noDates && (
         <button
           type="button"
           disabled={!canReserve}
@@ -322,8 +335,9 @@ export function BookingWidget({ variant = "light", paymentCancelled = false }: B
               : "bg-green text-white hover:bg-green-light focus-visible:outline-green"
           )}
         >
-          {checkIn && checkOut ? "Reserve" : "Select dates to reserve"}
+          Reserve
         </button>
+        )}
         <BookingHelp href={getWhatsAppUrl()} isDark={isDark} />
       </div>
     </div>

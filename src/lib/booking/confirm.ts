@@ -6,6 +6,8 @@ import type Stripe from "stripe";
 import { confirmBooking, getEvent, releaseHold, type BookingProps } from "./calendar";
 import { sendBookingEmails, sendOwnerAlert } from "./email";
 import { ghlBookingConfirmed } from "./ghl-booking";
+import { reportReferralBooking } from "./referral-report";
+import { sendMetaPurchase } from "@/lib/meta/capi";
 import { isStripeTestMode } from "@/lib/payments/stripe";
 import { getRequestToPayStatus, isMomoSandbox, momoFailureMessage } from "@/lib/payments/momo";
 
@@ -33,8 +35,17 @@ export async function finalizeStripeSession(
       paidLabel: label,
     });
     if (newlyConfirmed) {
+      // The Abeiku report runs alongside the guest notices; it never throws.
+      const referral = reportReferralBooking(session);
+      const meta = sendMetaPurchase(props, {
+        value: (session.amount_total ?? 0) / 100,
+        currency: (session.currency ?? "usd").toUpperCase(),
+        test: isStripeTestMode(),
+      });
       await ghlBookingConfirmed(props, label, isStripeTestMode());
       await sendBookingEmails(props, label, isStripeTestMode());
+      await referral;
+      await meta;
     }
     return props;
   } catch (err) {

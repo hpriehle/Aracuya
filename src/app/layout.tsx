@@ -5,6 +5,7 @@ import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CurrencyProvider } from "@/context/CurrencyContext";
+import { MetaPageView, MetaWhatsAppContact } from "@/lib/meta/pixel";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -41,7 +42,7 @@ export const metadata: Metadata = {
     siteName: "Aracuya",
     images: [
       {
-        url: "/images/hero/main.jpg",
+        url: "/images/hero/aracuya-aerial-view.jpg",
         width: 1200,
         height: 630,
         alt: "Aracuya floating villa near Nzulezu, Ghana",
@@ -53,7 +54,7 @@ export const metadata: Metadata = {
     title: "Aracuya | Floating Villa near Nzulezu, Ghana",
     description:
       "A luxurious over-water villa on stilts near Nzulezu — Ghana's largest floating villa, in the Western Region.",
-    images: ["/images/hero/main.jpg"],
+    images: ["/images/hero/aracuya-aerial-view.jpg"],
   },
 };
 
@@ -65,15 +66,18 @@ export default function RootLayout({
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Hotel",
+    "@id": "https://aracuya.com/#hotel",
     name: "Aracuya",
+    alternateName: ["Aracuya Floating Villa", "Aracuya Beyin"],
     description:
       "Ghana's largest floating villa — a luxurious 3-bedroom over-water retreat near Nzulezu in the Western Region. Book directly for the best rate.",
     url: "https://aracuya.com",
-    telephone: "+233597957528",
+    telephone: "+233551542355",
     email: "info@aracuya.com",
     priceRange: "$$",
     address: {
       "@type": "PostalAddress",
+      streetAddress: "Nzulezu water canal",
       addressLocality: "Beyin",
       addressRegion: "Western Region",
       addressCountry: "GH",
@@ -86,9 +90,19 @@ export default function RootLayout({
     checkinTime: "15:00",
     checkoutTime: "11:00",
     numberOfRooms: 3,
-    image: "https://aracuya.com/images/hero/main.jpg",
-    sameAs: ["https://airbnb.com/h/aracuya"],
+    geo: { "@type": "GeoCoordinates", latitude: 4.990322, longitude: -2.592731 },
+    // The Google Business Profile, by its Maps cid. Add each new profile
+    // (Instagram, Facebook, TripAdvisor, Booking.com) to sameAs as it goes live.
+    hasMap: "https://maps.google.com/?cid=5391552058959860296",
+    image: "https://aracuya.com/images/hero/aracuya-aerial-view.jpg",
+    sameAs: [
+      "https://airbnb.com/h/aracuya",
+      "https://maps.google.com/?cid=5391552058959860296",
+      "https://www.instagram.com/aracuya.gh/",
+    ],
   };
+
+  const pixelId = process.env.META_PIXEL_ID;
 
   return (
     <html lang="en">
@@ -106,6 +120,19 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
+        {/* Meta Pixel, only when META_PIXEL_ID is set. A plain inline tag so
+            fbq exists before any component tracks an event. */}
+        {pixelId && (
+          <>
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${JSON.stringify(pixelId)});`,
+              }}
+            />
+            <MetaPageView />
+            <MetaWhatsAppContact />
+          </>
+        )}
         <noscript>
           <style>{`.opacity-0 { opacity: 1 !important; }`}</style>
         </noscript>
