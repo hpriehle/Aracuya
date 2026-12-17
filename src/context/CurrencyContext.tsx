@@ -35,14 +35,18 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   const [rate, setRate] = useState(FALLBACK_RATE);
 
   useEffect(() => {
-    const cached = localStorage.getItem(CACHE_KEY);
-
-    if (cached) {
-      const { rate: cachedRate, timestamp } = JSON.parse(cached);
-      if (Date.now() - timestamp < CACHE_TTL) {
-        setRate(cachedRate);
-        return;
+    // In-app browsers (WhatsApp on iPhone) can throw on localStorage; uncaught here it blanked every page.
+    try {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) {
+        const { rate: cachedRate, timestamp } = JSON.parse(cached);
+        if (Date.now() - timestamp < CACHE_TTL && cachedRate > 0) {
+          setRate(cachedRate);
+          return;
+        }
       }
+    } catch {
+      // No storage or a bad cache entry: fetch the rate below.
     }
 
     fetch("https://open.er-api.com/v6/latest/USD")

@@ -34,7 +34,8 @@ export function metaPurchaseSkipped(test: boolean): boolean {
   return test && !process.env.META_TEST_EVENT_CODE;
 }
 
-type Payment = { value: number; currency: string; test?: boolean };
+/** value/currency are left out for events without a price (Contact). */
+type Payment = { value?: number; currency?: string; test?: boolean };
 
 /**
  * Send one Purchase for a confirmed booking. Call it only when the booking is

@@ -48,7 +48,7 @@ export function whatsappBookingText(b: WhatsAppBooking): string {
     `Guests: ${b.guests}`,
     `Name: ${b.name}`,
     `Phone: ${b.phone}`,
-    `Email: ${b.email}`,
+    ...(b.email ? [`Email: ${b.email}`] : []),
     `Total: GH₵${b.totalGhs.toLocaleString("en-US")}`,
     ...(b.adRef ? [`Ref: ${b.adRef}`] : []),
   ].join("\n");

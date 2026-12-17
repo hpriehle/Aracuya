@@ -18,20 +18,11 @@ export function internationalPhone(country: CountryCode, national: string): stri
   );
 }
 
-/** The visitor's country from their browser language (en-US → US), if we know it. */
-function guessCountry(fallback: CountryCode): CountryCode {
-  if (typeof navigator === "undefined") return fallback;
-  const known = new Set<string>(getCountries());
-  for (const lang of navigator.languages ?? [navigator.language]) {
-    const region = lang.split("-")[1]?.toUpperCase();
-    if (region && known.has(region)) return region as CountryCode;
-  }
-  return fallback;
-}
-
 interface PhoneInputProps {
   /** Full number in international form, e.g. "+233 24 123 4567". */
   onChange: (value: string) => void;
+  /** Called when the guest picks another country. */
+  onCountryChange?: (country: CountryCode) => void;
   inputClassName: string;
   isDark: boolean;
   defaultCountry?: CountryCode;
@@ -50,6 +41,7 @@ interface PhoneInputProps {
  */
 export function PhoneInput({
   onChange,
+  onCountryChange,
   inputClassName,
   isDark,
   defaultCountry = "GH",
@@ -59,7 +51,8 @@ export function PhoneInput({
   autoComplete = "tel-national",
   id,
 }: PhoneInputProps) {
-  const [country, setCountry] = useState<CountryCode>(() => fixedCountry ?? guessCountry(defaultCountry));
+  // Ghana by default, not guessed from the browser language: Ghanaian phones set to English (US/UK) showed +1 / +44.
+  const [country, setCountry] = useState<CountryCode>(fixedCountry ?? defaultCountry);
   const [national, setNational] = useState("");
 
   const options = useMemo(() => {
@@ -93,6 +86,7 @@ export function PhoneInput({
               const c = e.target.value as CountryCode;
               setCountry(c);
               emit(c, national);
+              onCountryChange?.(c);
             }}
           >
             {options.map((o) => (

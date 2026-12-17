@@ -2,6 +2,7 @@ import { MetaEvent } from "@/lib/meta/pixel";
 import { Metadata } from "next";
 import Image from "next/image";
 import { BookingWidget } from "@/components/ui/BookingWidget";
+import { rooms } from "@/data/rooms";
 
 export const metadata: Metadata = {
   title: "Reserve",
@@ -40,21 +41,33 @@ export default async function ReservePage({
   const { payment } = await searchParams;
 
   return (
-    <section className="relative min-h-dvh w-full overflow-hidden">
+    <section className="relative min-h-dvh w-full bg-black">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
-      <div className="absolute inset-0 bg-black/50 z-10" />
 
-      <Image
-        src="/images/hero/aracuya-aerial-view.jpg"
-        alt="Aracuya from above: a thatched floating villa on stilts over lily-covered water in Beyin, Ghana"
-        fill
-        priority
-        quality={85}
-        sizes="100vw"
-        className="object-cover"
-      />
+      {/* Cold ad clicks land here: show the villa on the water first, then the price and the card. */}
+      <div className="relative h-[56vh] min-h-[360px] w-full md:h-[75vh]">
+        <Image
+          src="/images/reserve/aracuya-villa-on-water.jpg"
+          alt="Aracuya: a thatched floating villa on stilts over lily-covered water in Beyin, Ghana"
+          fill
+          priority
+          quality={75}
+          sizes="100vw"
+          className="object-cover object-[50%_60%]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black" />
+        <div className="absolute inset-x-0 bottom-0 px-5 pb-6 text-center">
+          <h1 className="font-heading text-h2 font-light text-cream">A floating villa on the water</h1>
+          <p className="mt-1 font-body text-small text-cream/80">
+            Beyin, near Nzulezu · from{" "}
+            <strong className="font-medium text-cream">
+              GH₵{Math.min(...rooms[0].pricingTiers.map((t) => t.price)).toLocaleString("en-US")} a night
+            </strong>
+          </p>
+        </div>
+      </div>
 
-      <div className="relative z-20 flex min-h-dvh items-center justify-center px-5 py-32">
+      <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
           <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} />
         </div>
