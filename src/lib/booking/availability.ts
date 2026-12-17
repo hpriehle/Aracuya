@@ -17,6 +17,7 @@ export interface CalendarBlock {
 /** Minimal shape of a Google Calendar event we care about. */
 export interface CalendarEventLike {
   status?: string | null;
+  eventType?: string | null;
   summary?: string | null;
   start?: { date?: string | null; dateTime?: string | null } | null;
   end?: { date?: string | null; dateTime?: string | null } | null;
@@ -91,19 +92,26 @@ function timedRangeToNights(
   };
 }
 
+/** An unpaid checkout hold past its expiry (or without a valid one). */
+export function isExpiredHold(event: CalendarEventLike, nowMs: number): boolean {
+  const props = event.extendedProperties?.private;
+  if (props?.status !== "hold") return false;
+  const expires = new Date(props.expiresAt ?? "").getTime();
+  return Number.isNaN(expires) || expires <= nowMs;
+}
+
 export function eventToBlock(
   event: CalendarEventLike,
   totalRooms: number,
   nowMs: number = Date.now()
 ): CalendarBlock | null {
   if (event.status === "cancelled") return null;
+  // Gmail's auto-added "Stay at …" events stay after an OTA cancels; the iCal feeds don't.
+  if (event.eventType === "fromGmail") return null;
+  // Unpaid checkout holds stop blocking once they expire.
+  if (isExpiredHold(event, nowMs)) return null;
 
   const props = event.extendedProperties?.private ?? null;
-  // Unpaid checkout holds stop blocking once they expire.
-  if (props?.status === "hold") {
-    const expires = new Date(props.expiresAt ?? "").getTime();
-    if (Number.isNaN(expires) || expires <= nowMs) return null;
-  }
 
   let range: { startNight: string; endNight: string } | null = null;
   if (event.start?.date && event.end?.date) {
