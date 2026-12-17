@@ -43,6 +43,9 @@ interface MomoWait {
   number: string;
 }
 
+/** Desk rule (12-17): the timezone, not the +233 phone default, decides the first payment method on load. */
+export const inGhanaTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone === "Africa/Accra";
+
 /** MoMo always charges in cedis, whatever currency the site is showing. */
 function formatGhs(amount: number): string {
   return `GH₵${amount.toLocaleString("en-US")}`;
@@ -77,7 +80,7 @@ export function BookingCheckout({
   const [guests, setGuests] = useState(Math.min(2, maxGuests));
   // Ghana visitors (by timezone) get Mobile Money first and selected; everyone else the card.
   // Rendered only after the guest taps Reserve, so reading the browser here can't break hydration.
-  const [ghana, setGhana] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone === "Africa/Accra");
+  const [ghana, setGhana] = useState(inGhanaTimezone);
   const [method, setMethod] = useState<Method>(ghana ? "momo" : "card");
   const [methodTapped, setMethodTapped] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
