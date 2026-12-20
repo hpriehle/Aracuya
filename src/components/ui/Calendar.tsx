@@ -275,8 +275,8 @@ export function Calendar({
       {/* Selecting hint */}
       <p
         className={cn(
-          "mt-2 text-center font-body text-[10px] uppercase tracking-[0.2em]",
-          isDark ? "text-cream/40" : "text-gray"
+          "mt-2 text-center font-body text-xs uppercase tracking-[0.2em]",
+          isDark ? "text-cream/80" : "text-gray"
         )}
       >
         {selectingCheckOut && checkIn
@@ -329,7 +329,8 @@ export function Calendar({
               className={cn(
                 "relative aspect-square flex items-center justify-center font-body text-small transition-colors duration-150",
                 // Base states
-                disabled && !booked && "cursor-not-allowed opacity-30",
+                // Past days need the cream colour too: without it they were black on black, three blank rows.
+                disabled && !booked && cn("cursor-not-allowed opacity-30", isDark && "text-cream"),
                 booked &&
                   (isDark
                     ? "cursor-not-allowed text-cream/20 line-through"
