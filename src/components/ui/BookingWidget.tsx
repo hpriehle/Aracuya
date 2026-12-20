@@ -18,6 +18,8 @@ interface BookingWidgetProps {
 }
 
 const property = rooms[0];
+// The page opens on the cheapest option, the one the "from GH₵700" headline is about.
+const cheapestTier = property.pricingTiers.reduce((best, t, i, all) => (t.price < all[best].price ? i : best), 0);
 
 function formatDateDisplay(dateStr: string): string {
   if (!dateStr) return "";
@@ -38,7 +40,7 @@ function formatDateFull(dateStr: string): string {
 }
 
 export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth }: BookingWidgetProps) {
-  const [selectedTier, setSelectedTier] = useState(0);
+  const [selectedTier, setSelectedTier] = useState(cheapestTier);
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);

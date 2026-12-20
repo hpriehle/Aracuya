@@ -4,7 +4,8 @@
 //   method:     "card" (Stripe, cards issued outside Ghana) | "momo" (MTN Mobile Money)
 //   momoNumber: the MTN wallet to charge (method "momo" only)
 //   website:    honeypot, must be empty
-//   eventId:    "IC-…", the browser pixel's InitiateCheckout id (sent again via CAPI)
+//   eventId:    optional "IC-…": send InitiateCheckout via CAPI with this id. The site no longer sends
+//               it (the event fires when the guest form opens, see /api/booking/lead).
 // Response:
 //   card → { url }                     redirect the browser there to pay
 //   momo → { momo: { bookingId, eventId } }  poll GET /api/booking/status

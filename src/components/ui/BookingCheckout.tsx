@@ -69,7 +69,7 @@ export function BookingCheckout({
   onBack,
 }: BookingCheckoutProps) {
   const isDark = variant === "dark";
-  const { formatPrice, rate } = useCurrency();
+  const { formatPrice, rate, currency } = useCurrency();
   const maxGuests = property.occupancy * tier.rooms;
   const totalGhs = tier.price * nights;
   const approxUsd = Math.ceil(totalGhs / rate);
@@ -89,6 +89,29 @@ export function BookingCheckout({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [momoWait, setMomoWait] = useState<MomoWait | null>(null);
+
+  // InitiateCheckout when the guest form opens, once per stay selection. The browser pixel and the
+  // server (CAPI) send the same event_id, so Meta counts it once; the submit sends no second one.
+  useEffect(() => {
+    const key = `aracuya_ic_${tier.rooms}_${checkIn}_${checkOut}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {} // no storage: fire anyway
+    const eventId = `IC-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+    trackMeta(
+      "InitiateCheckout",
+      currency === "USD" ? { value: approxUsd, currency } : { value: totalGhs, currency: "GHS" },
+      eventId
+    );
+    fetch("/api/booking/lead", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rooms: tier.rooms, checkIn, checkOut, currency, eventId }),
+      keepalive: true,
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per form open
+  }, []);
 
   // While waiting for MoMo approval, ask the server every few seconds.
   useEffect(() => {
@@ -166,8 +189,6 @@ export function BookingCheckout({
       el?.focus({ preventScroll: true });
       return;
     }
-    // One id per submit: the browser pixel and the server (CAPI) send the same event_id, so Meta counts it once.
-    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
     if (method === "momo" && MOMO_VIA_WHATSAPP) {
       if (website) return;
       const lead = { rooms: tier.rooms, checkIn, checkOut, name, email, phone };
@@ -177,8 +198,8 @@ export function BookingCheckout({
         "_blank",
         "noopener,noreferrer"
       );
-      const eventId = `LEAD-${id}`;
-      trackMeta("InitiateCheckout", { value: totalGhs, currency: "GHS" }, eventId);
+      // The browser pixel and the server (CAPI) send the same event_id, so Meta counts the Lead once.
+      const eventId = `LEAD-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
       trackMeta("Lead", { value: totalGhs, currency: "GHS" }, eventId);
       fetch("/api/booking/lead", {
         method: "POST",
@@ -189,12 +210,6 @@ export function BookingCheckout({
       return;
     }
     setSubmitting(true);
-    const eventId = `IC-${id}`;
-    trackMeta(
-      "InitiateCheckout",
-      method === "card" ? { value: approxUsd, currency: "USD" } : { value: totalGhs, currency: "GHS" },
-      eventId
-    );
     try {
       const res = await fetch("/api/booking", {
         method: "POST",
@@ -210,7 +225,6 @@ export function BookingCheckout({
           method,
           momoNumber: method === "momo" ? momoNumber : undefined,
           website,
-          eventId,
         }),
       });
       const data = await res.json().catch(() => ({}));
