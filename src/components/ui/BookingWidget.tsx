@@ -18,6 +18,8 @@ interface BookingWidgetProps {
 }
 
 const property = rooms[0];
+// The page opens on the cheapest option, the one the "from GH₵700" headline is about.
+const cheapestTier = property.pricingTiers.reduce((best, t, i, all) => (t.price < all[best].price ? i : best), 0);
 
 function formatDateDisplay(dateStr: string): string {
   if (!dateStr) return "";
@@ -38,7 +40,7 @@ function formatDateFull(dateStr: string): string {
 }
 
 export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth }: BookingWidgetProps) {
-  const [selectedTier, setSelectedTier] = useState(0);
+  const [selectedTier, setSelectedTier] = useState(cheapestTier);
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -47,6 +49,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const { formatPrice } = useCurrency();
   const calendarRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const calendarBoxRef = useRef<HTMLDivElement>(null);
 
   const tier = property.pricingTiers[selectedTier];
 
@@ -77,6 +80,15 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     const query = params.toString();
     window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
   }, [paymentCancelled]);
+
+  // The calendar and the guest form open below the fold on a phone: visitors tapped "Select dates"
+  // again and again, or left the form after seeing only its middle. Bring each to the top.
+  useEffect(() => {
+    if (calendarOpen) calendarBoxRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [calendarOpen]);
+  useEffect(() => {
+    if (step === "details") cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [step]);
 
   // Close calendar when clicking outside
   useEffect(() => {
@@ -110,7 +122,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   }
 
   const shell = cn(
-    "w-full rounded-lg p-6 md:p-8",
+    "w-full scroll-mt-40 rounded-lg p-6 md:p-8",
     isDark
       ? "border border-white/10 bg-white/5 backdrop-blur-xl"
       : "border border-gray-light bg-white"
@@ -118,7 +130,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
   if (step === "details" && checkIn && checkOut) {
     return (
-      <div className={shell}>
+      <div ref={cardRef} className={shell}>
         <BookingCheckout
           variant={variant}
           tier={tier}
@@ -175,7 +187,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
               disabled={!fits}
               title={fits ? undefined : "Not available for these dates"}
               className={cn(
-                "border-b-2 pb-1 font-body text-small font-medium transition-all duration-200",
+                "border-b-2 py-2 font-body text-small font-medium transition-all duration-200",
                 !fits && "cursor-not-allowed line-through opacity-40",
                 selectedTier === i
                   ? isDark
@@ -184,7 +196,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
                   : cn(
                       "border-transparent",
                       isDark
-                        ? "text-cream/40 hover:text-cream/70"
+                        ? "text-cream/60 hover:text-cream/80"
                         : "text-gray hover:text-black"
                     )
               )}
@@ -279,7 +291,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
         {/* Calendar dropdown */}
         {calendarOpen && (
-          <div className="mt-2 cursor-default" onClick={(e) => e.stopPropagation()}>
+          <div ref={calendarBoxRef} className="mt-2 scroll-mt-40 cursor-default" onClick={(e) => e.stopPropagation()}>
             <Calendar
               variant={variant}
               checkIn={checkIn}

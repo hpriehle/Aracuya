@@ -44,8 +44,9 @@ export default async function ReservePage({
     <section className="relative min-h-dvh w-full bg-black">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
 
-      {/* Cold ad clicks land here: show the villa on the water first, then the price and the card. */}
-      <div className="relative h-[56vh] min-h-[360px] w-full md:h-[75vh]">
+      {/* Cold ad clicks land here: show the villa on the water first, then the price and the card.
+          Short on phones so "Select dates" is on screen in an in-app browser without scrolling. */}
+      <div className="relative h-[40vh] min-h-[260px] w-full md:h-[75vh]">
         <Image
           src="/images/reserve/aracuya-villa-on-water.jpg"
           alt="Aracuya: a thatched floating villa on stilts over lily-covered water in Beyin, Ghana"
