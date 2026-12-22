@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-import { STAY_EVENT, eachNight, isDateStr, rangeFits, roomsLeft } from "@/lib/booking/availability";
+import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
@@ -70,7 +70,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const [step, setStep] = useState<"select" | "details">("select");
   const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
 
-  // A stay handed over by the New Year's Eve strip: by event on this page, by ?checkin=&checkout= from another.
+  // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
   useEffect(() => {
     function take(checkIn: unknown, checkOut: unknown) {
       if (!isDateStr(checkIn) || !isDateStr(checkOut) || checkOut <= checkIn) return false;
@@ -99,7 +99,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
   // Dates that didn't come through the calendar (above) still need their room counts.
   useEffect(() => {
-    if (!checkIn || !checkOut || Number.isFinite(roomsLeft(nights, checkIn, checkOut))) return;
+    if (!checkIn || !checkOut || eachNight(checkIn, checkOut).every((night) => night in nights)) return;
     fetch(`/api/availability?start=${checkIn}&end=${checkOut}`)
       .then((res) => res.json())
       .then((data) => data.nights && setNights((prev) => ({ ...prev, ...data.nights })))
@@ -195,7 +195,6 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     setCalendarOpen((open) => !open);
   }
   const noDates = !checkIn || !checkOut;
-  const left = noDates ? Number.POSITIVE_INFINITY : roomsLeft(nights, checkIn, checkOut);
   // Ghana visitors would rather chat than fill a form: one tap, with the room and any chosen dates.
   const whatsappButton = (
     <a
@@ -391,11 +390,6 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
             <span className={isDark ? "text-cream" : "text-black"}>
               {formatPrice(tier.price * stayNights)}
             </span>
-          </p>
-        )}
-        {left <= 2 && left >= tier.rooms && (
-          <p className={cn("-mt-2 mb-4 font-body text-small font-medium", isDark ? "text-amber-200" : "text-amber-800")}>
-            Only {left} room{left === 1 ? "" : "s"} left for these dates
           </p>
         )}
         {!noDates && (

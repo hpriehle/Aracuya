@@ -159,19 +159,34 @@ export function rangeFits(
   );
 }
 
-/** Fewest free rooms on any night of [checkIn, checkOut); Infinity while a night's count isn't loaded. */
-export function roomsLeft(free: Record<string, number>, checkIn: string, checkOut: string): number {
-  return Math.min(...eachNight(checkIn, checkOut).map((night) => free[night] ?? Number.POSITIVE_INFINITY));
-}
-
-/** Fired by the New Year's Eve strip with detail { checkIn, checkOut }; a booking widget on the page takes it and cancels it. */
+/** Fired by the weekends strip with detail { checkIn, checkOut }; a booking widget on the page takes it and cancels it. */
 export const STAY_EVENT = "aracuya:stay";
 
-/** New Year's Eve stay, offered through December: 31 Dec to 1 Jan (Ghana is UTC). null from 1 Jan. */
-export function newYearsEveStay(now = new Date()): { checkIn: string; checkOut: string } | null {
-  if (now.getUTCMonth() !== 11) return null;
-  const year = now.getUTCFullYear();
-  return { checkIn: `${year}-12-31`, checkOut: `${year + 1}-01-01` };
+export const dayMonth = (d: string) =>
+  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** "26–28 Dec", "29 Dec–4 Jan", "26 Dec". */
+export const span = (a: string, b: string) =>
+  a === b ? dayMonth(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${dayMonth(b)}` : `${dayMonth(a)}–${dayMonth(b)}`;
+
+/**
+ * Of the next `count` weekends after `today`, the Friday-to-Sunday stays with every room free on
+ * both the Friday and the Saturday night. A night whose count isn't loaded is not offered.
+ */
+export function openWeekends(
+  free: Record<string, number>,
+  totalRooms: number,
+  today: string,
+  count = 3
+): { checkIn: string; checkOut: string }[] {
+  let friday = addDays(today, 1);
+  while (new Date(friday + "T00:00:00Z").getUTCDay() !== 5) friday = addDays(friday, 1);
+  const open = [];
+  for (let i = 0; i < count; i++, friday = addDays(friday, 7)) {
+    if (free[friday] === totalRooms && free[addDays(friday, 1)] === totalRooms) {
+      open.push({ checkIn: friday, checkOut: addDays(friday, 2) });
+    }
+  }
+  return open;
 }
 
 /**

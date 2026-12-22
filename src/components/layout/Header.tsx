@@ -1,20 +1,18 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
-import { navigationLinks, isChristmasSeason } from "@/data/navigation";
-import { STAY_EVENT, newYearsEveStay } from "@/lib/booking/availability";
+import { navigationLinks } from "@/data/navigation";
+import { STAY_EVENT, addDays, openWeekends, span } from "@/lib/booking/availability";
 import { Button } from "@/components/ui/Button";
 import { CurrencyToggle } from "@/components/ui/CurrencyToggle";
 
 // The menu brings the animation library (44 kB): fetched at the first tap on the menu button, not with the page.
 const MobileMenu = dynamic(() => import("./MobileMenu").then((m) => m.MobileMenu), { ssr: false });
-
-const noSubscribe = () => () => {};
 
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -34,33 +32,25 @@ export function Header() {
 
   const isScrolled = scrollY > 50 || !hasDarkHero;
 
-  // Static HTML always carries the strip; the browser's clock hides it after the season.
-  const showChristmas =
-    useSyncExternalStore(noSubscribe, () => isChristmasSeason(), () => true) &&
-    pathname !== "/christmas";
-
-  // New Year's Eve offer on the pages that sell a stay: the count is the calendar's own, and the
-  // strip goes when the night is full or past.
+  // Open weekends on the pages that sell a stay, straight from the calendar: of the next three,
+  // those with every room free on Friday and Saturday night. No open weekend, no strip.
   const router = useRouter();
-  const [nyeRooms, setNyeRooms] = useState(0);
+  const [weekends, setWeekends] = useState<{ checkIn: string; checkOut: string }[]>([]);
   const sellsStay = pathname === "/" || pathname === "/reserve" || pathname === "/christmas";
   useEffect(() => {
-    const night = newYearsEveStay()?.checkIn;
-    if (!night || !sellsStay) return;
-    fetch(`/api/availability?start=${night}&end=${night}`)
+    if (!sellsStay) return;
+    const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
+    fetch(`/api/availability?start=${addDays(today, 1)}&end=${addDays(today, 28)}`)
       .then((res) => res.json())
-      .then((data) => setNyeRooms(data.nights?.[night] ?? 0))
-      .catch(() => {}); // no count, no strip
+      .then((data) => data.nights && setWeekends(openWeekends(data.nights, data.totalRooms, today)))
+      .catch(() => {}); // no counts, no strip
   }, [sellsStay]);
-  function bookNewYearsEve() {
-    const stay = newYearsEveStay();
-    if (!stay) return;
+  function bookStay(stay: { checkIn: string; checkOut: string }) {
     // A booking widget on this page takes the dates; otherwise open /reserve with them.
     if (window.dispatchEvent(new CustomEvent(STAY_EVENT, { detail: stay, cancelable: true }))) {
       router.push(`/reserve?checkin=${stay.checkIn}&checkout=${stay.checkOut}`);
     }
   }
-  const showNye = sellsStay && nyeRooms > 0;
 
   return (
     <>
@@ -72,33 +62,23 @@ export function Header() {
             : "bg-transparent"
         )}
       >
-        {showNye && (
-          <div className="flex items-center justify-center gap-3 bg-green px-4 py-2 text-left text-small text-cream">
-            <span>
-              New Year&apos;s Eve on the water at Nzulezu · 31 Dec ·{" "}
-              <strong className="font-medium whitespace-nowrap">
-                {nyeRooms} room{nyeRooms === 1 ? "" : "s"} left
-              </strong>
+        {sellsStay && weekends.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 bg-green px-4 py-2 text-small text-cream">
+            <span>Weekends at Nzulezu · next open weekends:</span>
+            <span className="flex gap-2">
+              {weekends.map((stay) => (
+                <button
+                  key={stay.checkIn}
+                  type="button"
+                  onClick={() => bookStay(stay)}
+                  aria-label={`Book Friday to Sunday, ${span(stay.checkIn, stay.checkOut)}`}
+                  className="rounded bg-cream px-3 py-2 text-xs font-medium whitespace-nowrap text-black transition-colors hover:bg-white"
+                >
+                  Fri–Sun {span(stay.checkIn, stay.checkOut)}
+                </button>
+              ))}
             </span>
-            <button
-              type="button"
-              onClick={bookNewYearsEve}
-              className="shrink-0 rounded bg-cream px-3 py-2 text-xs font-medium uppercase tracking-wide text-black transition-colors hover:bg-white"
-            >
-              Book 31 Dec
-            </button>
           </div>
-        )}
-        {showChristmas && !showNye && (
-          <Link
-            href="/christmas"
-            className="block bg-green px-5 py-2 text-center text-small text-cream transition-colors hover:bg-green-light"
-          >
-            Christmas and New Year on the water: 20 Dec to 3 Jan.{" "}
-            <span className="underline underline-offset-2">
-              See dates and rates
-            </span>
-          </Link>
         )}
         <div className="mx-auto flex max-w-[1280px] items-center justify-between px-5 py-5 md:px-10 lg:px-16">
           <Link
