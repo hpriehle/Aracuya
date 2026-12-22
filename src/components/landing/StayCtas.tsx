@@ -1,0 +1,36 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import Link from "next/link";
+import { stayLinks } from "./links";
+
+const never = () => () => {};
+
+/** The page's two buttons: the booking flow for this room, and WhatsApp with the offer named. */
+export function StayCtas({ rooms, offer }: { rooms: number; offer: string }) {
+  // The server render has no query or cookie; the browser fills them in on hydration.
+  const search = useSyncExternalStore(never, () => window.location.search, () => "");
+  const cookies = useSyncExternalStore(never, () => document.cookie, () => "");
+  const links = stayLinks(rooms, offer, search, cookies);
+  const button =
+    "flex w-full items-center justify-center rounded px-8 py-4 font-body text-small font-medium uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green";
+
+  return (
+    <div className="mx-auto w-full max-w-md">
+      <Link href={links.book} className={`${button} bg-green text-white hover:bg-green-light`}>
+        Check dates and book
+      </Link>
+      <a
+        href={links.whatsapp}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`${button} mt-3 border border-green text-green hover:bg-green hover:text-white`}
+      >
+        Book on WhatsApp
+      </a>
+      <p className="mt-3 text-center font-body text-xs text-gray">
+        Pay by card online, or by Mobile Money on WhatsApp.
+      </p>
+    </div>
+  );
+}
