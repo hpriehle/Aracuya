@@ -36,9 +36,9 @@ export const metadata: Metadata = {
 export default async function ReservePage({
   searchParams,
 }: {
-  searchParams: Promise<{ payment?: string }>;
+  searchParams: Promise<{ payment?: string; rooms?: string }>;
 }) {
-  const { payment } = await searchParams;
+  const { payment, rooms: roomsParam } = await searchParams;
 
   return (
     <section className="relative min-h-dvh w-full bg-black">
@@ -53,7 +53,8 @@ export default async function ReservePage({
           fill
           priority
           quality={75}
-          sizes="100vw"
+          // A phone shows this 40vh tall: half the screen's pixel width is enough, and a third of the bytes.
+          sizes="(max-width: 767px) 50vw, 100vw"
           className="object-cover object-[50%_60%]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black" />
@@ -68,9 +69,15 @@ export default async function ReservePage({
         </div>
       </div>
 
+      {/* On a slow phone the button is on screen seconds before its code: remember a tap made in that gap. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
+        }}
+      />
       <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
-          <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} />
+          <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} initialRooms={Number(roomsParam)} />
         </div>
       </div>
     </section>

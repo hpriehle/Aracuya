@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-import { eachNight, rangeFits } from "@/lib/booking/availability";
-import { BookingCheckout } from "@/components/ui/BookingCheckout";
+import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
+import { whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { Calendar } from "@/components/ui/Calendar";
@@ -15,11 +16,23 @@ interface BookingWidgetProps {
   paymentCancelled?: boolean;
   /** Month the calendar opens on, as "YYYY-MM". Defaults to the current month. */
   initialMonth?: string;
+  /** Option the page opens on, as its room count (pricingTiers[].rooms). Anything else: the cheapest. */
+  initialRooms?: number;
 }
+
+// The guest form (and its phone-number library) loads when it is opened, not with the first screen.
+const BookingCheckout = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.BookingCheckout));
+
+const noSubscribe = () => () => {};
 
 const property = rooms[0];
 // The page opens on the cheapest option, the one the "from GH₵700" headline is about.
 const cheapestTier = property.pricingTiers.reduce((best, t, i, all) => (t.price < all[best].price ? i : best), 0);
+
+export function startingTier(initialRooms?: number): number {
+  const i = property.pricingTiers.findIndex((t) => t.rooms === initialRooms);
+  return i === -1 ? cheapestTier : i;
+}
 
 function formatDateDisplay(dateStr: string): string {
   if (!dateStr) return "";
@@ -39,8 +52,8 @@ function formatDateFull(dateStr: string): string {
   });
 }
 
-export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth }: BookingWidgetProps) {
-  const [selectedTier, setSelectedTier] = useState(cheapestTier);
+export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth, initialRooms }: BookingWidgetProps) {
+  const [selectedTier, setSelectedTier] = useState(() => startingTier(initialRooms));
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -49,7 +62,6 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const { formatPrice } = useCurrency();
   const calendarRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const calendarBoxRef = useRef<HTMLDivElement>(null);
 
   const tier = property.pricingTiers[selectedTier];
 
@@ -61,8 +73,44 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const tierFits = (rooms: number) =>
     !checkIn || !checkOut || rangeFits(nights, checkIn, checkOut, rooms);
   const isDark = variant === "dark";
-
   const [step, setStep] = useState<"select" | "details">("select");
+  const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
+
+  // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
+  useEffect(() => {
+    function take(checkIn: unknown, checkOut: unknown) {
+      if (!isDateStr(checkIn) || !isDateStr(checkOut) || checkOut <= checkIn) return false;
+      setCheckIn(checkIn);
+      setCheckOut(checkOut);
+      setCalendarOpen(false);
+      setStep("select");
+      cardRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return true;
+    }
+    const params = new URLSearchParams(window.location.search);
+    take(params.get("checkin"), params.get("checkout"));
+    // A tap on "Select dates" before this code arrived (slow phones; see the script on /reserve) still opens it.
+    const early = window as { __openCalendar?: boolean };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't know about the tap
+    if (early.__openCalendar) setCalendarOpen(true);
+    delete early.__openCalendar;
+    function onStay(e: Event) {
+      const { checkIn, checkOut } = (e as CustomEvent).detail ?? {};
+      if (take(checkIn, checkOut)) e.preventDefault();
+    }
+    window.addEventListener(STAY_EVENT, onStay);
+    return () => window.removeEventListener(STAY_EVENT, onStay);
+  }, []);
+
+  // Dates that didn't come through the calendar (above) still need their room counts.
+  useEffect(() => {
+    if (!checkIn || !checkOut || eachNight(checkIn, checkOut).every((night) => night in nights)) return;
+    fetch(`/api/availability?start=${checkIn}&end=${checkOut}`)
+      .then((res) => res.json())
+      .then((data) => data.nights && setNights((prev) => ({ ...prev, ...data.nights })))
+      .catch(() => {}); // the booking API still refuses a full night
+  }, [checkIn, checkOut, nights]);
+
   // Coming back from Stripe without paying (see /api/booking/cancel).
   const [notice, setNotice] = useState(
     paymentCancelled
@@ -84,7 +132,11 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   // The calendar and the guest form open below the fold on a phone: visitors tapped "Select dates"
   // again and again, or left the form after seeing only its middle. Bring each to the top.
   useEffect(() => {
-    if (calendarOpen) calendarBoxRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    const field = calendarRef.current;
+    if (!calendarOpen || !field) return;
+    // The "Select dates" field stays in view, just under the fixed header (taller when the weekends strip shows).
+    field.style.scrollMarginTop = `${(document.querySelector("header")?.offsetHeight ?? 0) + 8}px`;
+    field.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [calendarOpen]);
   useEffect(() => {
     if (step === "details") cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -117,6 +169,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     }
 
     message += `. (${formatPrice(tier.price)}/night)`;
+    if (adRef) message += `\nRef: ${adRef}`;
 
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   }
@@ -151,6 +204,20 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     setCalendarOpen((open) => !open);
   }
   const noDates = !checkIn || !checkOut;
+  // Ghana visitors would rather chat than fill a form: one tap, with the room and any chosen dates.
+  const whatsappButton = (
+    <a
+      href={getWhatsAppUrl()}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        "mt-3 flex w-full items-center justify-center rounded border px-5 py-3 font-body text-small font-medium uppercase tracking-wide transition-colors",
+        isDark ? "border-cream/40 text-cream hover:bg-white/10" : "border-green text-green hover:bg-green/5"
+      )}
+    >
+      Book on WhatsApp
+    </a>
+  );
 
   return (
     <div ref={cardRef} className={cn(shell, "cursor-pointer")} onClick={openFromCard}>
@@ -248,6 +315,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
         <button
           type="button"
+          data-open-calendar
           onClick={() => setCalendarOpen(!calendarOpen)}
           className={cn(
             "mt-2 flex w-full items-center justify-between text-left font-body text-small transition-colors",
@@ -291,7 +359,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
         {/* Calendar dropdown */}
         {calendarOpen && (
-          <div ref={calendarBoxRef} className="mt-2 scroll-mt-40 cursor-default" onClick={(e) => e.stopPropagation()}>
+          <div className="mt-2 cursor-default" onClick={(e) => e.stopPropagation()}>
             <Calendar
               variant={variant}
               checkIn={checkIn}
@@ -305,6 +373,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
             />
           </div>
         )}
+        {noDates && whatsappButton}
       </div>
 
       {/* Divider */}
@@ -350,6 +419,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
           Reserve
         </button>
         )}
+        {!noDates && whatsappButton}
         <BookingHelp href={getWhatsAppUrl()} isDark={isDark} />
       </div>
     </div>
