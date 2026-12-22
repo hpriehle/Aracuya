@@ -69,6 +69,12 @@ export default async function ReservePage({
         </div>
       </div>
 
+      {/* On a slow phone the button is on screen seconds before its code: remember a tap made in that gap. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
+        }}
+      />
       <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
           <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} />

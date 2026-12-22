@@ -84,6 +84,11 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     }
     const params = new URLSearchParams(window.location.search);
     take(params.get("checkin"), params.get("checkout"));
+    // A tap on "Select dates" before this code arrived (slow phones; see the script on /reserve) still opens it.
+    const early = window as { __openCalendar?: boolean };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't know about the tap
+    if (early.__openCalendar) setCalendarOpen(true);
+    delete early.__openCalendar;
     function onStay(e: Event) {
       const { checkIn, checkOut } = (e as CustomEvent).detail ?? {};
       if (take(checkIn, checkOut)) e.preventDefault();
@@ -302,6 +307,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
         <button
           type="button"
+          data-open-calendar
           onClick={() => setCalendarOpen(!calendarOpen)}
           className={cn(
             "mt-2 flex w-full items-center justify-between text-left font-body text-small transition-colors",
