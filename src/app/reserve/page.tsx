@@ -53,7 +53,8 @@ export default async function ReservePage({
           fill
           priority
           quality={75}
-          sizes="100vw"
+          // A phone shows this 40vh tall: half the screen's pixel width is enough, and a third of the bytes.
+          sizes="(max-width: 767px) 50vw, 100vw"
           className="object-cover object-[50%_60%]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black" />

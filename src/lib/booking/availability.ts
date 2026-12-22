@@ -159,6 +159,21 @@ export function rangeFits(
   );
 }
 
+/** Fewest free rooms on any night of [checkIn, checkOut); Infinity while a night's count isn't loaded. */
+export function roomsLeft(free: Record<string, number>, checkIn: string, checkOut: string): number {
+  return Math.min(...eachNight(checkIn, checkOut).map((night) => free[night] ?? Number.POSITIVE_INFINITY));
+}
+
+/** Fired by the New Year's Eve strip with detail { checkIn, checkOut }; a booking widget on the page takes it and cancels it. */
+export const STAY_EVENT = "aracuya:stay";
+
+/** New Year's Eve stay, offered through December: 31 Dec to 1 Jan (Ghana is UTC). null from 1 Jan. */
+export function newYearsEveStay(now = new Date()): { checkIn: string; checkOut: string } | null {
+  if (now.getUTCMonth() !== 11) return null;
+  const year = now.getUTCFullYear();
+  return { checkIn: `${year}-12-31`, checkOut: `${year + 1}-01-01` };
+}
+
 /**
  * Parse an iCal feed (e.g. Airbnb's export link) into whole-house blocks.
  * Airbnb uses all-day `DTSTART;VALUE=DATE:20261201` / exclusive `DTEND`.

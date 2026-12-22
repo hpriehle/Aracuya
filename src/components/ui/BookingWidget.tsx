@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-import { eachNight, rangeFits } from "@/lib/booking/availability";
-import { BookingCheckout } from "@/components/ui/BookingCheckout";
+import { STAY_EVENT, eachNight, isDateStr, rangeFits, roomsLeft } from "@/lib/booking/availability";
+import { whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { Calendar } from "@/components/ui/Calendar";
@@ -16,6 +17,11 @@ interface BookingWidgetProps {
   /** Month the calendar opens on, as "YYYY-MM". Defaults to the current month. */
   initialMonth?: string;
 }
+
+// The guest form (and its phone-number library) loads when it is opened, not with the first screen.
+const BookingCheckout = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.BookingCheckout));
+
+const noSubscribe = () => () => {};
 
 const property = rooms[0];
 // The page opens on the cheapest option, the one the "from GH₵700" headline is about.
@@ -61,8 +67,40 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const tierFits = (rooms: number) =>
     !checkIn || !checkOut || rangeFits(nights, checkIn, checkOut, rooms);
   const isDark = variant === "dark";
-
   const [step, setStep] = useState<"select" | "details">("select");
+  const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
+
+  // A stay handed over by the New Year's Eve strip: by event on this page, by ?checkin=&checkout= from another.
+  useEffect(() => {
+    function take(checkIn: unknown, checkOut: unknown) {
+      if (!isDateStr(checkIn) || !isDateStr(checkOut) || checkOut <= checkIn) return false;
+      setSelectedTier(cheapestTier);
+      setCheckIn(checkIn);
+      setCheckOut(checkOut);
+      setCalendarOpen(false);
+      setStep("select");
+      cardRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return true;
+    }
+    const params = new URLSearchParams(window.location.search);
+    take(params.get("checkin"), params.get("checkout"));
+    function onStay(e: Event) {
+      const { checkIn, checkOut } = (e as CustomEvent).detail ?? {};
+      if (take(checkIn, checkOut)) e.preventDefault();
+    }
+    window.addEventListener(STAY_EVENT, onStay);
+    return () => window.removeEventListener(STAY_EVENT, onStay);
+  }, []);
+
+  // Dates that didn't come through the calendar (above) still need their room counts.
+  useEffect(() => {
+    if (!checkIn || !checkOut || Number.isFinite(roomsLeft(nights, checkIn, checkOut))) return;
+    fetch(`/api/availability?start=${checkIn}&end=${checkOut}`)
+      .then((res) => res.json())
+      .then((data) => data.nights && setNights((prev) => ({ ...prev, ...data.nights })))
+      .catch(() => {}); // the booking API still refuses a full night
+  }, [checkIn, checkOut, nights]);
+
   // Coming back from Stripe without paying (see /api/booking/cancel).
   const [notice, setNotice] = useState(
     paymentCancelled
@@ -117,6 +155,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     }
 
     message += `. (${formatPrice(tier.price)}/night)`;
+    if (adRef) message += `\nRef: ${adRef}`;
 
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   }
@@ -151,6 +190,21 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     setCalendarOpen((open) => !open);
   }
   const noDates = !checkIn || !checkOut;
+  const left = noDates ? Number.POSITIVE_INFINITY : roomsLeft(nights, checkIn, checkOut);
+  // Ghana visitors would rather chat than fill a form: one tap, with the room and any chosen dates.
+  const whatsappButton = (
+    <a
+      href={getWhatsAppUrl()}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        "mt-3 flex w-full items-center justify-center rounded border px-5 py-3 font-body text-small font-medium uppercase tracking-wide transition-colors",
+        isDark ? "border-cream/40 text-cream hover:bg-white/10" : "border-green text-green hover:bg-green/5"
+      )}
+    >
+      Book on WhatsApp
+    </a>
+  );
 
   return (
     <div ref={cardRef} className={cn(shell, "cursor-pointer")} onClick={openFromCard}>
@@ -305,6 +359,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
             />
           </div>
         )}
+        {noDates && whatsappButton}
       </div>
 
       {/* Divider */}
@@ -332,6 +387,11 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
             </span>
           </p>
         )}
+        {left <= 2 && left >= tier.rooms && (
+          <p className={cn("-mt-2 mb-4 font-body text-small font-medium", isDark ? "text-amber-200" : "text-amber-800")}>
+            Only {left} room{left === 1 ? "" : "s"} left for these dates
+          </p>
+        )}
         {!noDates && (
         <button
           type="button"
@@ -350,6 +410,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
           Reserve
         </button>
         )}
+        {!noDates && whatsappButton}
         <BookingHelp href={getWhatsAppUrl()} isDark={isDark} />
       </div>
     </div>

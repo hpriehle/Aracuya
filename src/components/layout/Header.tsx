@@ -1,19 +1,24 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { navigationLinks, isChristmasSeason } from "@/data/navigation";
+import { STAY_EVENT, newYearsEveStay } from "@/lib/booking/availability";
 import { Button } from "@/components/ui/Button";
 import { CurrencyToggle } from "@/components/ui/CurrencyToggle";
-import { MobileMenu } from "./MobileMenu";
+
+// The menu brings the animation library (44 kB): fetched at the first tap on the menu button, not with the page.
+const MobileMenu = dynamic(() => import("./MobileMenu").then((m) => m.MobileMenu), { ssr: false });
 
 const noSubscribe = () => () => {};
 
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menuLoaded, setMenuLoaded] = useState(false);
   const { scrollDirection, scrollY } = useScrollDirection();
   const pathname = usePathname();
 
@@ -34,6 +39,29 @@ export function Header() {
     useSyncExternalStore(noSubscribe, () => isChristmasSeason(), () => true) &&
     pathname !== "/christmas";
 
+  // New Year's Eve offer on the pages that sell a stay: the count is the calendar's own, and the
+  // strip goes when the night is full or past.
+  const router = useRouter();
+  const [nyeRooms, setNyeRooms] = useState(0);
+  const sellsStay = pathname === "/" || pathname === "/reserve" || pathname === "/christmas";
+  useEffect(() => {
+    const night = newYearsEveStay()?.checkIn;
+    if (!night || !sellsStay) return;
+    fetch(`/api/availability?start=${night}&end=${night}`)
+      .then((res) => res.json())
+      .then((data) => setNyeRooms(data.nights?.[night] ?? 0))
+      .catch(() => {}); // no count, no strip
+  }, [sellsStay]);
+  function bookNewYearsEve() {
+    const stay = newYearsEveStay();
+    if (!stay) return;
+    // A booking widget on this page takes the dates; otherwise open /reserve with them.
+    if (window.dispatchEvent(new CustomEvent(STAY_EVENT, { detail: stay, cancelable: true }))) {
+      router.push(`/reserve?checkin=${stay.checkIn}&checkout=${stay.checkOut}`);
+    }
+  }
+  const showNye = sellsStay && nyeRooms > 0;
+
   return (
     <>
       <header
@@ -44,7 +72,24 @@ export function Header() {
             : "bg-transparent"
         )}
       >
-        {showChristmas && (
+        {showNye && (
+          <div className="flex items-center justify-center gap-3 bg-green px-4 py-2 text-left text-small text-cream">
+            <span>
+              New Year&apos;s Eve on the water at Nzulezu · 31 Dec ·{" "}
+              <strong className="font-medium whitespace-nowrap">
+                {nyeRooms} room{nyeRooms === 1 ? "" : "s"} left
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={bookNewYearsEve}
+              className="shrink-0 rounded bg-cream px-3 py-2 text-xs font-medium uppercase tracking-wide text-black transition-colors hover:bg-white"
+            >
+              Book 31 Dec
+            </button>
+          </div>
+        )}
+        {showChristmas && !showNye && (
           <Link
             href="/christmas"
             className="block bg-green px-5 py-2 text-center text-small text-cream transition-colors hover:bg-green-light"
@@ -103,7 +148,10 @@ export function Header() {
           </div>
 
           <button
-            onClick={() => setMobileMenuOpen(true)}
+            onClick={() => {
+              setMenuLoaded(true);
+              setMobileMenuOpen(true);
+            }}
             className="flex flex-col gap-1.5 p-2 md:hidden"
             aria-label="Open menu"
             aria-expanded={mobileMenuOpen}
@@ -124,10 +172,12 @@ export function Header() {
         </div>
       </header>
 
-      <MobileMenu
-        isOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-      />
+      {menuLoaded && (
+        <MobileMenu
+          isOpen={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+        />
+      )}
     </>
   );
 }

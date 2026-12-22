@@ -4,10 +4,12 @@
 import { describe, expect, it } from "vitest";
 import {
   eventToBlock,
+  newYearsEveStay,
   nightlyFreeRooms,
   parseICalBlocks,
   parseRoomCount,
   rangeFits,
+  roomsLeft,
   type CalendarBlock,
 } from "./availability";
 
@@ -182,5 +184,23 @@ describe("parseICalBlocks (Airbnb feed)", () => {
     );
     expect(fits(blocks, "2027-03-12", "2027-03-14", 1)).toBe(false);
     expect(fits(blocks, "2027-03-13", "2027-03-14", 3)).toBe(true);
+  });
+});
+
+describe("pressure lines say only what the calendar says", () => {
+  const free = { "2026-12-23": 2, "2026-12-24": 1, "2026-12-25": 3 };
+  it("rooms left for a stay is its tightest night, without the check-out day", () => {
+    expect(roomsLeft(free, "2026-12-23", "2026-12-25")).toBe(1);
+    expect(roomsLeft(free, "2026-12-23", "2026-12-24")).toBe(2);
+  });
+  it("claims nothing while a night isn't loaded", () => {
+    expect(roomsLeft(free, "2026-12-25", "2026-12-27")).toBe(3);
+    expect(roomsLeft({}, "2026-12-25", "2026-12-27")).toBe(Number.POSITIVE_INFINITY);
+  });
+  it("New Year's Eve is offered through December and gone on 1 Jan", () => {
+    expect(newYearsEveStay(new Date("2026-12-22T04:00:00Z"))).toEqual({ checkIn: "2026-12-31", checkOut: "2027-01-01" });
+    expect(newYearsEveStay(new Date("2026-12-31T23:59:00Z"))).not.toBeNull();
+    expect(newYearsEveStay(new Date("2027-01-01T00:00:00Z"))).toBeNull();
+    expect(newYearsEveStay(new Date("2026-11-30T12:00:00Z"))).toBeNull();
   });
 });

@@ -352,9 +352,14 @@ export function Calendar({
                     ? "text-cream hover:bg-white/10"
                     : "text-black hover:bg-gray-light")
               )}
-              aria-label={`${MONTHS[month]} ${day}, ${year}${booked ? " (booked)" : ""}${selected ? " (selected)" : ""}`}
+              aria-label={`${MONTHS[month]} ${day}, ${year}${booked ? " (booked)" : !disabled && nights[dateStr] >= 1 && nights[dateStr] <= 2 ? ` (${nights[dateStr]} left)` : ""}${selected ? " (selected)" : ""}`}
             >
               {day}
+              {!disabled && nights[dateStr] >= 1 && nights[dateStr] <= 2 && (
+                <span className={cn("absolute inset-x-0 bottom-0.5 text-center text-[9px] leading-none", !selected && (isDark ? "text-amber-200" : "text-amber-800"))}>
+                  {nights[dateStr]} left
+                </span>
+              )}
             </button>
           );
         })}
