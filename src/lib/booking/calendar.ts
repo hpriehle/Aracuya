@@ -156,10 +156,10 @@ function mockBlocks(): CalendarBlock[] {
     rooms: roomCount,
   });
   return [
-    span(3, 3, 2), // 2 rooms taken → only "1 Room" bookable
+    span(3, 3, 2), // 2 rooms taken → night closed (one party a night)
     span(10, 4, TOTAL_ROOMS), // whole house (e.g. Airbnb)
-    span(18, 2, 1), // 1 room taken → "Entire House" not bookable
-    span(19, 1, 1), // overlaps → that night has 1 free
+    span(18, 2, 1), // 1 room taken → night closed too
+    span(19, 1, 1), // overlaps
   ];
 }
 
@@ -311,7 +311,7 @@ async function deleteEvent(eventId: string): Promise<void> {
 /**
  * Block the dates while the guest pays. Inserts a hold, then re-checks
  * availability counting only events that existed before it; if two guests
- * raced for the last room, the later hold is removed and SoldOutError thrown.
+ * raced for the same night, the later hold is removed and SoldOutError thrown.
  */
 export async function createHold(
   d: BookingDetails,

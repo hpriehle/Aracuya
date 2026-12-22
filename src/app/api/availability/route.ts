@@ -1,9 +1,10 @@
 // GET /api/availability?start=YYYY-MM-DD&end=YYYY-MM-DD
 // Free rooms for each night from `start` through `end` (both inclusive).
+// One party a night: a night is fully free (totalRooms) or booked (0).
 //
 // Response: {
 //   totalRooms: 3,
-//   nights: { "2026-12-01": 3, "2026-12-02": 1, ... },   // free rooms per night
+//   nights: { "2026-12-01": 3, "2026-12-02": 0, ... },   // free rooms per night
 //   bookedDates: ["2026-12-05", ...]                     // nights with 0 free
 // }
 

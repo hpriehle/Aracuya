@@ -40,24 +40,47 @@ describe("overlap rules", () => {
     expect(fits(stay, checkIn, checkOut, 1)).toBe(false);
   });
 
-  it("rooms add up per night and never go negative", () => {
+  it("any block closes its nights, whatever its size", () => {
     const blocks = [block("2027-03-10", "2027-03-12", 1), block("2027-03-11", "2027-03-13", 2)];
     expect(nightlyFreeRooms(blocks, "2027-03-09", "2027-03-14", TOTAL)).toEqual({
       "2027-03-09": 3,
-      "2027-03-10": 2,
+      "2027-03-10": 0,
       "2027-03-11": 0,
-      "2027-03-12": 1,
+      "2027-03-12": 0,
       "2027-03-13": 3,
     });
-    expect(nightlyFreeRooms([...blocks, ...blocks], "2027-03-11", "2027-03-12", TOTAL)).toEqual({
-      "2027-03-11": 0,
-    });
+  });
+});
+
+describe("one party a night", () => {
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const stay = { start: { date: "2026-12-22" }, end: { date: "2026-12-25" } };
+  const site = (status: string, expiresAt = "") => ({
+    ...stay,
+    extendedProperties: { private: { source: "aracuya-site", status, rooms: "1", expiresAt } },
+  });
+  const freeAfter = (blocks: (CalendarBlock | null)[]) =>
+    nightlyFreeRooms(blocks.filter((b) => b !== null), "2026-12-22", "2026-12-26", TOTAL);
+  const closed = { "2026-12-22": 0, "2026-12-23": 0, "2026-12-24": 0, "2026-12-25": 3 };
+
+  it.each([
+    ["a manual '1 room booked' event", eventToBlock({ ...stay, summary: "1 room booked" }, TOTAL, NOW)],
+    ["a 1-room site booking", eventToBlock(site("confirmed"), TOTAL, NOW)],
+    ["an unpaid hold", eventToBlock(site("hold", "2026-12-17T12:30:00Z"), TOTAL, NOW)],
+    [
+      "an Airbnb iCal block",
+      parseICalBlocks("BEGIN:VEVENT\nDTSTART;VALUE=DATE:20261222\nDTEND;VALUE=DATE:20261225\nEND:VEVENT", TOTAL)[0],
+    ],
+  ])("%s leaves 0 rooms for anyone else", (_name, b) => {
+    expect(b).not.toBeNull();
+    expect(freeAfter([b])).toEqual(closed);
+    expect(rangeFits(freeAfter([b]), "2026-12-24", "2026-12-26", 1)).toBe(false);
+    expect(rangeFits(freeAfter([b]), "2026-12-25", "2026-12-26", 3)).toBe(true);
   });
 
-  it("one room booked leaves room for 2 but not the whole house", () => {
-    const blocks = [block("2027-03-10", "2027-03-12", 1)];
-    expect(fits(blocks, "2027-03-10", "2027-03-12", 2)).toBe(true);
-    expect(fits(blocks, "2027-03-10", "2027-03-12", 3)).toBe(false);
+  it("an expired hold frees the nights again", () => {
+    const expired = eventToBlock(site("hold", "2026-12-17T11:59:00Z"), TOTAL, NOW);
+    expect(freeAfter([expired])["2026-12-22"]).toBe(3);
   });
 });
 

@@ -127,7 +127,10 @@ export function eventToBlock(
   };
 }
 
-/** Free rooms for each night in [start, end). Never negative. */
+/**
+ * Free rooms for each night in [start, end): all of them, or 0.
+ * One party a night: any block of any size closes the night to everyone else.
+ */
 export function nightlyFreeRooms(
   blocks: CalendarBlock[],
   start: string,
@@ -141,7 +144,7 @@ export function nightlyFreeRooms(
     const from = block.startNight > start ? block.startNight : start;
     const to = block.endNight < end ? block.endNight : end;
     for (const night of eachNight(from, to)) {
-      free[night] = Math.max(0, free[night] - block.rooms);
+      free[night] = 0;
     }
   }
   return free;
