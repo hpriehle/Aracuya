@@ -36,9 +36,9 @@ export const metadata: Metadata = {
 export default async function ReservePage({
   searchParams,
 }: {
-  searchParams: Promise<{ payment?: string }>;
+  searchParams: Promise<{ payment?: string; rooms?: string }>;
 }) {
-  const { payment } = await searchParams;
+  const { payment, rooms: roomsParam } = await searchParams;
 
   return (
     <section className="relative min-h-dvh w-full bg-black">
@@ -77,7 +77,7 @@ export default async function ReservePage({
       />
       <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
-          <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} />
+          <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} initialRooms={Number(roomsParam)} />
         </div>
       </div>
     </section>

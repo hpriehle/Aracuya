@@ -32,15 +32,15 @@ export function Header() {
 
   const isScrolled = scrollY > 50 || !hasDarkHero;
 
-  // Open weekends on the pages that sell a stay, straight from the calendar: of the next three,
-  // those with every room free on Friday and Saturday night. No open weekend, no strip.
+  // Open weekends on the pages that sell a stay, straight from the calendar: the next three in the
+  // coming twelve weeks with every room free on Friday and Saturday night. No open weekend, no strip.
   const router = useRouter();
   const [weekends, setWeekends] = useState<{ checkIn: string; checkOut: string }[]>([]);
   const sellsStay = pathname === "/" || pathname === "/reserve" || pathname === "/christmas";
   useEffect(() => {
     if (!sellsStay) return;
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
-    fetch(`/api/availability?start=${addDays(today, 1)}&end=${addDays(today, 28)}`)
+    fetch(`/api/availability?start=${addDays(today, 1)}&end=${addDays(today, 90)}`)
       .then((res) => res.json())
       .then((data) => data.nights && setWeekends(openWeekends(data.nights, data.totalRooms, today)))
       .catch(() => {}); // no counts, no strip

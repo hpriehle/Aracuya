@@ -16,6 +16,8 @@ interface BookingWidgetProps {
   paymentCancelled?: boolean;
   /** Month the calendar opens on, as "YYYY-MM". Defaults to the current month. */
   initialMonth?: string;
+  /** Option the page opens on, as its room count (pricingTiers[].rooms). Anything else: the cheapest. */
+  initialRooms?: number;
 }
 
 // The guest form (and its phone-number library) loads when it is opened, not with the first screen.
@@ -26,6 +28,11 @@ const noSubscribe = () => () => {};
 const property = rooms[0];
 // The page opens on the cheapest option, the one the "from GH₵700" headline is about.
 const cheapestTier = property.pricingTiers.reduce((best, t, i, all) => (t.price < all[best].price ? i : best), 0);
+
+export function startingTier(initialRooms?: number): number {
+  const i = property.pricingTiers.findIndex((t) => t.rooms === initialRooms);
+  return i === -1 ? cheapestTier : i;
+}
 
 function formatDateDisplay(dateStr: string): string {
   if (!dateStr) return "";
@@ -45,8 +52,8 @@ function formatDateFull(dateStr: string): string {
   });
 }
 
-export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth }: BookingWidgetProps) {
-  const [selectedTier, setSelectedTier] = useState(cheapestTier);
+export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth, initialRooms }: BookingWidgetProps) {
+  const [selectedTier, setSelectedTier] = useState(() => startingTier(initialRooms));
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -55,7 +62,6 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const { formatPrice } = useCurrency();
   const calendarRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const calendarBoxRef = useRef<HTMLDivElement>(null);
 
   const tier = property.pricingTiers[selectedTier];
 
@@ -74,7 +80,6 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   useEffect(() => {
     function take(checkIn: unknown, checkOut: unknown) {
       if (!isDateStr(checkIn) || !isDateStr(checkOut) || checkOut <= checkIn) return false;
-      setSelectedTier(cheapestTier);
       setCheckIn(checkIn);
       setCheckOut(checkOut);
       setCalendarOpen(false);
@@ -127,7 +132,11 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   // The calendar and the guest form open below the fold on a phone: visitors tapped "Select dates"
   // again and again, or left the form after seeing only its middle. Bring each to the top.
   useEffect(() => {
-    if (calendarOpen) calendarBoxRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    const field = calendarRef.current;
+    if (!calendarOpen || !field) return;
+    // The "Select dates" field stays in view, just under the fixed header (taller when the weekends strip shows).
+    field.style.scrollMarginTop = `${(document.querySelector("header")?.offsetHeight ?? 0) + 8}px`;
+    field.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [calendarOpen]);
   useEffect(() => {
     if (step === "details") cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -350,7 +359,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
         {/* Calendar dropdown */}
         {calendarOpen && (
-          <div ref={calendarBoxRef} className="mt-2 scroll-mt-40 cursor-default" onClick={(e) => e.stopPropagation()}>
+          <div className="mt-2 cursor-default" onClick={(e) => e.stopPropagation()}>
             <Calendar
               variant={variant}
               checkIn={checkIn}

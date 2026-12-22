@@ -169,19 +169,21 @@ export const span = (a: string, b: string) =>
   a === b ? dayMonth(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${dayMonth(b)}` : `${dayMonth(a)}–${dayMonth(b)}`;
 
 /**
- * Of the next `count` weekends after `today`, the Friday-to-Sunday stays with every room free on
- * both the Friday and the Saturday night. A night whose count isn't loaded is not offered.
+ * The next `count` open weekends after `today`, looking up to `weeks` weekends ahead: the
+ * Friday-to-Sunday stays with every room free on both the Friday and the Saturday night.
+ * A night whose count isn't loaded is not offered.
  */
 export function openWeekends(
   free: Record<string, number>,
   totalRooms: number,
   today: string,
-  count = 3
+  count = 3,
+  weeks = 12
 ): { checkIn: string; checkOut: string }[] {
   let friday = addDays(today, 1);
   while (new Date(friday + "T00:00:00Z").getUTCDay() !== 5) friday = addDays(friday, 1);
   const open = [];
-  for (let i = 0; i < count; i++, friday = addDays(friday, 7)) {
+  for (let i = 0; i < weeks && open.length < count; i++, friday = addDays(friday, 7)) {
     if (free[friday] === totalRooms && free[addDays(friday, 1)] === totalRooms) {
       open.push({ checkIn: friday, checkOut: addDays(friday, 2) });
     }
