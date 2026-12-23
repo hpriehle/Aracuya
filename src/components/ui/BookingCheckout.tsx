@@ -192,21 +192,22 @@ export function BookingCheckout({
     if (method === "momo" && MOMO_VIA_WHATSAPP) {
       if (website) return;
       const lead = { rooms: tier.rooms, checkIn, checkOut, name, email, phone };
+      // The browser pixel and the server (CAPI) send the same event_id, so Meta counts the Lead once.
+      const eventId = `LEAD-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+      // Sent before WhatsApp opens, with keepalive: it reaches the server (Meta and the owner email) even as the page is left.
+      fetch("/api/booking/lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...lead, guests, eventId }),
+        keepalive: true,
+      }).catch(() => {});
       // Opened before any await, so browsers treat it as the guest's own tap.
       window.open(
         whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: whatsappAdRef(document.cookie) }),
         "_blank",
         "noopener,noreferrer"
       );
-      // The browser pixel and the server (CAPI) send the same event_id, so Meta counts the Lead once.
-      const eventId = `LEAD-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
       trackMeta("Lead", { value: totalGhs, currency: "GHS" }, eventId);
-      fetch("/api/booking/lead", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...lead, eventId }),
-        keepalive: true,
-      }).catch(() => {});
       return;
     }
     setSubmitting(true);
@@ -481,7 +482,7 @@ export function BookingCheckout({
       </button>
       <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
         {method === "momo" && MOMO_VIA_WHATSAPP
-          ? "We confirm your dates and send MoMo payment details on WhatsApp."
+          ? "Our team gets your details and replies on WhatsApp to confirm your dates and send MoMo payment details."
           : method === "momo"
           ? "MTN will ask you to approve the payment on your phone. Your dates are held for 10 minutes."
           : "You'll pay on Stripe's secure page. Your dates are held for 30 minutes."}

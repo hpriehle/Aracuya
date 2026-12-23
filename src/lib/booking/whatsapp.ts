@@ -56,3 +56,9 @@ export function whatsappBookingText(b: WhatsAppBooking): string {
 
 export const whatsappBookingUrl = (b: WhatsAppBooking) =>
   `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappBookingText(b))}`;
+
+/** "+233 24 123 4567" → "233241234567" for a wa.me link, or "" when it is not a full international number. */
+export function waDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return phone.trim().startsWith("+") && digits.length >= 8 && digits.length <= 15 ? digits : "";
+}
