@@ -35,7 +35,16 @@ export function metaPurchaseSkipped(test: boolean): boolean {
 }
 
 /** value/currency are left out for events without a price (Contact). */
-type Payment = { value?: number; currency?: string; test?: boolean };
+type Payment = {
+  value?: number;
+  currency?: string;
+  test?: boolean;
+  /** When the sale happened (ms), for a booking reported later. Default: now. */
+  time?: number;
+  /** Meta's action_source. Default "website"; a booking the manager enters has no browser, so it is "chat". */
+  actionSource?: string;
+};
+export type MetaResult = "sent" | "failed" | "skipped";
 
 /**
  * Send one Purchase for a confirmed booking. Call it only when the booking is
@@ -45,10 +54,10 @@ export const sendMetaPurchase = (booking: BookingProps, payment: Payment) =>
   sendMetaEvent("Purchase", booking, payment);
 
 /** One server-side event (Purchase, Lead, InitiateCheckout) with the booking ref as event_id. Never throws. */
-export async function sendMetaEvent(eventName: string, booking: BookingProps, payment: Payment): Promise<void> {
+export async function sendMetaEvent(eventName: string, booking: BookingProps, payment: Payment): Promise<MetaResult> {
   const pixelId = process.env.META_PIXEL_ID;
   const token = process.env.META_CAPI_TOKEN;
-  if (!pixelId || !token || !booking.bookingId || metaPurchaseSkipped(!!payment.test)) return;
+  if (!pixelId || !token || !booking.bookingId || metaPurchaseSkipped(!!payment.test)) return "skipped";
 
   try {
     const phone = parsePhoneNumberFromString(booking.guestPhone ?? "");
@@ -79,9 +88,9 @@ export async function sendMetaEvent(eventName: string, booking: BookingProps, pa
         data: [
           {
             event_name: eventName,
-            event_time: Math.floor(Date.now() / 1000),
+            event_time: Math.floor((payment.time ?? Date.now()) / 1000),
             event_id: booking.bookingId,
-            action_source: "website",
+            action_source: payment.actionSource ?? "website",
             event_source_url: booking.metaUrl || "https://aracuya.com/reserve/confirmed",
             user_data,
             custom_data: {
@@ -97,7 +106,9 @@ export async function sendMetaEvent(eventName: string, booking: BookingProps, pa
       signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) console.error(`[meta] ${eventName} rejected`, res.status, (await res.text()).slice(0, 300));
+    return res.ok ? "sent" : "failed";
   } catch (err) {
     console.error(`[meta] ${eventName} failed`, booking.bookingId, err);
+    return "failed";
   }
 }

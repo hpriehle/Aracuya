@@ -51,3 +51,30 @@ describe("sweepExpiredHolds", () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("createHold: one party a night", () => {
+  it("refuses a second party's 1 Room hold on a night that already has one", async () => {
+    vi.resetModules();
+    process.env.BOOKING_CALENDAR_MOCK = "1"; // in-memory calendar
+    const { createHold, getFreeRooms, SoldOutError } = await import("./calendar");
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const party = (bookingId: string, checkIn: string, checkOut: string) => ({
+      bookingId,
+      rooms: 1,
+      roomsLabel: "1 Room",
+      checkIn,
+      checkOut,
+      guestName: "Test Guest",
+      guestEmail: "guest@example.com",
+      guestPhone: "+233 24 123 4567",
+      guests: 2,
+      totalGhs: 700,
+      provider: "stripe" as const,
+    });
+
+    await createHold(party("A", day(60), day(62)), 15, true);
+    expect(await getFreeRooms(day(60), day(63))).toEqual({ [day(60)]: 0, [day(61)]: 0, [day(62)]: 3 });
+    await expect(createHold(party("B", day(61), day(63)), 15, true)).rejects.toBeInstanceOf(SoldOutError);
+    expect((await getFreeRooms(day(62), day(63)))[day(62)]).toBe(3); // B's hold was removed
+  });
+});

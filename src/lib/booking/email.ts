@@ -119,6 +119,38 @@ export async function sendBookingEmails(p: BookingProps, paidLabel: string, test
   );
 }
 
+/** A booking entered by hand (the manager's /booked page or Abeiku's Booked button). */
+export async function sendBookedAlert(p: BookingProps) {
+  const told = p.meta === "sent";
+  await alert(
+    { externalId: p.bookingId, name: p.guestName, phone: p.guestPhone },
+    `${told ? "" : "ACTION NEEDED: Facebook was not told. "}Booked: ${p.roomsLabel}, ${formatDate(p.checkIn)} (${p.guestName})`,
+    [
+      ...(told
+        ? []
+        : [
+            p.meta === "skipped"
+              ? "Facebook was NOT told about this booking: the Meta connection is not set up on the site."
+              : "Facebook was NOT told about this booking: Meta refused the Purchase twice.",
+            "The booking itself is fine and the dates are blocked.",
+            "",
+          ]),
+      `Booking: ${p.bookingId}`,
+      `Stay: ${formatDate(p.checkIn)} → ${formatDate(p.checkOut)}`,
+      `Rooms: ${p.roomsLabel}`,
+      ...(p.guests ? [`Guests: ${p.guests}`] : []),
+      `Paid: ${p.paid}`,
+      "",
+      `Guest: ${p.guestName}`,
+      `Phone: ${p.guestPhone}`,
+      ...(utmSourceLabel(p) ? [`Source: ${utmSourceLabel(p)}`] : []),
+      "",
+      "The dates are blocked on the Aracuya Villas Google Calendar.",
+    ].join("\n"),
+    `booked-${p.bookingId}`
+  );
+}
+
 /** Something needs a human: e.g. a guest paid but their hold had vanished. */
 export async function sendOwnerAlert(subject: string, lines: string[], guest: Omit<HubLead, "message" | "page">) {
   await alert(guest, `ACTION NEEDED: ${subject}`, lines.join("\n"));
