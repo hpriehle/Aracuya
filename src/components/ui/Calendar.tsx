@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { addDays, eachNight } from "@/lib/booking/availability";
+import { addDays, dayMonth, eachNight, span } from "@/lib/booking/availability";
 
 interface CalendarProps {
   variant?: "light" | "dark";
@@ -57,12 +57,6 @@ export function startMonth(initialMonth?: string, now = new Date()): { year: num
   const [year, m] = initialMonth.split("-").map(Number);
   return year * 12 + m - 1 < current.year * 12 + current.month ? current : { year, month: m - 1 };
 }
-
-const dayMonth = (d: string) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-/** "26–28 Dec", "29 Dec–4 Jan", "26 Dec". */
-const span = (a: string, b: string) =>
-  a === b ? dayMonth(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${dayMonth(b)}` : `${dayMonth(a)}–${dayMonth(b)}`;
 
 /**
  * Why a stay can't run from checkIn to checkOut, with two stays that can:
@@ -233,23 +227,25 @@ export function Calendar({
           onClick={prevMonth}
           disabled={!canGoPrev}
           className={cn(
-            "flex h-8 w-8 items-center justify-center rounded transition-colors",
+            // Visitors didn't find the bare 16px chevrons: a bordered, named button for each month.
+            "flex h-10 w-[3.75rem] shrink-0 items-center justify-center gap-0.5 rounded border font-body text-small font-medium transition-colors",
             canGoPrev
               ? isDark
-                ? "text-cream hover:bg-white/10"
-                : "text-black hover:bg-gray-light"
-              : "cursor-not-allowed opacity-30"
+                ? "border-cream/40 text-cream hover:bg-white/10"
+                : "border-green text-green hover:bg-green/5"
+              : "invisible"
           )}
           aria-label="Previous month"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <polyline points="15 18 9 12 15 6" />
           </svg>
+          {MONTHS[(month + 11) % 12].slice(0, 3)}
         </button>
 
         <span
           className={cn(
-            "font-heading text-body font-light",
+            "font-heading text-body font-light whitespace-nowrap",
             isDark ? "text-cream" : "text-black"
           )}
         >
@@ -259,13 +255,14 @@ export function Calendar({
         <button
           onClick={nextMonth}
           className={cn(
-            "flex h-8 w-8 items-center justify-center rounded transition-colors",
+            "flex h-10 w-[3.75rem] shrink-0 items-center justify-center gap-0.5 rounded border font-body text-small font-medium transition-colors",
             isDark
-              ? "text-cream hover:bg-white/10"
-              : "text-black hover:bg-gray-light"
+              ? "border-cream/40 text-cream hover:bg-white/10"
+              : "border-green text-green hover:bg-green/5"
           )}
           aria-label="Next month"
         >
+          {MONTHS[(month + 1) % 12].slice(0, 3)}
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <polyline points="9 18 15 12 9 6" />
           </svg>

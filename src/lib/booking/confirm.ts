@@ -63,7 +63,14 @@ export async function finalizeStripeSession(
       `Guest: ${m.guestName} (${session.customer_details?.email ?? session.customer_email}, ${m.guestPhone})`,
       `Paid: ${label}`,
       `Stripe session: ${session.id}`,
-    ]);
+    ], {
+      // Its own id: the hub keeps one lead per id, and the booking's own id is the confirmation's.
+      externalId: `no-hold-${m.bookingId ?? session.id}`,
+      name: m.guestName ?? "",
+      phone: m.guestPhone,
+      email: session.customer_details?.email ?? session.customer_email ?? undefined,
+      isTest: isStripeTestMode(),
+    });
     return null;
   }
 }

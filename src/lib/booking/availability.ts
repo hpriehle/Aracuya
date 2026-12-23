@@ -162,6 +162,38 @@ export function rangeFits(
   );
 }
 
+/** Fired by the weekends strip with detail { checkIn, checkOut }; a booking widget on the page takes it and cancels it. */
+export const STAY_EVENT = "aracuya:stay";
+
+export const dayMonth = (d: string) =>
+  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** "26–28 Dec", "29 Dec–4 Jan", "26 Dec". */
+export const span = (a: string, b: string) =>
+  a === b ? dayMonth(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${dayMonth(b)}` : `${dayMonth(a)}–${dayMonth(b)}`;
+
+/**
+ * The next `count` open weekends after `today`, looking up to `weeks` weekends ahead: the
+ * Friday-to-Sunday stays with every room free on both the Friday and the Saturday night.
+ * A night whose count isn't loaded is not offered.
+ */
+export function openWeekends(
+  free: Record<string, number>,
+  totalRooms: number,
+  today: string,
+  count = 3,
+  weeks = 12
+): { checkIn: string; checkOut: string }[] {
+  let friday = addDays(today, 1);
+  while (new Date(friday + "T00:00:00Z").getUTCDay() !== 5) friday = addDays(friday, 1);
+  const open = [];
+  for (let i = 0; i < weeks && open.length < count; i++, friday = addDays(friday, 7)) {
+    if (free[friday] === totalRooms && free[addDays(friday, 1)] === totalRooms) {
+      open.push({ checkIn: friday, checkOut: addDays(friday, 2) });
+    }
+  }
+  return open;
+}
+
 /**
  * Parse an iCal feed (e.g. Airbnb's export link) into whole-house blocks.
  * Airbnb uses all-day `DTSTART;VALUE=DATE:20261201` / exclusive `DTEND`.

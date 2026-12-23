@@ -1,19 +1,22 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
-import { navigationLinks, isChristmasSeason } from "@/data/navigation";
+import { navigationLinks } from "@/data/navigation";
+import { STAY_EVENT, addDays, openWeekends, span } from "@/lib/booking/availability";
 import { Button } from "@/components/ui/Button";
 import { CurrencyToggle } from "@/components/ui/CurrencyToggle";
-import { MobileMenu } from "./MobileMenu";
 
-const noSubscribe = () => () => {};
+// The menu brings the animation library (44 kB): fetched at the first tap on the menu button, not with the page.
+const MobileMenu = dynamic(() => import("./MobileMenu").then((m) => m.MobileMenu), { ssr: false });
 
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menuLoaded, setMenuLoaded] = useState(false);
   const { scrollDirection, scrollY } = useScrollDirection();
   const pathname = usePathname();
 
@@ -29,10 +32,25 @@ export function Header() {
 
   const isScrolled = scrollY > 50 || !hasDarkHero;
 
-  // Static HTML always carries the strip; the browser's clock hides it after the season.
-  const showChristmas =
-    useSyncExternalStore(noSubscribe, () => isChristmasSeason(), () => true) &&
-    pathname !== "/christmas";
+  // Open weekends on the pages that sell a stay, straight from the calendar: the next three in the
+  // coming twelve weeks with every room free on Friday and Saturday night. No open weekend, no strip.
+  const router = useRouter();
+  const [weekends, setWeekends] = useState<{ checkIn: string; checkOut: string }[]>([]);
+  const sellsStay = pathname === "/" || pathname === "/reserve" || pathname === "/christmas";
+  useEffect(() => {
+    if (!sellsStay) return;
+    const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
+    fetch(`/api/availability?start=${addDays(today, 1)}&end=${addDays(today, 90)}`)
+      .then((res) => res.json())
+      .then((data) => data.nights && setWeekends(openWeekends(data.nights, data.totalRooms, today)))
+      .catch(() => {}); // no counts, no strip
+  }, [sellsStay]);
+  function bookStay(stay: { checkIn: string; checkOut: string }) {
+    // A booking widget on this page takes the dates; otherwise open /reserve with them.
+    if (window.dispatchEvent(new CustomEvent(STAY_EVENT, { detail: stay, cancelable: true }))) {
+      router.push(`/reserve?checkin=${stay.checkIn}&checkout=${stay.checkOut}`);
+    }
+  }
 
   return (
     <>
@@ -44,16 +62,23 @@ export function Header() {
             : "bg-transparent"
         )}
       >
-        {showChristmas && (
-          <Link
-            href="/christmas"
-            className="block bg-green px-5 py-2 text-center text-small text-cream transition-colors hover:bg-green-light"
-          >
-            Christmas and New Year on the water: 20 Dec to 3 Jan.{" "}
-            <span className="underline underline-offset-2">
-              See dates and rates
+        {sellsStay && weekends.length > 0 && (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 bg-green px-4 py-2 text-small text-cream">
+            <span>Weekends at Nzulezu · next open weekends:</span>
+            <span className="flex gap-2">
+              {weekends.map((stay) => (
+                <button
+                  key={stay.checkIn}
+                  type="button"
+                  onClick={() => bookStay(stay)}
+                  aria-label={`Book Friday to Sunday, ${span(stay.checkIn, stay.checkOut)}`}
+                  className="rounded bg-cream px-3 py-2 text-xs font-medium whitespace-nowrap text-black transition-colors hover:bg-white"
+                >
+                  Fri–Sun {span(stay.checkIn, stay.checkOut)}
+                </button>
+              ))}
             </span>
-          </Link>
+          </div>
         )}
         <div className="mx-auto flex max-w-[1280px] items-center justify-between px-5 py-5 md:px-10 lg:px-16">
           <Link
@@ -103,7 +128,10 @@ export function Header() {
           </div>
 
           <button
-            onClick={() => setMobileMenuOpen(true)}
+            onClick={() => {
+              setMenuLoaded(true);
+              setMobileMenuOpen(true);
+            }}
             className="flex flex-col gap-1.5 p-2 md:hidden"
             aria-label="Open menu"
             aria-expanded={mobileMenuOpen}
@@ -124,10 +152,12 @@ export function Header() {
         </div>
       </header>
 
-      <MobileMenu
-        isOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-      />
+      {menuLoaded && (
+        <MobileMenu
+          isOpen={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+        />
+      )}
     </>
   );
 }
