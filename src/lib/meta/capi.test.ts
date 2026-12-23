@@ -105,9 +105,9 @@ describe("sendMetaPurchase", () => {
 
   it("swallows a Meta outage and a Meta rejection", async () => {
     fetchMock.mockRejectedValueOnce(new Error("timeout"));
-    await expect(sendMetaPurchase(BOOKING, PAID)).resolves.toBeUndefined();
+    await expect(sendMetaPurchase(BOOKING, PAID)).resolves.toBe("failed");
     fetchMock.mockResolvedValueOnce(new Response("bad token", { status: 400 }));
-    await expect(sendMetaPurchase(BOOKING, PAID)).resolves.toBeUndefined();
+    await expect(sendMetaPurchase(BOOKING, PAID)).resolves.toBe("failed");
     expect(console.error).toHaveBeenCalledTimes(2);
   });
 });

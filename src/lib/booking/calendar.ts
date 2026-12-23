@@ -18,7 +18,7 @@
 //                         mode, MoMo sandbox) no, so testing never blocks real
 //                         dates. In-memory bookings still count in availability.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { google, type calendar_v3 } from "googleapis";
 import { rooms } from "@/data/rooms";
 import { utmSourceLabel } from "@/lib/referral";
@@ -261,7 +261,9 @@ async function insertEvent(
   testPayment: boolean
 ): Promise<calendar_v3.Schema$Event> {
   if (!writesToGoogle(testPayment)) {
-    const stored = { ...event, id: randomUUID().replace(/-/g, ""), created: new Date().toISOString() };
+    const stored = { ...event, id: event.id ?? randomUUID().replace(/-/g, ""), created: new Date().toISOString() };
+    // Like Google: an id can be used once.
+    if (memoryEvents.has(stored.id)) throw Object.assign(new Error("duplicate event id"), { code: 409 });
     memoryEvents.set(stored.id, stored);
     return stored;
   }
@@ -418,4 +420,87 @@ export async function confirmBooking(
 export async function releaseHold(eventId: string): Promise<void> {
   const event = await getEvent(eventId);
   if (event?.extendedProperties?.private?.status === "hold") await deleteEvent(eventId);
+}
+
+// ---------------------------------------------------------------------------
+// Bookings entered by hand: the manager's /booked page and Abeiku's Booked button.
+
+/** The booking ref was used before and that booking was undone. */
+export class BookingUndoneError extends Error {
+  constructor() {
+    super("This booking was undone. Enter it again as a new booking.");
+  }
+}
+
+/** The same ref always lands on the same calendar event, so a repeat can never make a second one. */
+const bookedEventId = (ref: string) => createHash("sha256").update(`booked:${ref}`).digest("hex");
+
+/**
+ * Close the nights for a booking that is already paid. `created` is false when
+ * this ref was entered before (the first booking's props come back).
+ * Throws SoldOutError when a night is taken.
+ */
+export async function createBooked(
+  p: BookingProps,
+  description: string
+): Promise<{ created: boolean; props: BookingProps }> {
+  const id = bookedEventId(p.bookingId);
+  const first = await getEvent(id);
+  if (first) return { created: false, props: first.extendedProperties?.private ?? {} };
+
+  // Checked before the insert too: a deleted event's id can't be used again.
+  if (!rangeFits(await getFreeRooms(p.checkIn, p.checkOut), p.checkIn, p.checkOut, 1)) throw new SoldOutError();
+
+  let event: calendar_v3.Schema$Event;
+  try {
+    event = await insertEvent({
+      id,
+      summary: `Aracuya · ${p.roomsLabel} · ${p.guestName} (paid ${p.paid})`,
+      description,
+      start: { date: p.checkIn },
+      end: { date: p.checkOut },
+      transparency: "opaque",
+      colorId: "10", // green: paid
+      extendedProperties: { private: p },
+    }, false);
+  } catch (err) {
+    if ((err as { code?: number }).code !== 409) throw err;
+    // The same ref twice at the same moment, or a ref that was undone.
+    const winner = await getEvent(id);
+    if (!winner) throw new BookingUndoneError();
+    return { created: false, props: winner.extendedProperties?.private ?? {} };
+  }
+
+  // Two bookings racing for a night: the one entered first stays (same rule as createHold).
+  const created = event.created ?? new Date().toISOString();
+  const isLaterOrSelf = (e: calendar_v3.Schema$Event) => {
+    if (e.id === id) return true;
+    if (e.extendedProperties?.private?.source !== "aracuya-site") return false;
+    return (e.created ?? "") > created || (e.created === created && (e.id ?? "") > id);
+  };
+  try {
+    const blocks = await listBlocks(p.checkIn, p.checkOut, isLaterOrSelf);
+    if (!rangeFits(nightlyFreeRooms(blocks, p.checkIn, p.checkOut, TOTAL_ROOMS), p.checkIn, p.checkOut, 1)) {
+      throw new SoldOutError();
+    }
+  } catch (err) {
+    await deleteEvent(id).catch(() => {});
+    throw err;
+  }
+  return { created: true, props: p };
+}
+
+/** Keep more on a hand-entered booking (what Meta answered). */
+export async function noteBooked(p: BookingProps): Promise<void> {
+  await patchEvent(bookedEventId(p.bookingId), { extendedProperties: { private: p } });
+}
+
+/** Free the dates of a hand-entered booking, within `minutes` of entering it. False when it is too late or not there. */
+export async function undoBooked(ref: string, minutes: number): Promise<boolean> {
+  const id = bookedEventId(ref);
+  const props = (await getEvent(id))?.extendedProperties?.private;
+  if (props?.provider !== "manual") return false;
+  if (Date.now() - new Date(props.enteredAt).getTime() > minutes * 60_000) return false;
+  await deleteEvent(id);
+  return true;
 }
