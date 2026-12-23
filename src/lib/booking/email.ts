@@ -121,10 +121,20 @@ export async function sendBookingEmails(p: BookingProps, paidLabel: string, test
 
 /** A booking entered by hand (the manager's /booked page or Abeiku's Booked button). */
 export async function sendBookedAlert(p: BookingProps) {
+  const told = p.meta === "sent";
   await alert(
     { externalId: p.bookingId, name: p.guestName, phone: p.guestPhone },
-    `Booked: ${p.roomsLabel}, ${formatDate(p.checkIn)} (${p.guestName})`,
+    `${told ? "" : "ACTION NEEDED: Facebook was not told. "}Booked: ${p.roomsLabel}, ${formatDate(p.checkIn)} (${p.guestName})`,
     [
+      ...(told
+        ? []
+        : [
+            p.meta === "skipped"
+              ? "Facebook was NOT told about this booking: the Meta connection is not set up on the site."
+              : "Facebook was NOT told about this booking: Meta refused the Purchase twice.",
+            "The booking itself is fine and the dates are blocked.",
+            "",
+          ]),
       `Booking: ${p.bookingId}`,
       `Stay: ${formatDate(p.checkIn)} → ${formatDate(p.checkOut)}`,
       `Rooms: ${p.roomsLabel}`,

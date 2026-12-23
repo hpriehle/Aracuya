@@ -142,6 +142,7 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
 .ok{background:#e6f2ea;border:2px solid #2D4A3E;border-radius:12px;padding:16px;margin-bottom:16px}
 .ok h2{margin:0 0 8px;font-size:22px;color:#1E3329}
 .ok p{margin:0 0 6px}
+.ok .warn{color:#8c1d12;font-weight:700;font-size:16px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -216,14 +217,15 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
   var ref = newRef();
 
   // Booked nights, as runs: "26 Dec to 28 Dec".
-  (function () {
+  function showTaken() {
     if (!D.taken) { $("taken").textContent = "The calendar did not load, so booked nights are not shown here. They are still checked when you tap the button."; return; }
-    var runs = [], list = D.taken.slice().sort();
+    var runs = [], list = Object.keys(taken).sort();
     list.forEach(function (n) { var last = runs[runs.length - 1]; if (last && add(last[1], 1) === n) last[1] = n; else runs.push([n, n]); });
     $("taken").textContent = runs.length
       ? "Booked nights: " + runs.slice(0, 12).map(function (r) { return r[0] === r[1] ? short(r[0]) : short(r[0]) + " to " + short(r[1]); }).join(", ") + (runs.length > 12 ? " and more later" : "") + "."
       : "No nights are booked yet.";
-  })();
+  }
+  showTaken();
 
   function update() {
     if (ci.value) { co.min = add(ci.value, 1); if (!co.value || co.value <= ci.value) co.value = add(ci.value, 1); }
@@ -240,6 +242,9 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
   ci.addEventListener("change", update); co.addEventListener("change", update);
   Array.prototype.forEach.call(form.elements.room, function (r) { r.addEventListener("change", update); });
   amount.addEventListener("input", function () { amountTyped = amount.value !== ""; });
+  // An error goes away as soon as the manager changes a field.
+  function clearError(e) { $("error").hidden = true; if (e.target.classList) e.target.classList.remove("err"); }
+  form.addEventListener("input", clearError); form.addEventListener("change", clearError);
 
   function post(body) {
     return fetch("/booked", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -251,14 +256,20 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
     if (el) { el.classList.add("err"); el.focus(); }
   }
 
+  // The last booking and its Undo. After "Enter another booking" it stays as a strip above the form (last.form).
   function showDone(last) {
     var left = D.undoMinutes * 60000 - (Date.now() - last.at);
-    form.hidden = true; $("done").hidden = false;
-    $("done-title").textContent = "Booked";
+    form.hidden = !last.form; $("done").hidden = false;
+    $("done-title").textContent = last.form ? "Last booking" : "Booked";
     $("done-line").textContent = last.line;
-    $("done-meta").textContent = last.meta === "sent" ? "Facebook was told about this booking." : "The dates are closed on the calendar.";
+    $("done-meta").className = last.meta === "sent" ? "hint" : "warn";
+    $("done-meta").textContent = last.meta === "sent"
+      ? "Facebook was told about this booking."
+      : "Facebook was NOT told about this booking. The booking is saved and the office has been alerted.";
     $("undo-min").textContent = D.undoMinutes;
-    $("undo-box").hidden = left <= 0; $("again").hidden = false;
+    $("undo-box").hidden = left <= 0; $("again").hidden = !!last.form;
+    // When the undo time ends, the strip goes.
+    if (last.form && left > 0) setTimeout(function () { if (localStorage.getItem("booked-last")) { localStorage.removeItem("booked-last"); $("done").hidden = true; } }, left);
     $("undo").onclick = function () {
       $("undo").disabled = true;
       post({ action: "undo", booking_ref: last.ref }).then(function (j) {
@@ -266,12 +277,18 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
         localStorage.removeItem("booked-last");
         $("done-title").textContent = "Undone";
         $("done-line").textContent = "The dates are free again: " + last.line;
+        $("done-meta").className = "hint";
         $("done-meta").textContent = "Facebook was not told about the undo.";
         $("undo-box").hidden = true;
-      }).catch(function (e) { $("undo").disabled = false; $("done-meta").textContent = e.message || "No connection. Try again."; });
+        (last.nights || []).forEach(function (d) { delete taken[d]; }); showTaken(); update();
+      }).catch(function (e) { $("undo").disabled = false; $("done-meta").className = "warn"; $("done-meta").textContent = e.message || "No connection. Try again."; });
     };
   }
-  $("again").onclick = function () { localStorage.removeItem("booked-last"); location.reload(); };
+  // A fresh form (new ref, fresh calendar); the last booking keeps its Undo until the time ends.
+  $("again").onclick = function () {
+    try { var last = JSON.parse(localStorage.getItem("booked-last")); last.form = 1; localStorage.setItem("booked-last", JSON.stringify(last)); } catch (e) {}
+    location.reload();
+  };
 
   form.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -289,7 +306,7 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
       paid_by: form.elements.paid.value, message: $("message").value
     }).then(function (j) {
       if (j.ok) {
-        var last = { ref: ref, at: Date.now(), meta: j.meta,
+        var last = { ref: ref, at: Date.now(), meta: j.meta, nights: nights(),
           line: $("name").value.trim() + ", " + nice(j.check_in) + " to " + nice(j.check_out) + ", " + j.room_label + ", " + money(j.amount) + "." };
         localStorage.setItem("booked-last", JSON.stringify(last));
         return showDone(last);
@@ -309,6 +326,7 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
   try {
     var last = JSON.parse(localStorage.getItem("booked-last") || "null");
     if (last && Date.now() - last.at < D.undoMinutes * 60000) showDone(last);
+    else localStorage.removeItem("booked-last");
   } catch (e) {}
 })();
 </script>

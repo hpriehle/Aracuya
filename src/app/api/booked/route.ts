@@ -1,4 +1,4 @@
-// POST /api/booked: Abeiku's Booked button marks a paid booking. Contract: ./README.md
+// POST /api/booked: Abeiku's Booked button marks a paid booking. Contract: docs/booked-endpoint.md
 
 import { NextRequest, NextResponse } from "next/server";
 import { markBooked, secretMatches } from "@/lib/booking/booked";

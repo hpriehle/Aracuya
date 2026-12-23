@@ -1,6 +1,6 @@
 // A booking that is already paid, entered by hand: the manager's /booked page and
 // Abeiku's Booked button (POST /api/booked) both end here. The contract is in
-// src/app/api/booked/README.md.
+// docs/booked-endpoint.md.
 //
 // Env: BOOKED_API_SECRET (the endpoint's Bearer secret), BOOKED_PAGE_TOKEN (the manager's private link).
 
@@ -129,6 +129,8 @@ export async function markBooked(body: Record<string, unknown>): Promise<BookedR
     ...(guests !== null ? { guests: String(guests) } : {}),
     amount: String(amount),
     currency,
+    // Abeiku's sync reads the total only from here.
+    ...(currency === "GHS" ? { totalGhs: String(amount) } : {}),
     paid: paidBy ? `${money} by ${PAID_BY[paidBy as string]}` : money,
     ...(siteRef ? { siteRef } : {}),
     ...utmFromSiteRef(siteRef),
@@ -137,8 +139,13 @@ export async function markBooked(body: Record<string, unknown>): Promise<BookedR
   };
   // Meta refuses events older than 7 days; an older booking is reported as of now.
   const recent = Date.now() - bookedAt < 7 * 86_400_000;
-  const tellMeta = (p: BookingProps) =>
+  const purchase = (p: BookingProps) =>
     sendMetaPurchase(p, { value: Number(p.amount), currency: p.currency, test, time: recent ? bookedAt : undefined, actionSource: "chat" });
+  // A Purchase that failed is sent once more, with the same event_id.
+  const tellMeta = async (p: BookingProps) => {
+    const first = await purchase(p);
+    return first === "failed" ? purchase(p) : first;
+  };
 
   try {
     if (test) {
@@ -168,9 +175,12 @@ export async function markBooked(body: Record<string, unknown>): Promise<BookedR
     }
 
     // The nights are closed. Nothing below can undo that.
-    const [meta] = await Promise.all([tellMeta(props), sendBookedAlert(props).catch((err) => console.error("[booked] alert failed", err))]);
-    const done = { ...props, meta };
-    await noteBooked(done).catch((err) => console.error("[booked] note failed", err));
+    const done = { ...props, meta: await tellMeta(props) };
+    // The alert goes after Meta: it says so when Facebook was not told.
+    await Promise.all([
+      sendBookedAlert(done).catch((err) => console.error("[booked] alert failed", err)),
+      noteBooked(done).catch((err) => console.error("[booked] note failed", err)),
+    ]);
     return result(done, { repeat: false });
   } catch (err) {
     if (err instanceof SoldOutError) {

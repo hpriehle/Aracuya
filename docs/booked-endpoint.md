@@ -49,9 +49,11 @@ Content-Type: application/json
 }
 ```
 
-- `meta`: `sent`, `failed` (Meta did not take it; the booking stands), `skipped` (Meta is
+- `meta`: `sent`, `failed` (Meta refused it twice; the booking stands), `skipped` (Meta is
   not configured, or a test without a test code) or `pending` (a repeat that arrived
-  while the first call was still running).
+  while the first call was still running). A Purchase that fails is sent once more in
+  the same call, with the same `event_id`. When it is still `failed`, or `skipped`, the
+  Siteboard alert starts with "ACTION NEEDED: Facebook was not told."
 - `repeat`: `true` when this `booking_ref` was booked before. The first booking comes
   back as it was stored; the new body is not used. There is still one calendar event
   and one Purchase. Only when the first Purchase had `failed` is it sent again, with
@@ -104,6 +106,13 @@ the SHA-256 of the phone number, first and last name and country, and
 requires the guest's browser user agent on `website` events, which a booking
 entered by hand does not have.
 
+## What the calendar gets
+
+One all-day event from `check_in` to `check_out`, with these private properties among
+others: `bookingId`, `rooms`, `roomsLabel`, `guestName`, `guestPhone`, `amount`,
+`currency`, `paid`, `status: confirmed`, `provider: manual`, and `totalGhs` (the amount
+as text) when the currency is `GHS`.
+
 ## The manager's page
 
 `https://aracuya.com/booked` shows nothing (404, noindex) until the private link
@@ -111,6 +120,8 @@ entered by hand does not have.
 the token then sits in an httpOnly cookie for a year. Bookings from the page get a
 `MB-…` ref, currency `GHS`, and `site_ref` from the `Ref:` line of the pasted message.
 "Undo" removes the calendar event within 10 minutes of entering it; Meta is not told.
+After "Enter another booking" the last booking and its Undo stay above the form until
+the 10 minutes end. When Meta was not told, the confirmation says so in red.
 
 ## Env
 

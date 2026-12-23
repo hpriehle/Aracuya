@@ -113,7 +113,7 @@ describe("markBooked", () => {
     expect([free[day(29)], free[day(30)], free[day(31)], free[day(32)]]).toEqual([3, 0, 0, 3]);
     expect(events().size).toBe(1);
     expect([...events().values()][0].extendedProperties.private).toMatchObject({
-      bookingId: "ABK-1001", status: "confirmed", provider: "manual", guestPhone: "+233240000000", paid: "GH₵3,800 by Mobile Money", meta: "sent",
+      bookingId: "ABK-1001", status: "confirmed", provider: "manual", guestPhone: "+233240000000", paid: "GH₵3,800 by Mobile Money", meta: "sent", totalGhs: "3800",
     });
 
     expect(purchases()).toHaveLength(1);
@@ -129,7 +129,32 @@ describe("markBooked", () => {
     expect(purchases()[0].test_event_code).toBeUndefined();
 
     expect(calls("hub.clntacq.com")).toHaveLength(1);
-    expect(JSON.parse(calls("hub.clntacq.com")[0][1].body)).toMatchObject({ external_id: "ABK-1001", name: "Ama Mensah" });
+    const alert = JSON.parse(calls("hub.clntacq.com")[0][1].body);
+    expect(alert).toMatchObject({ external_id: "ABK-1001", name: "Ama Mensah" });
+    expect(alert.message).not.toContain("NOT told");
+  });
+
+  it("sends a failed Purchase once more with the same event_id", async () => {
+    let tries = 0;
+    fetchMock.mockImplementation(async (url) =>
+      String(url).includes("graph.facebook.com") && ++tries === 1 ? new Response("bad", { status: 400 }) : new Response("{}", { status: 200 })
+    );
+    expect(await markBooked(body())).toMatchObject({ status: 200, body: { ok: true, meta: "sent" } });
+    expect(purchases().map((p) => p.data[0].event_id)).toEqual(["ABK-1001", "ABK-1001"]);
+    expect(JSON.parse(calls("hub.clntacq.com")[0][1].body).message).not.toContain("NOT told");
+  });
+
+  it("says so in the Siteboard alert when Facebook was not told: Meta down twice, or Meta not set up", async () => {
+    fetchMock.mockImplementation(async (url) => new Response("{}", { status: String(url).includes("graph.facebook.com") ? 400 : 200 }));
+    expect(await markBooked(body())).toMatchObject({ status: 200, body: { ok: true, meta: "failed" } });
+    expect(purchases()).toHaveLength(2);
+    expect(calls("hub.clntacq.com")).toHaveLength(1);
+    expect(JSON.parse(calls("hub.clntacq.com")[0][1].body).message).toMatch(/^ACTION NEEDED: Facebook was not told\. Booked:[^]*Meta refused the Purchase twice/);
+
+    delete process.env.META_PIXEL_ID;
+    expect(await markBooked(body({ booking_ref: "ABK-1003", check_in: day(50), check_out: day(51) }))).toMatchObject({ status: 200, body: { meta: "skipped" } });
+    expect(JSON.parse(calls("hub.clntacq.com")[1][1].body).message).toMatch(/^ACTION NEEDED: Facebook was not told[^]*not set up/);
+    expect(events().size).toBe(2);
   });
 
   it("is 409 when a night is taken, by the calendar or by an earlier booking", async () => {
@@ -170,7 +195,7 @@ describe("markBooked", () => {
     expect(await markBooked(body())).toMatchObject({ status: 200, body: { repeat: true, meta: "sent" } });
     expect(await markBooked(body())).toMatchObject({ status: 200, body: { repeat: true, meta: "sent" } });
     expect(events().size).toBe(1);
-    expect(purchases()).toHaveLength(2); // the failed one and the one that got through
+    expect(purchases()).toHaveLength(3); // two failed tries, and the repeat's one that got through
   });
 
   it("keeps the booking when Siteboard and Meta both reject it", async () => {
@@ -180,7 +205,7 @@ describe("markBooked", () => {
   });
 
   it("with test: true writes nothing and only sends a Meta test event", async () => {
-    expect(await markBooked(body({ test: true }))).toMatchObject({ status: 200, body: { ok: true, test: true, meta: "skipped" } });
+    expect(await markBooked(body({ test: true, currency: "USD" }))).toMatchObject({ status: 200, body: { ok: true, test: true, meta: "skipped" } });
     expect(fetchMock).not.toHaveBeenCalled();
 
     process.env.META_TEST_EVENT_CODE = "TEST123";
