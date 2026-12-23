@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { ghlConfigured, upsertGhlLead } from '@/lib/ghl';
 import { sendToHub } from '@/lib/booking/email';
+import { isStripeTestMode } from '@/lib/payments/stripe';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -9,6 +10,8 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 const rateLimit = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW = 10 * 60 * 1000; // 10 minutes
 const RATE_LIMIT_MAX = 3;
+// The hub keeps the first 2000 characters of a message; a longer enquiry also goes out as the email, in full.
+const HUB_MESSAGE_MAX = 2000;
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
@@ -101,6 +104,7 @@ export async function POST(request: NextRequest) {
     }
 
     const lead = { name, email, phone, subject, message };
+    const hubMessage = `${subject}\n\n${message}`;
 
     // GoHighLevel is the record of every enquiry; the Siteboard inbox is the alert, with
     // the email as its backup. The visitor only sees an error if the record and the alert both fail.
@@ -115,8 +119,9 @@ export async function POST(request: NextRequest) {
             note: `Contact form: ${subject}\n\n${message}`,
           })
         : Promise.reject(new Error('GHL_API_TOKEN / GHL_LOCATION_ID not set')),
-      sendToHub({ name, email, phone, message: `${subject}\n\n${message}`, page: '/contact' }).then(
-        () => 'Siteboard',
+      // Previews run on Stripe test keys: their enquiries are marked as tests, as the booking alerts are.
+      sendToHub({ name, email, phone, message: hubMessage, page: '/contact', isTest: isStripeTestMode() }).then(
+        () => (hubMessage.length > HUB_MESSAGE_MAX ? sendEmail(lead) : 'Siteboard'),
         (err) => {
           console.error('[Contact API] Siteboard failed, sending the backup email:', err);
           return sendEmail(lead);
