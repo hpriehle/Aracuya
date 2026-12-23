@@ -1,8 +1,8 @@
 // POST /api/booking/lead — the server half (CAPI) of two browser pixel events, same event_id:
 //   eventId "IC-…":   InitiateCheckout, when the guest form opens (value in the currency shown)
 //   eventId "LEAD-…": Lead, when a guest continues to WhatsApp to pay by MoMo
-// No hold, no booking: the manager books WhatsApp stays by hand. A LEAD also emails the owner
-// the guest's details, because the WhatsApp message itself is often never sent.
+// No hold, no booking: the manager books WhatsApp stays by hand. A LEAD also puts the guest's
+// details in the owner's Siteboard inbox (email as the backup), because the WhatsApp message itself is often never sent.
 //
 // Body: { rooms, checkIn, checkOut, eventId, currency? (IC), name, email, phone, guests (LEAD) }
 
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     // Previews run on Stripe test keys: their events only go to Meta as test events.
     const test = isStripeTestMode();
     if (eventId.startsWith("LEAD-")) {
-      // The owner email runs alongside the Meta Lead, never fails the request, and is given up on after 5 seconds.
+      // The owner alert (Siteboard, or the backup email) runs alongside the Meta Lead, never fails the request, and is given up on after 5 seconds.
       const name = booking.guestName.replace(/[\x00-\x1f\x7f]/g, " ");
       const guests = Number(body.guests);
       const ip =
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
             test
           ),
           new Promise<void>((_, reject) => setTimeout(() => reject(new Error("no answer in 5 seconds")), EMAIL_TIMEOUT_MS)),
-        ]).catch((err) => console.error("[booking-lead] owner email failed:", err));
+        ]).catch((err) => console.error("[booking-lead] owner alert failed:", err));
       }
       await sendMetaEvent("Lead", booking, { value: q.totalGhs, currency: "GHS", test });
       await email;

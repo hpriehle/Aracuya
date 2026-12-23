@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { ghlConfigured, upsertGhlLead } from '@/lib/ghl';
+import { sendToHub } from '@/lib/booking/email';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -34,6 +35,7 @@ interface Lead {
   message: string;
 }
 
+// The backup alert: only sent when the Siteboard inbox does not take the enquiry.
 async function sendEmail({ name, email, phone, subject, message }: Lead): Promise<string | undefined> {
   const { data, error } = await resend.emails.send({
     from: 'Aracuya Contact Form <onboarding@resend.dev>',
@@ -52,17 +54,6 @@ async function sendEmail({ name, email, phone, subject, message }: Lead): Promis
   });
   if (error) throw new Error(`Resend: ${error.message || JSON.stringify(error)}`);
   return data?.id;
-}
-
-// The Siteboard inbox's copy (hub /api/ingest/lead, the same token as /api/collect).
-async function sendToHub({ name, email, phone, subject, message }: Lead): Promise<void> {
-  if (!process.env.HUB_INGEST_TOKEN) throw new Error('HUB_INGEST_TOKEN not set');
-  const res = await fetch('https://hub.clntacq.com/api/ingest/lead', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.HUB_INGEST_TOKEN}` },
-    body: JSON.stringify({ site: 'aracuya', name, email, phone, message: `${subject}\n\n${message}`, page: '/contact' }),
-  });
-  if (!res.ok) throw new Error(`hub ${res.status}: ${await res.text()}`);
 }
 
 export async function POST(request: NextRequest) {
@@ -111,9 +102,9 @@ export async function POST(request: NextRequest) {
 
     const lead = { name, email, phone, subject, message };
 
-    // GoHighLevel is the record of every enquiry; the email is the alert.
-    // Both run, and the visitor only sees an error if both fail. The hub copy is extra.
-    const [ghl, mail, hub] = await Promise.allSettled([
+    // GoHighLevel is the record of every enquiry; the Siteboard inbox is the alert, with
+    // the email as its backup. The visitor only sees an error if the record and the alert both fail.
+    const [ghl, mail] = await Promise.allSettled([
       ghlConfigured()
         ? upsertGhlLead({
             name,
@@ -124,10 +115,14 @@ export async function POST(request: NextRequest) {
             note: `Contact form: ${subject}\n\n${message}`,
           })
         : Promise.reject(new Error('GHL_API_TOKEN / GHL_LOCATION_ID not set')),
-      sendEmail(lead),
-      sendToHub(lead),
+      sendToHub({ name, email, phone, message: `${subject}\n\n${message}`, page: '/contact' }).then(
+        () => 'Siteboard',
+        (err) => {
+          console.error('[Contact API] Siteboard failed, sending the backup email:', err);
+          return sendEmail(lead);
+        }
+      ),
     ]);
-    if (hub.status === 'rejected') console.error('[Contact API] Hub failed:', hub.reason);
 
     if (ghl.status === 'fulfilled') {
       console.log('[Contact API] GHL contact upserted:', ghl.value);
@@ -135,9 +130,9 @@ export async function POST(request: NextRequest) {
       console.error('[Contact API] GHL failed:', ghl.reason);
     }
     if (mail.status === 'fulfilled') {
-      console.log('[Contact API] Email sent:', mail.value);
+      console.log('[Contact API] Alert sent:', mail.value);
     } else {
-      console.error('[Contact API] Email failed:', mail.reason);
+      console.error('[Contact API] Alert failed:', mail.reason);
     }
 
     if (ghl.status === 'rejected' && mail.status === 'rejected') {
