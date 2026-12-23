@@ -18,7 +18,7 @@ Content-Type: application/json
 | `booking_ref` | yes | Your id for this booking. 4 to 64 letters, digits, `-` or `_`. The idempotency key, and Meta's `event_id`. |
 | `guest_name` | yes | 2 to 100 characters. |
 | `phone` | yes | The guest's WhatsApp number. With a country code (`+44 7700 900123`), or a Ghana number as it is dialled (`024 123 4567`). |
-| `check_in` | yes | `YYYY-MM-DD`, today (Ghana time) or later, at most 548 days ahead. |
+| `check_in` | yes | `YYYY-MM-DD`, from 14 days ago (Ghana time, for a guest who already arrived) to 548 days ahead. Earlier is a 400: "Check-in can't be more than 14 days ago". Past nights that are taken are a 409 like any other. |
 | `check_out` | yes | `YYYY-MM-DD`, after `check_in`, 30 nights at most. |
 | `room` | yes | `1` (1 Room), `2` (2 Rooms) or `3` (Entire House). A number. |
 | `guests` | no | Whole number, 1 to 20. |
@@ -119,6 +119,9 @@ as text) when the currency is `GHS`.
 `https://aracuya.com/booked?k=<BOOKED_PAGE_TOKEN>` has been opened once on that phone;
 the token then sits in an httpOnly cookie for a year. Bookings from the page get a
 `MB-…` ref, currency `GHS`, and `site_ref` from the `Ref:` line of the pasted message.
+The check-in date opens 14 days back, and the booked nights shown start there too.
+Past nights are checked against the Google calendar; an Airbnb, VRBO or Booking.com feed
+that drops stays once they have started is not seen for those nights.
 "Undo" removes the calendar event within 10 minutes of entering it; Meta is not told.
 After "Enter another booking" the last booking and its Undo stay above the form until
 the 10 minutes end. When Meta was not told, the confirmation says so in red.

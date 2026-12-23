@@ -22,6 +22,9 @@ import { QuoteError, quote } from "./pricing";
 
 export type BookedResult = { status: number; body: Record<string, unknown> };
 
+/** A guest who already arrived can still be entered, this many days back. */
+export const BOOKED_PAST_DAYS = 14;
+
 const PAID_BY: Record<string, string> = { momo: "Mobile Money", cash: "cash", other: "other" };
 
 /** Constant-time: both sides are hashed first, so the lengths never differ. An unset or short secret matches nothing. */
@@ -82,7 +85,7 @@ export async function markBooked(body: Record<string, unknown>): Promise<BookedR
 
   let q;
   try {
-    q = quote(body.room, body.check_in, body.check_out);
+    q = quote(body.room, body.check_in, body.check_out, BOOKED_PAST_DAYS);
   } catch (err) {
     if (!(err instanceof QuoteError)) throw err;
     const field = /room|house/.test(err.message) ? "room" : /out/.test(err.message) ? "check_out" : "check_in";

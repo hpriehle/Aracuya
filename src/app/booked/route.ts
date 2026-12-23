@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rooms } from "@/data/rooms";
 import { addDays, nightlyFreeRooms } from "@/lib/booking/availability";
-import { markBooked, secretMatches } from "@/lib/booking/booked";
+import { BOOKED_PAST_DAYS, markBooked, secretMatches } from "@/lib/booking/booked";
 import { TOTAL_ROOMS, listBlocks, undoBooked } from "@/lib/booking/calendar";
 import { siteOrigin } from "@/lib/booking/origin";
 import { todayInGhana } from "@/lib/booking/pricing";
@@ -46,17 +46,18 @@ export async function GET(request: NextRequest) {
   }
   if (!allowed(request)) return nothing();
 
-  const today = todayInGhana();
-  const end = addDays(today, 366);
+  // Check-in may be up to BOOKED_PAST_DAYS back, so the taken nights start there too.
+  const from = addDays(todayInGhana(), -BOOKED_PAST_DAYS);
+  const end = addDays(from, 366 + BOOKED_PAST_DAYS);
   let taken: string[] | null = null;
   try {
-    const free = nightlyFreeRooms(await listBlocks(today, end), today, end, TOTAL_ROOMS);
+    const free = nightlyFreeRooms(await listBlocks(from, end), from, end, TOTAL_ROOMS);
     taken = Object.keys(free).filter((n) => free[n] === 0);
   } catch (err) {
     console.error("[booked] calendar", err);
   }
   const data = {
-    today,
+    min: from,
     taken,
     prices: Object.fromEntries(rooms[0].pricingTiers.map((t) => [t.rooms, t.price])),
     undoMinutes: UNDO_MINUTES,
@@ -238,7 +239,7 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
     if (!amountTyped) amount.value = normal ? String(normal) : "";
     go.disabled = busy || clash;
   }
-  ci.min = D.today;
+  ci.min = D.min;
   ci.addEventListener("change", update); co.addEventListener("change", update);
   Array.prototype.forEach.call(form.elements.room, function (r) { r.addEventListener("change", update); });
   amount.addEventListener("input", function () { amountTyped = amount.value !== ""; });

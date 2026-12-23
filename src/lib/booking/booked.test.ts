@@ -82,7 +82,8 @@ describe("markBooked: validation", () => {
     ["booking_ref", { booking_ref: "a b" }],
     ["guest_name", { guest_name: "" }],
     ["phone", { phone: "12" }],
-    ["check_in", { check_in: day(-1) }],
+    ["check_in", { check_in: day(-15), check_out: day(-13) }],
+    ["check_out", { check_in: day(-3), check_out: day(-3) }],
     ["check_out", { check_out: day(30) }],
     ["check_out", { check_out: "2027-02-30" }],
     ["room", { room: 4 }],
@@ -155,6 +156,17 @@ describe("markBooked", () => {
     expect(await markBooked(body({ booking_ref: "ABK-1003", check_in: day(50), check_out: day(51) }))).toMatchObject({ status: 200, body: { meta: "skipped" } });
     expect(JSON.parse(calls("hub.clntacq.com")[1][1].body).message).toMatch(/^ACTION NEEDED: Facebook was not told[^]*not set up/);
     expect(events().size).toBe(2);
+  });
+
+  it("takes a check-in up to 14 days back: the nights close, the Purchase carries now", async () => {
+    const past = { check_in: day(-14), check_out: day(-12), booked_at: undefined };
+    expect(await markBooked(body(past))).toMatchObject({ status: 200, body: { ok: true, check_in: day(-14), meta: "sent", repeat: false } });
+    expect(purchases()).toHaveLength(1);
+    expect(Math.abs(purchases()[0].data[0].event_time - Date.now() / 1000)).toBeLessThan(60);
+    // A past night is taken like any other (one party a night).
+    expect(await markBooked(body({ ...past, booking_ref: "ABK-1002", room: 1, check_in: day(-13), check_out: day(-11) }))).toMatchObject({ status: 409, body: { code: "dates_taken" } });
+    expect(purchases()).toHaveLength(1);
+    expect((await markBooked(body({ check_in: day(-15), check_out: day(-13) }))).body.error).toBe("Check-in can't be more than 14 days ago");
   });
 
   it("is 409 when a night is taken, by the calendar or by an earlier booking", async () => {
