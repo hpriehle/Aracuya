@@ -24,6 +24,7 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice
 const leadEmails = new Map<string, number[]>();
 const WINDOW_MS = 10 * 60_000;
 const MAX_LEAD_EMAILS = 5;
+const EMAIL_TIMEOUT_MS = 5000;
 
 function rateLimited(ip: string): boolean {
   const now = Date.now();
@@ -52,31 +53,36 @@ export async function POST(request: NextRequest) {
     // Previews run on Stripe test keys: their events only go to Meta as test events.
     const test = isStripeTestMode();
     if (eventId.startsWith("LEAD-")) {
-      // The owner email goes first and never fails the request: Meta and the WhatsApp hand-off don't wait on it.
+      // The owner email runs alongside the Meta Lead, never fails the request, and is given up on after 5 seconds.
       const name = booking.guestName.replace(/[\x00-\x1f\x7f]/g, " ");
       const guests = Number(body.guests);
       const ip =
         request.headers.get("x-nf-client-connection-ip") ??
         request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
         "unknown";
+      let email: Promise<void> | undefined;
       if (name && waDigits(booking.guestPhone) && !rateLimited(ip)) {
-        await sendLeadEmail(
-          {
-            eventId,
-            name,
-            phone: booking.guestPhone,
-            email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.guestEmail) ? booking.guestEmail : "",
-            guests: Number.isInteger(guests) && guests >= 1 && guests <= roomData[0].occupancy * q.tier.rooms ? guests : undefined,
-            roomsLabel: q.tier.label,
-            checkIn: q.checkIn,
-            checkOut: q.checkOut,
-            totalGhs: q.totalGhs,
-            source: utmSourceLabel(parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? ""))),
-          },
-          test
-        ).catch((err) => console.error("[booking-lead] owner email failed:", err));
+        email = Promise.race([
+          sendLeadEmail(
+            {
+              eventId,
+              name,
+              phone: booking.guestPhone,
+              email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.guestEmail) ? booking.guestEmail : "",
+              guests: Number.isInteger(guests) && guests >= 1 && guests <= roomData[0].occupancy * q.tier.rooms ? guests : undefined,
+              roomsLabel: q.tier.label,
+              checkIn: q.checkIn,
+              checkOut: q.checkOut,
+              totalGhs: q.totalGhs,
+              source: utmSourceLabel(parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? ""))),
+            },
+            test
+          ),
+          new Promise<void>((_, reject) => setTimeout(() => reject(new Error("no answer in 5 seconds")), EMAIL_TIMEOUT_MS)),
+        ]).catch((err) => console.error("[booking-lead] owner email failed:", err));
       }
       await sendMetaEvent("Lead", booking, { value: q.totalGhs, currency: "GHS", test });
+      await email;
     } else if (body.currency === "USD") {
       const rate = await getGhsPerUsd().catch(() => null); // no exchange rate: skip the event
       if (rate) await sendMetaEvent("InitiateCheckout", booking, { value: ghsToUsdCents(q.totalGhs, rate) / 100, currency: "USD", test });

@@ -96,4 +96,19 @@ describe("POST /api/booking/lead", () => {
     expect(sendLeadEmail).toHaveBeenCalledTimes(5);
     expect(sendMetaEvent).toHaveBeenCalledTimes(7);
   });
+
+  it("sends Meta the Lead at once and answers after 5 seconds when the email service never answers", async () => {
+    sendMetaEvent.mockClear();
+    sendLeadEmail.mockReturnValueOnce(new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      const pending = post({ ...LEAD, eventId: "LEAD-HANG01" }, { "x-forwarded-for": "10.0.0.5" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sendMetaEvent).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect((await pending).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
