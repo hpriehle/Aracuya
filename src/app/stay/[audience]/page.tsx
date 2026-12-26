@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { MetaEvent } from "@/lib/meta/pixel";
+import { Price } from "@/components/landing/Price";
 import { StayCtas } from "@/components/landing/StayCtas";
 import { rooms } from "@/data/rooms";
 
@@ -10,7 +11,6 @@ import { rooms } from "@/data/rooms";
 
 const property = rooms[0];
 const sleeps = property.occupancy * property.totalRooms;
-const ghs = (n: number) => `GH₵${n.toLocaleString("en-US")}`;
 const price = (roomCount: number) => property.pricingTiers.find((t) => t.rooms === roomCount)!.price;
 
 const oneParty = {
@@ -30,7 +30,7 @@ interface Audience {
   title: string;
   promise: string;
   image: { alt: string };
-  reasons: { title: string; body: string }[];
+  reasons: { title: string; body: React.ReactNode }[];
 }
 
 const audiences: Record<string, Audience> = {
@@ -62,7 +62,12 @@ const audiences: Record<string, Audience> = {
     reasons: [
       {
         title: `Room for ${sleeps}`,
-        body: `Three bedrooms, three baths and a living room to gather in. With ${sleeps} of you, that is about ${ghs(Math.ceil(price(property.totalRooms) / sleeps))} each a night.`,
+        body: (
+          <>
+            Three bedrooms, three baths and a living room to gather in. With {sleeps} of you, that is about{" "}
+            <Price ghs={Math.ceil(price(property.totalRooms) / sleeps)} /> each a night.
+          </>
+        ),
       },
       { title: "Only your group", body: oneParty.body },
       canoe,
@@ -157,7 +162,7 @@ export default async function StayPage({ params }: Props) {
       <section className="px-5 pt-6 pb-14 text-center md:pt-10 md:pb-20">
         <p className="font-body text-body text-gray">
           {tier.label} from{" "}
-          <strong className="font-heading text-h3 font-light text-green">{ghs(tier.price)}/night</strong>
+          <strong className="font-heading text-h3 font-light text-green"><Price ghs={tier.price} />/night</strong>
         </p>
         <div className="mt-4">
           <StayCtas rooms={a.rooms} offer={a.offer} />
