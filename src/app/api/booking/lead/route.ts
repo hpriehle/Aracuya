@@ -1,19 +1,38 @@
 // POST /api/booking/lead — the server half (CAPI) of two browser pixel events, same event_id:
 //   eventId "IC-…":   InitiateCheckout, when the guest form opens (value in the currency shown)
 //   eventId "LEAD-…": Lead, when a guest continues to WhatsApp to pay by MoMo
-// No hold, no booking: the manager books WhatsApp stays by hand.
+// No hold, no booking: the manager books WhatsApp stays by hand. A LEAD also puts the guest's
+// details in the owner's Siteboard inbox (email as the backup), because the WhatsApp message itself is often never sent.
 //
-// Body: { rooms, checkIn, checkOut, eventId, currency? (IC), name, email, phone (LEAD) }
+// Body: { rooms, checkIn, checkOut, eventId, currency? (IC), name, email, phone, guests (LEAD) }
 
 import { NextRequest, NextResponse } from "next/server";
 import { QuoteError, getGhsPerUsd, ghsToUsdCents, quote } from "@/lib/booking/pricing";
 import { metaBrowserProps, sendMetaEvent } from "@/lib/meta/capi";
 import { siteOrigin } from "@/lib/booking/origin";
 import { isStripeTestMode } from "@/lib/payments/stripe";
+import { sendLeadEmail } from "@/lib/booking/email";
+import { waDigits } from "@/lib/booking/whatsapp";
+import { UTM_COOKIE, parseUtm, utmSourceLabel } from "@/lib/referral";
+import { rooms as roomData } from "@/data/rooms";
 
 export const dynamic = "force-dynamic";
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+// shortcut: per-instance memory, so the limit is per server instance; move to a shared store if lead emails get spammed.
+const leadEmails = new Map<string, number[]>();
+const WINDOW_MS = 10 * 60_000;
+const MAX_LEAD_EMAILS = 5;
+const EMAIL_TIMEOUT_MS = 5000;
+
+function rateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (leadEmails.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  recent.push(now);
+  leadEmails.set(ip, recent);
+  return recent.length > MAX_LEAD_EMAILS;
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
@@ -34,7 +53,36 @@ export async function POST(request: NextRequest) {
     // Previews run on Stripe test keys: their events only go to Meta as test events.
     const test = isStripeTestMode();
     if (eventId.startsWith("LEAD-")) {
+      // The owner alert (Siteboard, or the backup email) runs alongside the Meta Lead, never fails the request, and is given up on after 5 seconds.
+      const name = booking.guestName.replace(/[\x00-\x1f\x7f]/g, " ");
+      const guests = Number(body.guests);
+      const ip =
+        request.headers.get("x-nf-client-connection-ip") ??
+        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+        "unknown";
+      let email: Promise<void> | undefined;
+      if (name && waDigits(booking.guestPhone) && !rateLimited(ip)) {
+        email = Promise.race([
+          sendLeadEmail(
+            {
+              eventId,
+              name,
+              phone: booking.guestPhone,
+              email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.guestEmail) ? booking.guestEmail : "",
+              guests: Number.isInteger(guests) && guests >= 1 && guests <= roomData[0].occupancy * q.tier.rooms ? guests : undefined,
+              roomsLabel: q.tier.label,
+              checkIn: q.checkIn,
+              checkOut: q.checkOut,
+              totalGhs: q.totalGhs,
+              source: utmSourceLabel(parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? ""))),
+            },
+            test
+          ),
+          new Promise<void>((_, reject) => setTimeout(() => reject(new Error("no answer in 5 seconds")), EMAIL_TIMEOUT_MS)),
+        ]).catch((err) => console.error("[booking-lead] owner alert failed:", err));
+      }
       await sendMetaEvent("Lead", booking, { value: q.totalGhs, currency: "GHS", test });
+      await email;
     } else if (body.currency === "USD") {
       const rate = await getGhsPerUsd().catch(() => null); // no exchange rate: skip the event
       if (rate) await sendMetaEvent("InitiateCheckout", booking, { value: ghsToUsdCents(q.totalGhs, rate) / 100, currency: "USD", test });

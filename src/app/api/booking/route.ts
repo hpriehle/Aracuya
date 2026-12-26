@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
   try {
     const free = await getFreeRooms(q.checkIn, q.checkOut);
     if (!rangeFits(free, q.checkIn, q.checkOut, q.tier.rooms)) {
-      return fail(409, "Sorry, those dates are no longer available for that many rooms.");
+      return fail(409, "Sorry, those dates are no longer available.");
     }
 
     const details: BookingDetails = {

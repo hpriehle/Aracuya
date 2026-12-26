@@ -127,7 +127,10 @@ export function eventToBlock(
   };
 }
 
-/** Free rooms for each night in [start, end). Never negative. */
+/**
+ * Free rooms for each night in [start, end): all of them, or 0.
+ * One party a night: any block of any size closes the night to everyone else.
+ */
 export function nightlyFreeRooms(
   blocks: CalendarBlock[],
   start: string,
@@ -141,7 +144,7 @@ export function nightlyFreeRooms(
     const from = block.startNight > start ? block.startNight : start;
     const to = block.endNight < end ? block.endNight : end;
     for (const night of eachNight(from, to)) {
-      free[night] = Math.max(0, free[night] - block.rooms);
+      free[night] = 0;
     }
   }
   return free;
@@ -157,6 +160,38 @@ export function rangeFits(
   return eachNight(checkIn, checkOut).every(
     (night) => (free[night] ?? Number.POSITIVE_INFINITY) >= roomsNeeded
   );
+}
+
+/** Fired by the weekends strip with detail { checkIn, checkOut }; a booking widget on the page takes it and cancels it. */
+export const STAY_EVENT = "aracuya:stay";
+
+export const dayMonth = (d: string) =>
+  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+/** "26–28 Dec", "29 Dec–4 Jan", "26 Dec". */
+export const span = (a: string, b: string) =>
+  a === b ? dayMonth(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${dayMonth(b)}` : `${dayMonth(a)}–${dayMonth(b)}`;
+
+/**
+ * The next `count` open weekends after `today`, looking up to `weeks` weekends ahead: the
+ * Friday-to-Sunday stays with every room free on both the Friday and the Saturday night.
+ * A night whose count isn't loaded is not offered.
+ */
+export function openWeekends(
+  free: Record<string, number>,
+  totalRooms: number,
+  today: string,
+  count = 3,
+  weeks = 12
+): { checkIn: string; checkOut: string }[] {
+  let friday = addDays(today, 1);
+  while (new Date(friday + "T00:00:00Z").getUTCDay() !== 5) friday = addDays(friday, 1);
+  const open = [];
+  for (let i = 0; i < weeks && open.length < count; i++, friday = addDays(friday, 7)) {
+    if (free[friday] === totalRooms && free[addDays(friday, 1)] === totalRooms) {
+      open.push({ checkIn: friday, checkOut: addDays(friday, 2) });
+    }
+  }
+  return open;
 }
 
 /**

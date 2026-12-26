@@ -33,7 +33,11 @@ const post = (path, body, headers = {}) =>
   fs.writeFileSync(file, "");
   const stamp = Date.now().toString(36).toUpperCase();
 
-  // WhatsApp Mobile Money: InitiateCheckout + Lead.
+  // The guest form opening: InitiateCheckout (since PR #24 the form sends it, not the Lead request).
+  const opened = await post("/api/booking/lead", { rooms: 1, checkIn: day(120), checkOut: day(122), currency: "GHS", eventId: `IC-${stamp}F` });
+  console.log("form open:", opened.status);
+
+  // WhatsApp Mobile Money: Lead.
   const lead = await post("/api/booking/lead", { ...guest, checkIn: day(120), checkOut: day(122), eventId: `LEAD-${stamp}` });
   console.log("WhatsApp lead:", lead.status);
 

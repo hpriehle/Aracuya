@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   eventToBlock,
   nightlyFreeRooms,
+  openWeekends,
   parseICalBlocks,
   parseRoomCount,
   rangeFits,
@@ -40,24 +41,47 @@ describe("overlap rules", () => {
     expect(fits(stay, checkIn, checkOut, 1)).toBe(false);
   });
 
-  it("rooms add up per night and never go negative", () => {
+  it("any block closes its nights, whatever its size", () => {
     const blocks = [block("2027-03-10", "2027-03-12", 1), block("2027-03-11", "2027-03-13", 2)];
     expect(nightlyFreeRooms(blocks, "2027-03-09", "2027-03-14", TOTAL)).toEqual({
       "2027-03-09": 3,
-      "2027-03-10": 2,
+      "2027-03-10": 0,
       "2027-03-11": 0,
-      "2027-03-12": 1,
+      "2027-03-12": 0,
       "2027-03-13": 3,
     });
-    expect(nightlyFreeRooms([...blocks, ...blocks], "2027-03-11", "2027-03-12", TOTAL)).toEqual({
-      "2027-03-11": 0,
-    });
+  });
+});
+
+describe("one party a night", () => {
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const stay = { start: { date: "2026-12-22" }, end: { date: "2026-12-25" } };
+  const site = (status: string, expiresAt = "") => ({
+    ...stay,
+    extendedProperties: { private: { source: "aracuya-site", status, rooms: "1", expiresAt } },
+  });
+  const freeAfter = (blocks: (CalendarBlock | null)[]) =>
+    nightlyFreeRooms(blocks.filter((b) => b !== null), "2026-12-22", "2026-12-26", TOTAL);
+  const closed = { "2026-12-22": 0, "2026-12-23": 0, "2026-12-24": 0, "2026-12-25": 3 };
+
+  it.each([
+    ["a manual '1 room booked' event", eventToBlock({ ...stay, summary: "1 room booked" }, TOTAL, NOW)],
+    ["a 1-room site booking", eventToBlock(site("confirmed"), TOTAL, NOW)],
+    ["an unpaid hold", eventToBlock(site("hold", "2026-12-17T12:30:00Z"), TOTAL, NOW)],
+    [
+      "an Airbnb iCal block",
+      parseICalBlocks("BEGIN:VEVENT\nDTSTART;VALUE=DATE:20261222\nDTEND;VALUE=DATE:20261225\nEND:VEVENT", TOTAL)[0],
+    ],
+  ])("%s leaves 0 rooms for anyone else", (_name, b) => {
+    expect(b).not.toBeNull();
+    expect(freeAfter([b])).toEqual(closed);
+    expect(rangeFits(freeAfter([b]), "2026-12-24", "2026-12-26", 1)).toBe(false);
+    expect(rangeFits(freeAfter([b]), "2026-12-25", "2026-12-26", 3)).toBe(true);
   });
 
-  it("one room booked leaves room for 2 but not the whole house", () => {
-    const blocks = [block("2027-03-10", "2027-03-12", 1)];
-    expect(fits(blocks, "2027-03-10", "2027-03-12", 2)).toBe(true);
-    expect(fits(blocks, "2027-03-10", "2027-03-12", 3)).toBe(false);
+  it("an expired hold frees the nights again", () => {
+    const expired = eventToBlock(site("hold", "2026-12-17T11:59:00Z"), TOTAL, NOW);
+    expect(freeAfter([expired])["2026-12-22"]).toBe(3);
   });
 });
 
@@ -182,5 +206,38 @@ describe("parseICalBlocks (Airbnb feed)", () => {
     );
     expect(fits(blocks, "2027-03-12", "2027-03-14", 1)).toBe(false);
     expect(fits(blocks, "2027-03-13", "2027-03-14", 3)).toBe(true);
+  });
+});
+
+describe("openWeekends (the header strip)", () => {
+  // Tuesday 22 Dec 2026: the next Fridays are 25 Dec, 1 Jan, 8 Jan and 15 Jan.
+  const free = {
+    "2026-12-25": 3, "2026-12-26": 0,
+    "2027-01-01": 3, "2027-01-02": 3,
+    "2027-01-08": 3, "2027-01-09": 2,
+    "2027-01-15": 3, "2027-01-16": 3,
+  };
+  it("offers only weekends with every room free on Friday and Saturday night, skipping full ones", () => {
+    expect(openWeekends(free, 3, "2026-12-22")).toEqual([
+      { checkIn: "2027-01-01", checkOut: "2027-01-03" },
+      { checkIn: "2027-01-15", checkOut: "2027-01-17" },
+    ]);
+  });
+  it("stops at three open weekends, and looks no further than twelve weeks ahead", () => {
+    const allFree: Record<string, number> = {};
+    for (let d = new Date("2026-12-22T00:00:00Z"), i = 0; i < 200; i++, d.setUTCDate(d.getUTCDate() + 1)) {
+      allFree[d.toISOString().slice(0, 10)] = 3;
+    }
+    expect(openWeekends(allFree, 3, "2026-12-22").map((w) => w.checkIn)).toEqual(["2026-12-25", "2027-01-01", "2027-01-08"]);
+    // Only the 13th weekend (19 Mar) is open: out of reach.
+    expect(openWeekends({ "2027-03-19": 3, "2027-03-20": 3 }, 3, "2026-12-22")).toEqual([]);
+    expect(openWeekends({ "2027-03-12": 3, "2027-03-13": 3 }, 3, "2026-12-22")).toHaveLength(1);
+  });
+  it("starts from tomorrow: on a Thursday this Friday counts, on a Friday it does not", () => {
+    expect(openWeekends(free, 3, "2026-12-31")[0]).toEqual({ checkIn: "2027-01-01", checkOut: "2027-01-03" });
+    expect(openWeekends(free, 3, "2027-01-01")).toEqual([{ checkIn: "2027-01-15", checkOut: "2027-01-17" }]);
+  });
+  it("offers nothing while counts aren't loaded", () => {
+    expect(openWeekends({}, 3, "2026-12-22")).toEqual([]);
   });
 });
