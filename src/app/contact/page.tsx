@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import { Container } from "@/components/ui/Container";
 import { FadeIn } from "@/components/animation/FadeIn";
 import { ContactForm } from "@/components/sections/contact/ContactForm";
+import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER } from "@/data/rooms";
 
 export const metadata: Metadata = {
   title: { absolute: "Contact | Aracuya Floating Villa, Beyin, Ghana" },
@@ -92,13 +93,13 @@ export default function ContactPage() {
                   </h2>
                   <div className="mt-3 flex items-center justify-center gap-2">
                     <a
-                      href="tel:+233551542355"
+                      href={`tel:+${WHATSAPP_NUMBER}`}
                       className="font-body text-body font-light text-gray transition-colors hover:text-green"
                     >
-                      +233 55 154 2355
+                      {WHATSAPP_DISPLAY}
                     </a>
                     <a
-                      href="https://wa.me/233551542355"
+                      href={`https://wa.me/${WHATSAPP_NUMBER}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="Chat on WhatsApp"

@@ -15,7 +15,7 @@ describe("whatsappBookingUrl", () => {
       phone: "+233 24 123 4567",
       totalGhs: 2700,
     });
-    expect(url.startsWith("https://wa.me/233551542355?text=")).toBe(true);
+    expect(url.startsWith("https://wa.me/233597957528?text=")).toBe(true);
     expect(decodeURIComponent(url.split("?text=")[1])).toBe(
       [
         "Hello Aracuya, I'd like to book and pay by Mobile Money.",

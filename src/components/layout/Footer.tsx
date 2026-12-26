@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
+import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER } from "@/data/rooms";
 
 export function Footer() {
   return (
@@ -76,11 +77,11 @@ export function Footer() {
                 Instagram @aracuya.gh
               </a>
               <div className="flex items-center gap-2">
-                <a href="tel:+233551542355" className="transition-colors duration-300 hover:text-cream">
-                  +233 55 154 2355
+                <a href={`tel:+${WHATSAPP_NUMBER}`} className="transition-colors duration-300 hover:text-cream">
+                  {WHATSAPP_DISPLAY}
                 </a>
                 <a
-                  href="https://wa.me/233551542355"
+                  href={`https://wa.me/${WHATSAPP_NUMBER}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Chat on WhatsApp"

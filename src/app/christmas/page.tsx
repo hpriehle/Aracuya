@@ -5,7 +5,7 @@ import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { ContactCTA } from "@/components/sections/home/ContactCTA";
-import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
+import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 
 const TITLE = "Christmas & New Year at Aracuya | Over-Water Villa, Ghana";
 const DESCRIPTION =
@@ -169,7 +169,7 @@ export default function ChristmasPage() {
                 rel="noopener noreferrer"
                 className="text-green underline underline-offset-4"
               >
-                +233 55 154 2355
+                {WHATSAPP_DISPLAY}
               </a>
               , or{" "}
               <Link href="/rooms" className="text-green underline underline-offset-4">
