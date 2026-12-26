@@ -5,6 +5,7 @@ import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CurrencyProvider } from "@/context/CurrencyContext";
+import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { MetaPageView, MetaWhatsAppContact } from "@/lib/meta/pixel";
 import "./globals.css";
 
@@ -72,7 +73,7 @@ export default function RootLayout({
     description:
       "Ghana's largest floating villa — a luxurious 3-bedroom over-water retreat near Nzulezu in the Western Region. Book directly for the best rate.",
     url: "https://aracuya.com",
-    telephone: "+233551542355",
+    telephone: `+${WHATSAPP_NUMBER}`,
     email: "info@aracuya.com",
     priceRange: "$$",
     address: {
