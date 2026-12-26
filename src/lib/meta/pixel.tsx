@@ -3,7 +3,7 @@
 // Browser side of the Meta Pixel. The layout loads fbq only when
 // META_PIXEL_ID is set; without it every call here is a no-op.
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { UTM_COOKIE, parseUtm } from "@/lib/referral";
 
@@ -18,10 +18,15 @@ export function trackMeta(name: string, params: Params = {}, eventId?: string) {
   );
 }
 
-/** PageView on the first load and on every client-side navigation. */
+/** PageView on every client-side navigation. The layout's inline tag tracks the first load. */
 export function MetaPageView() {
   const pathname = usePathname();
-  useEffect(() => trackMeta("PageView"), [pathname]);
+  const tracked = useRef(pathname);
+  useEffect(() => {
+    if (tracked.current === pathname) return;
+    tracked.current = pathname;
+    trackMeta("PageView");
+  }, [pathname]);
   return null;
 }
 
