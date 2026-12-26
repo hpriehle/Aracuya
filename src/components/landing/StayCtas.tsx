@@ -1,8 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { stayLinks } from "./links";
+import { REF_MAX_AGE_SECONDS } from "@/lib/referral";
+import { latestAdCookie, stayLinks } from "./links";
 
 const never = () => () => {};
 
@@ -12,6 +13,11 @@ export function StayCtas({ rooms, offer }: { rooms: number; offer: string }) {
   const search = useSyncExternalStore(never, () => window.location.search, () => "");
   const cookies = useSyncExternalStore(never, () => document.cookie, () => "");
   const links = stayLinks(rooms, offer, search, cookies);
+  // A visitor who lands on a second ad's page is attributed to that ad: overwrite the first-touch cookie.
+  useEffect(() => {
+    const ad = latestAdCookie(window.location.search);
+    if (ad) document.cookie = `${ad}; max-age=${REF_MAX_AGE_SECONDS}; path=/; samesite=lax${window.location.protocol === "https:" ? "; secure" : ""}`;
+  }, []);
   const button =
     "flex w-full items-center justify-center rounded px-8 py-4 font-body text-small font-medium uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green";
 

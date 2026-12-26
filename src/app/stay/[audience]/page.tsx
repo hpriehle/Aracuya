@@ -134,8 +134,6 @@ export default async function StayPage({ params }: Props) {
 
   return (
     <>
-      {/* shortcut: hides the site-wide Christmas strip (Header.tsx) on these pages only: no holiday wording for ad traffic. Remove once the desk drops the strip. */}
-      <style>{`header a[href="/christmas"]{display:none}`}</style>
       <MetaEvent name="ViewContent" params={{ content_name: `Stay ${audience}`, content_type: "hotel" }} />
 
       {/* Cold ad clicks land here: short on phones so both buttons are on the first screen of an in-app browser. */}
