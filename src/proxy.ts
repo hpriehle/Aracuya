@@ -3,16 +3,37 @@
 // and count the click on the partner's Abeiku dashboard. The click report is
 // best effort: it waits at most 2 s and never blocks or fails the page.
 // It also runs for ad clicks (utm_*, fbclid): the first one is kept 30 days.
+// And for /stay/<audience>: the A/B split between the audience page and /reserve (docs/ab-split.md).
 
 import { NextResponse, type NextRequest } from "next/server";
 import { REF_COOKIE, REF_MAX_AGE_SECONDS, UTM_COOKIE, parseRefCode, parseUtm } from "@/lib/referral";
+import { AB_PATH, abCookie, abTerm, isBot, pickArm, splitOn } from "@/lib/ab/split";
 
 const VISIT_URL =
   process.env.ABEIKU_VISIT_URL || "https://abeiku.com/api/public/referral/aracuya/visit";
 const VISIT_TIMEOUT_MS = 2000;
 
 export async function proxy(request: NextRequest) {
-  const response = NextResponse.next();
+  const { pathname, searchParams, search, protocol } = request.nextUrl;
+  const audience = AB_PATH.exec(pathname)?.[1];
+  // In the test: a known audience page, the switch on, a browser, and not sent back by the cookie check (?ab=page).
+  const arm =
+    audience && splitOn() && searchParams.get("ab") !== "page" && !isBot(request.headers.get("user-agent"))
+      ? pickArm(request.cookies.get(abCookie(audience))?.value)
+      : null;
+  // The control arm gets /reserve under the landing URL: no redirect, no second round trip on a slow phone.
+  const response = arm === "control" ? NextResponse.rewrite(new URL(`/reserve${search}`, request.url)) : NextResponse.next();
+  if (audience) {
+    // The two arms share one URL: only the visitor's own browser may keep a copy, and it asks again each time.
+    response.headers.set("Cache-Control", "private, max-age=0, must-revalidate");
+  }
+  if (arm && audience) {
+    const cookie = { maxAge: REF_MAX_AGE_SECONDS, path: "/", sameSite: "lax" as const, secure: protocol === "https:" };
+    if (!request.cookies.has(abCookie(audience))) response.cookies.set(abCookie(audience), arm, cookie);
+    // The landing page's ad is the visit's ad (newest wins, as StayCtas does), with the arm as utm_term.
+    const utm = { ...parseUtm(searchParams), utm_term: abTerm(audience, arm) };
+    response.cookies.set(UTM_COOKIE, new URLSearchParams(utm).toString(), cookie);
+  }
   const code = parseRefCode(request.nextUrl.searchParams.get("ref"));
   if (code) {
     response.cookies.set(REF_COOKIE, code, {
@@ -25,7 +46,7 @@ export async function proxy(request: NextRequest) {
     await reportVisit(request, code);
   }
   const utm = parseUtm(request.nextUrl.searchParams);
-  if (Object.keys(utm).length && !request.cookies.has(UTM_COOKIE)) {
+  if (!arm && Object.keys(utm).length && !request.cookies.has(UTM_COOKIE)) {
     response.cookies.set(UTM_COOKIE, new URLSearchParams(utm).toString(), {
       maxAge: REF_MAX_AGE_SECONDS,
       path: "/",
@@ -106,5 +127,7 @@ export const config = {
     { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "utm_content" }] },
     { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "utm_term" }] },
     { source: "/((?!api/|_next/static|_next/image|.*\\.[a-zA-Z0-9]+$).*)", has: [{ type: "query", key: "fbclid" }] },
+    // The A/B split runs on every landing-page request, with or without a query.
+    { source: "/stay/:audience" },
   ],
 };
