@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { preconnect, preload } from "react-dom";
 import { Cormorant_Garamond, Inter } from "next/font/google";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
@@ -104,18 +105,17 @@ export default function RootLayout({
 
   const pixelId = process.env.META_PIXEL_ID;
 
+  // The tracker is 3 kB: fetched with the CSS, not after the page's JS, so a visitor who leaves in
+  // the first seconds is still counted. For Meta only the connections open early, its script waits.
+  preload("/rr.js", { as: "script" });
+  if (pixelId) {
+    preconnect("https://connect.facebook.net");
+    preconnect("https://www.facebook.com");
+  }
+
   return (
     <html lang="en">
       <head>
-        {/* Fetched while the CSS is still loading, at low priority so the first screen keeps the
-            line: a visitor who leaves in the first seconds is still counted. */}
-        <link rel="preload" as="script" href="/rr.js" fetchPriority="low" />
-        {pixelId && (
-          <>
-            <link rel="preload" as="script" href="https://connect.facebook.net/en_US/fbevents.js" fetchPriority="low" />
-            <link rel="preconnect" href="https://www.facebook.com" />
-          </>
-        )}
         <Script
           src="https://plausible.io/js/pa-dOObV2-MBMKT5nhiBI0Oq.js"
           strategy="afterInteractive"
@@ -130,14 +130,16 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         {/* Meta Pixel, only when META_PIXEL_ID is set. A plain inline tag so
-            fbq exists before any component tracks an event. It asks for Meta's script and tracks
-            the first PageView right here, not after the page's own JS has run: on a slow phone
-            that was seconds after the page showed. MetaPageView tracks the later navigations. */}
+            fbq exists before any component tracks an event, and so the first PageView is queued
+            here, not after the page's own JS has run. Its 214 kB script is fetched as soon as the
+            first screen's photo has painted (or at the first touch/scroll/key, or at window load,
+            whichever comes first): earlier it would slow that photo on a slow phone, later the
+            visitor may be gone uncounted. MetaPageView tracks the later navigations. */}
         {pixelId && (
           <>
             <script
               dangerouslySetInnerHTML={{
-                __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init',${JSON.stringify(pixelId)});fbq('track','PageView');`,
+                __html: `!function(f,b){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];var d;function l(){if(d)return;d=1;var t=b.createElement('script');t.async=!0;t.src='https://connect.facebook.net/en_US/fbevents.js';b.head.appendChild(t)}['pointerdown','touchstart','keydown','scroll'].forEach(function(e){f.addEventListener(e,l,{once:!0,passive:!0,capture:!0})});try{new PerformanceObserver(function(a){a.getEntries().some(function(e){return e.url})&&l()}).observe({type:'largest-contentful-paint',buffered:!0})}catch(e){}b.readyState==='complete'?l():f.addEventListener('load',l)}(window,document);fbq('init',${JSON.stringify(pixelId)});fbq('track','PageView');`,
               }}
             />
             <MetaPageView />

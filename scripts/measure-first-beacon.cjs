@@ -36,6 +36,7 @@ async function run(browser) {
     userAgent: UA,
     timezoneId: "Africa/Accra",
     locale: "en-GH",
+    ignoreHTTPSErrors: true, // a local build behind a self-signed HTTP/2 proxy
   });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
@@ -44,6 +45,8 @@ async function run(browser) {
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
 
   await page.route(/facebook\.com\/tr|\/api\/collect|plausible\.io\/api/, (r) => r.fulfill({ status: 204, body: "" }));
+  // Netlify's review drawer is on deploy previews only (about 300 kB): keep it out, as on the live site.
+  await page.route(/app\.netlify\.com|\/\.netlify\/scripts\/cdp/, (r) => r.abort());
   await page.addInitScript(() => {
     window.__m = {};
     new PerformanceObserver((l) => l.getEntries().forEach((e) => e.name === "first-contentful-paint" && (window.__m.fcp = e.startTime))).observe({ type: "paint", buffered: true });
