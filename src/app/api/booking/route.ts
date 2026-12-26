@@ -1,14 +1,12 @@
 // POST /api/booking — validate, price, hold the dates, start payment.
 //
-// Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, momoNumber, website, eventId }
-//   method:     "card" (Stripe, cards issued outside Ghana) | "momo" (MTN Mobile Money)
-//   momoNumber: the MTN wallet to charge (method "momo" only)
+// Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, website, eventId }
+//   method:     "card" (Stripe, USD: cards issued outside Ghana)
+//             | "momo" (Paystack, GHS: Mobile Money on any network, Ghana cards)
 //   website:    honeypot, must be empty
 //   eventId:    optional "IC-…": send InitiateCheckout via CAPI with this id. The site no longer sends
 //               it (the event fires when the guest form opens, see /api/booking/lead).
-// Response:
-//   card → { url }                     redirect the browser there to pay
-//   momo → { momo: { bookingId, eventId } }  poll GET /api/booking/status
+// Response: { url } — redirect the browser there to pay
 
 import { randomBytes } from "node:crypto";
 import { isPossiblePhoneNumber } from "libphonenumber-js/min";
@@ -38,18 +36,15 @@ import {
   isStripeTestMode,
 } from "@/lib/payments/stripe";
 import {
-  MomoNotConfiguredError,
-  isMomoSandbox,
-  isMtnGhanaNumber,
-  normalizeMsisdn,
-  requestToPay,
-} from "@/lib/payments/momo";
+  HOLD_MINUTES as PAYSTACK_HOLD_MINUTES,
+  PaystackNotConfiguredError,
+  initializeTransaction,
+  isPaystackTestMode,
+} from "@/lib/payments/paystack";
 
 export const dynamic = "force-dynamic";
 
 const property = roomData[0];
-/** MTN prompts expire after a few minutes; give the guest a little slack. */
-const MOMO_HOLD_MINUTES = 10;
 
 // Best-effort per-instance rate limit: each attempt holds real dates.
 const attempts = new Map<string, number[]>();
@@ -115,16 +110,9 @@ export async function POST(request: NextRequest) {
   // Payment method
   const method = body.method;
   if (method !== "card" && method !== "momo") return fail(400, "Choose a payment method");
-  let msisdn: string | null = null;
-  if (method === "momo") {
-    msisdn = normalizeMsisdn(str(body.momoNumber, 30));
-    if (!msisdn) return fail(400, "Enter your MTN MoMo number, e.g. 024 123 4567");
-    if (!isMomoSandbox() && !isMtnGhanaNumber(msisdn)) {
-      return fail(
-        400,
-        "That isn't an MTN number (MTN numbers start 024, 025, 053, 054, 055 or 059). For Telecel or AirtelTigo, please book on WhatsApp."
-      );
-    }
+  // No Paystack key: the site offers Mobile Money on WhatsApp instead; never hold dates for it.
+  if (method === "momo" && !process.env.PAYSTACK_SECRET_KEY) {
+    return fail(503, "Online booking is temporarily unavailable. Please book on WhatsApp.");
   }
 
   // Server half of the browser's InitiateCheckout (same event_id); runs alongside the booking.
@@ -137,7 +125,7 @@ export async function POST(request: NextRequest) {
             { ...metaBrowserProps(request), metaUrl: `${siteOrigin(request)}/reserve`, bookingId: icId, guestName: name, guestEmail: email, guestPhone: phone },
             method === "card"
               ? { value, currency: "USD", test: isStripeTestMode() }
-              : { value, currency: "GHS", test: isMomoSandbox() }
+              : { value, currency: "GHS", test: isPaystackTestMode() }
           )
         )
         .catch(() => {}) // no exchange rate: skip the event, never the booking
@@ -160,13 +148,13 @@ export async function POST(request: NextRequest) {
       guestPhone: phone,
       guests,
       totalGhs: q.totalGhs,
-      provider: method === "card" ? "stripe" : "momo",
+      provider: method === "card" ? "stripe" : "paystack",
       referral: parseRefCode(request.cookies.get(REF_COOKIE)?.value) ?? undefined,
       meta: metaBrowserProps(request),
     };
 
     if (method === "momo") {
-      return await startMomo(request, details, q, msisdn!);
+      return await startPaystack(request, details, q);
     }
     return await startCard(request, details, q, email, name, phone, guests);
   } catch (err) {
@@ -176,7 +164,7 @@ export async function POST(request: NextRequest) {
     if (
       err instanceof CalendarNotConfiguredError ||
       err instanceof StripeNotConfiguredError ||
-      err instanceof MomoNotConfiguredError
+      err instanceof PaystackNotConfiguredError
     ) {
       console.error("[booking] not configured:", (err as Error).message);
       return fail(503, "Online booking is temporarily unavailable. Please book on WhatsApp.");
@@ -271,21 +259,47 @@ async function startCard(
   }
 }
 
-async function startMomo(request: NextRequest, details: BookingDetails, q: Quote, msisdn: string) {
-  const eventId = await createHold(details, MOMO_HOLD_MINUTES, isMomoSandbox());
-  await ghlBookingStarted(details, isMomoSandbox());
+async function startPaystack(request: NextRequest, details: BookingDetails, q: Quote) {
+  const eventId = await createHold(details, PAYSTACK_HOLD_MINUTES, isPaystackTestMode());
+  await ghlBookingStarted(details, isPaystackTestMode());
   try {
+    const origin = siteOrigin(request);
     const nightsLabel = `${q.nights} night${q.nights === 1 ? "" : "s"}`;
-    const referenceId = await requestToPay({
+    const ghsPerUsd = await getGhsPerUsd().catch(() => null);
+    const url = await initializeTransaction({
+      email: details.guestEmail,
       amountGhs: q.totalGhs,
-      msisdn,
-      externalId: details.bookingId,
-      payerMessage: `Aracuya ${details.roomsLabel}, ${nightsLabel} (${details.bookingId})`,
-      payeeNote: `Booking ${details.bookingId} ${q.checkIn} to ${q.checkOut}`,
-      callbackUrl: `${siteOrigin(request)}/api/momo/callback?b=${details.bookingId}&e=${eventId}`,
+      reference: details.bookingId,
+      callbackUrl: `${origin}/reserve/confirmed`,
+      cancelUrl: `${origin}/api/booking/cancel?b=${details.bookingId}&e=${eventId}`,
+      metadata: {
+        bookingId: details.bookingId,
+        eventId,
+        rooms: String(details.rooms),
+        roomsLabel: details.roomsLabel,
+        checkIn: q.checkIn,
+        checkOut: q.checkOut,
+        nights: String(q.nights),
+        totalGhs: String(q.totalGhs),
+        guestName: details.guestName,
+        guestPhone: details.guestPhone,
+        guests: String(details.guests),
+        // Partner ref code (from a ?ref link); reported to Abeiku once paid.
+        ...(details.referral ? { refCode: details.referral } : {}),
+        // Only for the Abeiku report's USD figure; the guest is charged in GH₵.
+        ...(ghsPerUsd ? { ghsPerUsd: String(ghsPerUsd) } : {}),
+        // Ad click (utm_*, fbclid) from the aracuya_utm cookie.
+        ...parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? "")),
+      },
+      dashboardFields: [
+        { label: "Booking", value: details.bookingId },
+        { label: "Stay", value: `${q.checkIn} to ${q.checkOut} (${nightsLabel})` },
+        { label: "Rooms", value: details.roomsLabel },
+        { label: "Guest", value: `${details.guestName}, ${details.guestPhone}` },
+      ],
     });
-    await attachPaymentRef(eventId, referenceId);
-    return NextResponse.json({ momo: { bookingId: details.bookingId, eventId } });
+    await attachPaymentRef(eventId, details.bookingId);
+    return NextResponse.json({ url });
   } catch (err) {
     await releaseHold(eventId).catch(() => {});
     throw err;
