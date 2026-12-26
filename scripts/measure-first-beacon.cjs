@@ -106,5 +106,6 @@ async function run(browser) {
     console.log(`run ${i + 1}: ` + Object.entries(r).map(([k, v]) => `${k} ${k === "pageViews" ? v : fmt(v)}`).join("  "));
   }
   await browser.close();
+  if (rows.some((r) => r.pageViews > 1)) throw new Error("PageView sent more than once on one load");
   console.log(`MEDIAN ${net} ${url}\n  ` + Object.keys(rows[0]).filter((k) => k !== "pageViews").map((k) => `${k} ${fmt(median(rows.map((r) => r[k])))}`).join("  "));
 })();
