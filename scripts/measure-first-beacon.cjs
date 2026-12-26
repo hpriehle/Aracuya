@@ -1,16 +1,19 @@
 // How long after navigation start a slow Android phone in the Facebook in-app
 // browser sends (a) the Meta pixel PageView and (b) the first rr.js beacon.
-// Cold cache each run, 390x844, CPU 6x slower, slow 4G (or 3G), no touch.
+// A fresh browser each run (a first ad click), 390x844, CPU 6x slower, slow 4G (or 3G), no touch.
+// --warm reuses one browser with a new empty profile per run: there run 2 onward come out
+// differently (rr.js arrives later), so report those apart and say they are warm.
 // The pixel hit, the tracker beacon and Plausible are answered locally, so a
 // run adds nothing to Meta, Siteboard or Plausible.
 //
 //   PLAYWRIGHT=/path/to/node_modules/playwright-core \
-//     node scripts/measure-first-beacon.cjs <url> [4g|3g] [runs=5] [--log]
+//     node scripts/measure-first-beacon.cjs <url> [4g|3g] [runs=5] [--log] [--warm]
 
 const { chromium } = require(process.env.PLAYWRIGHT || "playwright-core");
 
 const [url, net = "4g", runsArg = "5"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const showLog = process.argv.includes("--log");
+const warm = process.argv.includes("--warm");
 if (!url) throw new Error("usage: measure-first-beacon.cjs <url> [4g|3g] [runs] [--log]");
 
 // Chrome DevTools presets "Slow 4G" and "3G" (bytes/s, ms).
@@ -71,7 +74,9 @@ async function run(browser) {
 
   await page.goto(url, { waitUntil: "commit", timeout: 120000 });
   const deadline = Date.now() + 90000;
-  while (Date.now() < deadline && !(pageView() && beacon())) await page.waitForTimeout(250);
+  // A page without the pixel (a deploy preview) never sends PageView: don't wait for it.
+  const hasPixel = () => page.evaluate(() => document.readyState !== "complete" || !!window.fbq).catch(() => true);
+  while (Date.now() < deadline && !(beacon() && (pageView() || !(await hasPixel())))) await page.waitForTimeout(250);
   await page.waitForTimeout(1500); // let LCP settle
   const m = await page.evaluate(() => ({ ...window.__m, dcl: performance.timing.domContentLoadedEventStart - performance.timing.navigationStart, load: performance.timing.loadEventStart - performance.timing.navigationStart }));
 
@@ -98,14 +103,17 @@ async function run(browser) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
+  const launch = () => chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
+  let browser = warm ? await launch() : null;
   const rows = [];
   for (let i = 0; i < Number(runsArg); i++) {
+    if (!warm) browser = await launch();
     const r = await run(browser);
+    if (!warm) await browser.close();
     rows.push(r);
     console.log(`run ${i + 1}: ` + Object.entries(r).map(([k, v]) => `${k} ${k === "pageViews" ? v : fmt(v)}`).join("  "));
   }
-  await browser.close();
+  if (warm) await browser.close();
   if (rows.some((r) => r.pageViews > 1)) throw new Error("PageView sent more than once on one load");
-  console.log(`MEDIAN ${net} ${url}\n  ` + Object.keys(rows[0]).filter((k) => k !== "pageViews").map((k) => `${k} ${fmt(median(rows.map((r) => r[k])))}`).join("  "));
+  console.log(`MEDIAN ${warm ? "warm browser " : ""}${net} ${url}\n  ` + Object.keys(rows[0]).filter((k) => k !== "pageViews").map((k) => `${k} ${fmt(median(rows.map((r) => r[k])))}`).join("  "));
 })();
