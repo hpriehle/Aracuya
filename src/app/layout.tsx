@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { preconnect, preload } from "react-dom";
 import { Cormorant_Garamond, Inter } from "next/font/google";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
@@ -104,6 +105,15 @@ export default function RootLayout({
 
   const pixelId = process.env.META_PIXEL_ID;
 
+  // The tracker is 3 kB: always fetched with the CSS. A fresh browser does that anyway; one that
+  // has been used fetched it after the page's JS, 2 s later on a slow phone.
+  // For Meta only the connections open early, its script waits.
+  preload("/rr.js", { as: "script" });
+  if (pixelId) {
+    preconnect("https://connect.facebook.net");
+    preconnect("https://www.facebook.com");
+  }
+
   return (
     <html lang="en">
       <head>
@@ -121,14 +131,16 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         {/* Meta Pixel, only when META_PIXEL_ID is set. A plain inline tag so
-            fbq exists before any component tracks an event. Its 214 kB script is fetched at the
-            first touch/scroll/key or at window load, whichever comes first, so it doesn't compete
-            with the first screen on a slow phone; events tracked before then wait in fbq's queue. */}
+            fbq exists before any component tracks an event, and so the first PageView is queued
+            here, not after the page's own JS has run. Its 214 kB script is fetched as soon as the
+            first screen's photo has painted (or at the first touch/scroll/key, or at window load,
+            whichever comes first): earlier it would slow that photo on a slow phone, later the
+            visitor may be gone uncounted. MetaPageView tracks the later navigations. */}
         {pixelId && (
           <>
             <script
               dangerouslySetInnerHTML={{
-                __html: `!function(f,b){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];var d;function l(){if(d)return;d=1;var t=b.createElement('script');t.async=!0;t.src='https://connect.facebook.net/en_US/fbevents.js';b.head.appendChild(t)}['pointerdown','touchstart','keydown','scroll'].forEach(function(e){f.addEventListener(e,l,{once:!0,passive:!0,capture:!0})});b.readyState==='complete'?l():f.addEventListener('load',l)}(window,document);fbq('init',${JSON.stringify(pixelId)});`,
+                __html: `!function(f,b){if(f.fbq)return;var n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];var d;function l(){if(d)return;d=1;var t=b.createElement('script');t.async=!0;t.src='https://connect.facebook.net/en_US/fbevents.js';b.head.appendChild(t)}['pointerdown','touchstart','keydown','scroll'].forEach(function(e){f.addEventListener(e,l,{once:!0,passive:!0,capture:!0})});try{new PerformanceObserver(function(a){a.getEntries().some(function(e){return e.url})&&l()}).observe({type:'largest-contentful-paint',buffered:!0})}catch(e){}b.readyState==='complete'?l():f.addEventListener('load',l)}(window,document);fbq('init',${JSON.stringify(pixelId)});fbq('track','PageView');`,
               }}
             />
             <MetaPageView />
