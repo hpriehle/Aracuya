@@ -88,6 +88,22 @@ describe("proxy A/B split of /stay/<audience>", () => {
     expect((await visit("/stay/weekend", cookie)).cookies.get("aracuya_ab_weekend")?.value).toBe("page");
   });
 
+  it("a return visit without an ad, or a reload with only our utm_term, keeps the stored ad", async () => {
+    const stored = "aracuya_utm=utm_source%3Dmeta%26utm_campaign%3Dc1%26utm_term%3Dab-groups-page%26fbclid%3DABC";
+    for (const path of ["/stay/couples", "/stay/couples?utm_term=ab-couples-control"]) {
+      const res = await visit(path, `aracuya_ab_couples=control; ${stored}`);
+      expect(Object.fromEntries(new URLSearchParams(res.cookies.get("aracuya_utm")!.value))).toEqual({
+        utm_source: "meta",
+        utm_campaign: "c1",
+        utm_term: "ab-couples-control",
+        fbclid: "ABC",
+      });
+    }
+    // a new ad on the URL still wins
+    const res = await visit("/stay/couples?utm_source=google", `aracuya_ab_couples=page; ${stored}`);
+    expect(res.cookies.get("aracuya_utm")?.value).toBe("utm_source=google&utm_term=ab-couples-page");
+  });
+
   it("AB_SPLIT=off: everyone gets the audience page, also a visitor with a control cookie", async () => {
     vi.stubEnv("AB_SPLIT", "off");
     vi.spyOn(Math, "random").mockReturnValue(0.9);

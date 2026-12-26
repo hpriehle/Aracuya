@@ -24,7 +24,7 @@ To look at one arm yourself: set the cookie `aracuya_ab_couples=control` (or `pa
 The arm travels as **`utm_term = ab-<audience>-<arm>`**, for example `ab-couples-control`. The ads do not use `utm_term`; their `utm_source`, `utm_campaign`, `utm_content` and `fbclid` are kept as they are. `public/rr.js` is unchanged.
 
 1. **Siteboard tracker (the hub).** Before `rr.js` runs, an inline script on the first screen of each arm writes `utm_term` into the URL (no reload). The tracker's pageview then carries it, and the hub stores it on the session: `visit_sessions.utm_term`. `visit_sessions.entry_path` is `/stay/<audience>` in both arms. The hub drops the tracker's custom events, so there is none.
-2. **The `aracuya_utm` cookie.** The proxy writes the landing's ad parameters plus `utm_term` into it (the newest landing wins). Everything that already reads this cookie carries the arm with no further change:
+2. **The `aracuya_utm` cookie.** The proxy writes the landing's ad parameters plus `utm_term` into it (the newest ad wins; a landing URL without ad parameters keeps the stored ad and only replaces `utm_term`). Everything that already reads this cookie carries the arm with no further change:
    - Meta pixel `Contact` (every WhatsApp tap): event parameter `utm_term`.
    - Meta Conversions API `InitiateCheckout`, `Contact`, `Lead`, `Purchase`: `custom_data.utm_term`.
    - A card or Mobile Money booking: `utm_term` is stored on the booking with the other `utm_*`.
@@ -62,4 +62,4 @@ order by 1;
 - **whatsapp_taps** = visits with a tap on any WhatsApp link, the same taps Meta gets as `Contact`.
 - The measure LP3 names: `(initiate_checkout + whatsapp_taps) / views` per arm, read after 2 weeks or 300 views per arm, whichever is later.
 
-Cross-check in Meta: `InitiateCheckout` and `Contact` events whose `utm_term` is `ab-<audience>-<arm>` (a custom conversion with a rule on the event parameter `utm_term`).
+Meta is a cross-check only, not the read for `InitiateCheckout`: the browser pixel's `InitiateCheckout` carries value and currency but no `utm_term`; only the Conversions API copy does, and the two share one event id, so Meta may keep the copy without it. A custom conversion on `utm_term` can therefore miss checkouts. `Contact` (WhatsApp taps) carries `utm_term` in both copies. Use the hub query above for the result.

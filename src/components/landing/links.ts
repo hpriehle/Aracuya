@@ -8,8 +8,10 @@ import { whatsappAdRef } from "@/lib/booking/whatsapp";
  * newest one wins here. Same value format as the cookie src/proxy.ts sets.
  */
 export function latestAdCookie(search: string): string {
-  const utm = new URLSearchParams(parseUtm(new URLSearchParams(search))).toString();
-  return utm && `${UTM_COOKIE}=${encodeURIComponent(utm)}`;
+  const utm = parseUtm(new URLSearchParams(search));
+  // utm_term alone is the A/B arm the page wrote into its own URL (docs/ab-split.md), not an ad: keep the stored one.
+  if (!Object.keys(utm).some((key) => key !== "utm_term")) return "";
+  return `${UTM_COOKIE}=${encodeURIComponent(new URLSearchParams(utm).toString())}`;
 }
 
 /**

@@ -21,6 +21,9 @@ describe("stayLinks", () => {
       "aracuya_utm=" + encodeURIComponent("utm_source=meta&utm_campaign=feb&utm_content=groups")
     );
     expect(latestAdCookie("?x=1")).toBe("");
+    // the A/B arm alone is not an ad: the stored one stays, and with an ad it rides along
+    expect(latestAdCookie("?utm_term=ab-groups-page")).toBe("");
+    expect(latestAdCookie("?utm_source=meta&utm_term=ab-groups-page")).toBe("aracuya_utm=" + encodeURIComponent("utm_source=meta&utm_term=ab-groups-page"));
     const l = stayLinks(3, "the Entire House", search, "aracuya_utm=utm_source%3Dmeta%26utm_campaign%3Djan");
     expect(decodeURIComponent(l.whatsapp)).toContain("Ref: meta-feb");
   });

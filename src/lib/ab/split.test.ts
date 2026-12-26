@@ -33,6 +33,7 @@ describe("the switch and bots", () => {
     expect(isBot("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)")).toBe(true);
     expect(isBot("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe(true);
     expect(isBot(null)).toBe(true);
+    expect(isBot("Mozilla/5.0 (Linux; Android 11; CUBOT NOTE 20) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")).toBe(false);
     expect(isBot("Mozilla/5.0 (Linux; Android 13; SM-A135F) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/443.0.0.23.229;]")).toBe(false);
   });
 });

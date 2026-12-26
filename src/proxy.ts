@@ -31,7 +31,11 @@ export async function proxy(request: NextRequest) {
     const cookie = { maxAge: REF_MAX_AGE_SECONDS, path: "/", sameSite: "lax" as const, secure: protocol === "https:" };
     if (!request.cookies.has(abCookie(audience))) response.cookies.set(abCookie(audience), arm, cookie);
     // The landing page's ad is the visit's ad (newest wins, as StayCtas does), with the arm as utm_term.
-    const utm = { ...parseUtm(searchParams), utm_term: abTerm(audience, arm) };
+    // A URL without an ad (a return visit, or a reload that carries only our own utm_term) keeps the stored one.
+    const ad = parseUtm(searchParams);
+    delete ad.utm_term;
+    const stored = parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? ""));
+    const utm = { ...(Object.keys(ad).length ? ad : stored), utm_term: abTerm(audience, arm) };
     response.cookies.set(UTM_COOKIE, new URLSearchParams(utm).toString(), cookie);
   }
   const code = parseRefCode(request.nextUrl.searchParams.get("ref"));
