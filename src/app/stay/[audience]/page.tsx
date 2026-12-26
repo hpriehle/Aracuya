@@ -142,9 +142,9 @@ export default async function StayPage({ params }: Props) {
           src={`/images/landing/${audience}.jpg`}
           alt={a.image.alt}
           fill
-          priority // phones get the 750px file: sharp enough for a 44vh crop, about half the bytes of 1080
+          priority // phones get the 640px file, as /reserve does: sharp enough for a 44vh crop, fewer bytes on slow 4G
           quality={75}
-          sizes="(max-width: 767px) 70vw, 100vw"
+          sizes="(max-width: 767px) 50vw, 100vw"
           className="object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/30 to-black/85" />
