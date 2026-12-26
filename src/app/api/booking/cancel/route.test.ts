@@ -46,9 +46,10 @@ describe("GET /api/booking/cancel (Paystack)", () => {
     expect(res.headers.get("location")).toBe("https://aracuya.com/reserve/confirmed?reference=ARC-1A2B3C4D");
   });
 
-  it("a confirmed booking is never released", async () => {
+  it("a confirmed booking is never released, and the guest lands on the confirmation, not on 'cancelled'", async () => {
     getEvent.mockResolvedValue({ extendedProperties: { private: { bookingId: "ARC-1A2B3C4D", status: "confirmed", provider: "paystack" } } });
-    await cancel();
+    const res = await cancel();
     expect(releaseHold).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe("https://aracuya.com/reserve/confirmed?reference=ARC-1A2B3C4D");
   });
 });

@@ -9,7 +9,8 @@ const ghlBookingConfirmed = vi.fn(async () => {});
 const sendBookingEmails = vi.fn(async () => {});
 
 const getEvent = vi.fn();
-vi.mock("./calendar", () => ({ confirmBooking, getEvent, releaseHold: vi.fn() }));
+const releaseHold = vi.fn(async (_id: string) => {});
+vi.mock("./calendar", () => ({ confirmBooking, getEvent, releaseHold }));
 const sendOwnerAlert = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("./email", () => ({ sendBookingEmails, sendOwnerAlert }));
 vi.mock("./ghl-booking", () => ({ ghlBookingConfirmed }));
@@ -17,7 +18,7 @@ vi.mock("@/lib/payments/stripe", () => ({ isStripeTestMode: () => true }));
 const sendMetaPurchase = vi.fn(async () => {});
 vi.mock("@/lib/meta/capi", () => ({ sendMetaPurchase }));
 
-const { finalizePaystackTransaction, finalizeStripeSession } = await import("./confirm");
+const { finalizePaystackTransaction, finalizeStripeSession, settleUnpaidPaystack } = await import("./confirm");
 
 const PROPS = { bookingId: "ARC-1A2B3C4D", status: "confirmed" };
 
@@ -341,5 +342,39 @@ describe("finalizePaystackTransaction", () => {
     expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
     // The hub keeps one lead per id, so a retried webhook does not add a second alert.
     expect(sendOwnerAlert.mock.calls[0][2]).toMatchObject({ externalId: `${kind}-ARC-1A2B3C4D`, isTest: true });
+  });
+});
+
+describe("settleUnpaidPaystack (the guest came back from Paystack unpaid)", () => {
+  const event = (status: string, bookingId = "ARC-1A2B3C4D") => ({ extendedProperties: { private: { bookingId, status } } });
+  const tx = (status: string) => ({
+    id: 1, status, reference: "ARC-1A2B3C4D", amount: 70000, currency: "GHS", channel: "mobile_money", paid_at: null,
+    metadata: { bookingId: "ARC-1A2B3C4D", eventId: "evt_1" },
+  });
+
+  beforeEach(() => {
+    getEvent.mockReset();
+    getEvent.mockResolvedValue(event("hold"));
+    releaseHold.mockClear();
+  });
+
+  it.each(["failed", "abandoned"])("%s: the hold is released, so the same dates can be booked again", async (status) => {
+    expect(await settleUnpaidPaystack(tx(status))).toBe(false);
+    expect(releaseHold).toHaveBeenCalledWith("evt_1");
+  });
+
+  it.each(["pending", "ongoing", "processing"])("%s (waiting for the PIN): the hold stays and the guest is told to wait", async (status) => {
+    expect(await settleUnpaidPaystack(tx(status))).toBe(true);
+    expect(releaseHold).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a confirmed booking", event("confirmed")],
+    ["another booking's hold", event("hold", "ARC-FFFFFFFF")],
+    ["a hold that is already gone", null],
+  ])("failed, but never releases %s", async (_name, ev) => {
+    getEvent.mockResolvedValue(ev);
+    expect(await settleUnpaidPaystack(tx("failed"))).toBe(false);
+    expect(releaseHold).not.toHaveBeenCalled();
   });
 });

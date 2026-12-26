@@ -20,6 +20,10 @@ export async function GET(request: NextRequest) {
   try {
     const event = eventId ? await getEvent(eventId) : null;
     const props = event?.extendedProperties?.private;
+    // Already paid and confirmed: "nothing was charged" would be false.
+    if (props?.bookingId === bookingId && props.status === "confirmed" && props.provider === "paystack") {
+      return NextResponse.redirect(new URL(`/reserve/confirmed?reference=${bookingId}`, siteOrigin(request)));
+    }
     if (props?.bookingId === bookingId && props.status === "hold") {
       const sessionId = props.paymentRef;
       if (sessionId?.startsWith("cs_")) {

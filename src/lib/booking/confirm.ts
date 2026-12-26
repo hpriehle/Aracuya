@@ -170,3 +170,17 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
   }
   return confirmed;
 }
+
+/**
+ * A guest came back from Paystack without a paid transaction. Failed or abandoned: their own
+ * hold is released so the dates are free to try again (a later payment on the same reference
+ * raises the "no calendar hold" alert). Anything else is still in progress (Mobile Money
+ * waiting for the PIN): the hold stays. Returns whether the payment is still waiting.
+ */
+export async function settleUnpaidPaystack(tx: PaystackTransaction): Promise<boolean> {
+  if (tx.status !== "failed" && tx.status !== "abandoned") return true;
+  const m = transactionMetadata(tx);
+  const props = m.eventId ? (await getEvent(m.eventId))?.extendedProperties?.private : null;
+  if (props?.status === "hold" && props.bookingId === m.bookingId) await releaseHold(m.eventId);
+  return false;
+}

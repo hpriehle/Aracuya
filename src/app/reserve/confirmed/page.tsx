@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { WHATSAPP_NUMBER } from "@/data/rooms";
-import { finalizePaystackTransaction, finalizeStripeSession, paidLabel } from "@/lib/booking/confirm";
+import { finalizePaystackTransaction, finalizeStripeSession, paidLabel, settleUnpaidPaystack } from "@/lib/booking/confirm";
 import { getStripe, isStripeTestMode } from "@/lib/payments/stripe";
 import { isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
@@ -30,7 +30,7 @@ function formatDate(date: string): string {
 async function loadPaystackBooking(reference: string) {
   try {
     const tx = await verifyTransaction(reference);
-    if (tx.status !== "success") return { paid: false as const };
+    if (tx.status !== "success") return { paid: false as const, waiting: await settleUnpaidPaystack(tx) };
     // The webhook normally confirms first; this covers it arriving late.
     // null = paid but needs a human (hold gone or expired); the owner has been alerted.
     const confirmed = (await finalizePaystackTransaction(tx)) !== null;
@@ -59,7 +59,7 @@ async function loadBooking(sessionId: string | undefined) {
   if (!sessionId?.startsWith("cs_")) return null;
   try {
     const session = await getStripe().checkout.sessions.retrieve(sessionId);
-    if (session.payment_status !== "paid") return { paid: false as const };
+    if (session.payment_status !== "paid") return { paid: false as const, waiting: false };
     // The webhook normally confirms first; this covers it arriving late.
     // null = paid but the hold was gone; the owner has been alerted.
     const confirmed = (await finalizeStripeSession(session)) !== null;
@@ -161,10 +161,12 @@ export default async function ConfirmedPage({
           ) : (
             <>
               <h1 className="font-heading text-h3 font-light">
-                {booking ? "Payment not completed" : "We couldn't find that booking"}
+                {booking?.waiting ? "Waiting for your approval" : booking ? "Payment not completed" : "We couldn't find that booking"}
               </h1>
               <p className="mt-3 font-body text-small text-cream/70">
-                {booking
+                {booking?.waiting
+                  ? "Your payment is still waiting for approval on your phone. Your dates are held for 30 minutes from when you started; we confirm the booking as soon as the payment goes through."
+                  : booking
                   ? "You weren't charged and your dates weren't booked."
                   : "If you were charged, message us and we'll sort it out right away."}
               </p>
@@ -181,10 +183,10 @@ export default async function ConfirmedPage({
               Message us on WhatsApp
             </a>
             <Link
-              href={booking?.paid ? "/" : "/reserve"}
+              href={booking?.paid || booking?.waiting ? "/" : "/reserve"}
               className="text-center font-body text-xs uppercase tracking-wide text-cream/50 hover:text-cream"
             >
-              {booking?.paid ? "Back to home" : "Try again"}
+              {booking?.paid || booking?.waiting ? "Back to home" : "Try again"}
             </Link>
           </div>
         </div>
