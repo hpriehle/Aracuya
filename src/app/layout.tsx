@@ -105,8 +105,9 @@ export default function RootLayout({
 
   const pixelId = process.env.META_PIXEL_ID;
 
-  // The tracker is 3 kB: fetched with the CSS, not after the page's JS, so a visitor who leaves in
-  // the first seconds is still counted. For Meta only the connections open early, its script waits.
+  // The tracker is 3 kB: always fetched with the CSS. A fresh browser does that anyway; one that
+  // has been used fetched it after the page's JS, 2 s later on a slow phone.
+  // For Meta only the connections open early, its script waits.
   preload("/rr.js", { as: "script" });
   if (pixelId) {
     preconnect("https://connect.facebook.net");
