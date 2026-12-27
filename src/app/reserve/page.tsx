@@ -1,9 +1,9 @@
 import { MetaEvent } from "@/lib/meta/pixel";
 import { Metadata } from "next";
 import Image from "next/image";
+import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { rooms } from "@/data/rooms";
-import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 
 export const metadata: Metadata = {
   title: "Reserve",
