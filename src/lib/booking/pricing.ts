@@ -1,11 +1,10 @@
 // Server-side booking quotes. Never trust a price sent by the browser:
 // the total is always recomputed here from src/data/rooms.ts.
 
-import { rooms } from "@/data/rooms";
 import type { PricingTier } from "@/types/room";
+import { tiersFor, type PriceArm } from "@/lib/ab/price";
 import { addDays, eachNight, isDateStr } from "./availability";
 
-const property = rooms[0];
 export const MAX_NIGHTS = 30;
 /** How far ahead guests can book. */
 export const MAX_DAYS_AHEAD = 548;
@@ -26,9 +25,12 @@ export function todayInGhana(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** `pastDays`: how far back check-in may be. Only the hand-entered /booked flow passes it. */
-export function quote(roomsWanted: unknown, checkIn: unknown, checkOut: unknown, pastDays = 0): Quote {
-  const tier = property.pricingTiers.find((t) => t.rooms === roomsWanted);
+/**
+ * `arm`: the visitor's price arm, read by the caller from their cookie (priceArm), never from the request body.
+ * `pastDays`: how far back check-in may be. Only the hand-entered /booked flow passes it.
+ */
+export function quote(roomsWanted: unknown, checkIn: unknown, checkOut: unknown, arm: PriceArm = "base", pastDays = 0): Quote {
+  const tier = tiersFor(arm).find((t) => t.rooms === roomsWanted);
   if (!tier) throw new QuoteError("Choose 1 room, 2 rooms or the entire house");
   if (!isDateStr(checkIn) || !isDateStr(checkOut)) {
     throw new QuoteError("Choose check-in and check-out dates");

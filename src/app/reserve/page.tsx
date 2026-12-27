@@ -2,7 +2,8 @@ import { MetaEvent } from "@/lib/meta/pixel";
 import { Metadata } from "next";
 import Image from "next/image";
 import { BookingWidget } from "@/components/ui/BookingWidget";
-import { rooms } from "@/data/rooms";
+import { VisitorPrices, visitorArm } from "@/components/price/VisitorPrices";
+import { priceTag, tiersFor } from "@/lib/ab/price";
 import { abTagScript } from "@/lib/ab/split";
 
 export const metadata: Metadata = {
@@ -40,12 +41,13 @@ export default async function ReservePage({
   searchParams: Promise<{ payment?: string; rooms?: string }>;
 }) {
   const { payment, rooms: roomsParam } = await searchParams;
+  const arm = await visitorArm();
 
   return (
     <section className="relative min-h-dvh w-full bg-black">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
       {/* Does nothing on /reserve itself: only when this page is the control arm of /stay/<audience>. */}
-      <script dangerouslySetInnerHTML={{ __html: abTagScript("control") }} />
+      <script dangerouslySetInnerHTML={{ __html: abTagScript("control", priceTag(arm)) }} />
 
       {/* Cold ad clicks land here: show the villa on the water first, then the price and the card.
           Short on phones so "Select dates" is on screen in an in-app browser without scrolling. */}
@@ -66,7 +68,7 @@ export default async function ReservePage({
           <p className="mt-1 font-body text-small text-cream/80">
             Beyin, near Nzulezu · from{" "}
             <strong className="font-medium text-cream">
-              GH₵{Math.min(...rooms[0].pricingTiers.map((t) => t.price)).toLocaleString("en-US")} a night
+              GH₵{Math.min(...tiersFor(arm).map((t) => t.price)).toLocaleString("en-US")} a night
             </strong>
           </p>
         </div>
@@ -80,7 +82,9 @@ export default async function ReservePage({
       />
       <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
-          <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} initialRooms={Number(roomsParam)} />
+          <VisitorPrices>
+            <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} initialRooms={Number(roomsParam)} />
+          </VisitorPrices>
         </div>
       </div>
     </section>

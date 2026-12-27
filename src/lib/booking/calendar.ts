@@ -253,6 +253,8 @@ function bookingDescription(d: BookingDetails, extra: string[] = []): string {
     `Payment: ${d.provider === "stripe" ? "card (Stripe)" : "MoMo or Ghana card (Paystack)"}`,
     ...(d.referral ? [`Referral: ${d.referral}`] : []),
     ...(utmSourceLabel(d.meta ?? {}) ? [`Source: ${utmSourceLabel(d.meta ?? {})}`] : []),
+    // Price test (docs/price-test.md): the calendar's search and screen show the description, not the event's properties.
+    ...(/\.p\d+$/.test(d.meta?.utm_term ?? "") ? [`Price test: ${d.meta!.utm_term}`] : []),
     ...extra,
   ].join("\n");
 }

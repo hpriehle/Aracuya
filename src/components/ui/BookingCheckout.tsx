@@ -8,7 +8,8 @@ import type { PricingTier } from "@/types/room";
 import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
-import { whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { refWithPrice, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { usePriceTag } from "@/components/price/tiers";
 import { trackMeta } from "@/lib/meta/pixel";
 
 interface BookingCheckoutProps {
@@ -60,6 +61,7 @@ export function BookingCheckout({
 }: BookingCheckoutProps) {
   const isDark = variant === "dark";
   const { formatPrice, rate, currency } = useCurrency();
+  const priceTag = usePriceTag();
   const maxGuests = property.occupancy * tier.rooms;
   const totalGhs = tier.price * nights;
   const approxUsd = Math.ceil(totalGhs / rate);
@@ -147,7 +149,7 @@ export function BookingCheckout({
       }).catch(() => {});
       // Opened before any await, so browsers treat it as the guest's own tap.
       window.open(
-        whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: whatsappAdRef(document.cookie) }),
+        whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: refWithPrice(whatsappAdRef(document.cookie), priceTag) }),
         "_blank",
         "noopener,noreferrer"
       );

@@ -9,8 +9,16 @@ import type { NextRequest } from "next/server";
 import type { BookingProps } from "@/lib/booking/calendar";
 import { siteOrigin } from "@/lib/booking/origin";
 import { UTM_COOKIE, parseUtm } from "@/lib/referral";
+import { PRICE_COOKIE, termNow } from "@/lib/ab/price";
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
+
+/** The ad click (utm_*, fbclid) from the aracuya_utm cookie; the split's term carries the price this request is charged (termNow). */
+export function visitUtm(request: NextRequest): Record<string, string> {
+  const utm = parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? ""));
+  if (utm.utm_term) utm.utm_term = termNow(utm.utm_term, request.cookies.get(PRICE_COOKIE)?.value, request.headers.get("user-agent"));
+  return utm;
+}
 
 /** What Meta needs from the guest's browser, read when checkout starts and kept on the booking. */
 export function metaBrowserProps(request: NextRequest): BookingProps {
@@ -24,7 +32,7 @@ export function metaBrowserProps(request: NextRequest): BookingProps {
     metaFbp: (request.cookies.get("_fbp")?.value ?? "").slice(0, 200),
     metaFbc: (request.cookies.get("_fbc")?.value ?? "").slice(0, 500),
     // The ad click that brought the guest (first touch), kept on the booking.
-    ...parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? "")),
+    ...visitUtm(request),
   };
   return Object.fromEntries(Object.entries(props).filter(([, v]) => v));
 }
