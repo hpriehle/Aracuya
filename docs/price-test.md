@@ -92,11 +92,11 @@ The rows with an empty audience are the totals per price.
 
 | booking | `utm_term` | where to count |
 | --- | --- | --- |
-| card, on the site | `ab-couples-page.p800` | Stripe: payments, metadata `utm_term`; also the calendar event |
-| Mobile Money on the site | `ab-couples-page.p800` | the calendar event |
+| card, on the site | `ab-couples-page.p800` | the calendar event ("Price test: ab-couples-page.p800" in its description); also Stripe: payments, metadata `utm_term` |
+| Mobile Money on the site | `ab-couples-page.p800` | the calendar event ("Price test: ab-couples-page.p800" in its description) |
 | on WhatsApp, entered on `/booked` | `whatsapp.p800` | the calendar event ("Price test: whatsapp.p800" in its description) and the owner alert in the Siteboard inbox |
 
-The calendar holds all three kinds: search the Aracuya Villas Google Calendar for `p800` and for `p700` (by-hand bookings match through their description, where the `Ref:` and "Price test:" lines are) and count the confirmed bookings in the test's dates. A by-hand booking entered without the guest's message has no price on it: paste the message. A price sells better when its **bookings × price per view** is higher, not only its booking rate.
+The calendar holds all three kinds: search the Aracuya Villas Google Calendar for `p800` and for `p700` and count the confirmed (green, "paid") bookings in the test's dates. Every booking of a visitor in the test has the line "Price test: …p800" (or p700) in its event description, from the hold on and after payment; Google's search reads the description, and the event's screen shows it. A booking outside the test, or made with the test off, has no such line. Search each price by its own number: after a change to 850, the new test arm is `p850`, and `p800` finds only the bookings of the earlier price. A by-hand booking entered without the guest's message has no price on it: paste the message. A price sells better when its **bookings × price per view** is higher, not only its booking rate.
 
 ## The proof: every record carries the price the visitor saw
 

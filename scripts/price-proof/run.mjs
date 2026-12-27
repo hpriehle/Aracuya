@@ -282,6 +282,10 @@ function bookingRecords(records, bookingId, total, term) {
   );
   textRecord("calendar event (title and description)", event && `${event.summary}\n${event.description}`, total, `Total: ${ghs(total)}`);
   if (term) check(p.utm_term === term, "booking's price tag (calendar event utm_term)", p.utm_term ?? "none");
+  // What a search of the calendar finds and its screen shows: the description, when held and once paid. No line without a price.
+  const want = /\.p\d+$/.test(term ?? "") ? `Price test: ${term}` : "";
+  const shown = [hold?.description, event?.description].map((d) => String(d).split("\n").filter((l) => l.startsWith("Price test:")).join(" + "));
+  check(shown.every((s) => s === want), "booking's price tag (calendar event description, held and paid)", shown.map((s) => s || "no line").join(", then "));
   const fields = sent(records, "services.leadconnectorhq.com", "/contacts/upsert").map((r) => r.body.customFields.find((f) => f.id === "booking_total")?.field_value);
   check(fields.length === 2 && fields.every((f) => f === ghs(total)), "guest's confirmation (GHL contact's booking total, started and confirmed)", fields.join(", ") || "not sent");
   // The guest's email is written by a GHL workflow that starts when this tag is added; its wording lives in GHL.
