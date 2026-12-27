@@ -35,7 +35,10 @@ export function StayCtas({ rooms, offer, priceTag = "" }: { rooms: number; offer
         Book on WhatsApp
       </a>
       <p className="mt-3 text-center font-body text-xs text-gray">
-        Pay by card online, or by Mobile Money on WhatsApp.
+        {/* Same switch and same offer as the booking form (BookingCheckout). */}
+        {process.env.NEXT_PUBLIC_PAYSTACK === "on"
+          ? "Pay online by card, Mobile Money or Ghana card."
+          : "Pay by card online, or by Mobile Money on WhatsApp."}
       </p>
     </div>
   );
