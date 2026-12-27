@@ -1,6 +1,7 @@
 // POST /api/booking — validate, price, hold the dates, start payment.
 //
-// Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, website, eventId }
+// Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, website, eventId, shownGhs }
+//   shownGhs:   the total on the guest's screen. Another one than the server's: 409 { priceChanged, nightlyGhs, totalGhs }, nothing held or charged
 //   method:     "card" (Stripe, USD: cards issued outside Ghana)
 //             | "momo" (Paystack, GHS: Mobile Money on any network, Ghana cards)
 //   website:    honeypot, must be empty
@@ -28,7 +29,7 @@ import {
   type BookingDetails,
 } from "@/lib/booking/calendar";
 import { PRICE_COOKIE, priceArm } from "@/lib/ab/price";
-import { QuoteError, ghsToUsdCents, getGhsPerUsd, quote, type Quote } from "@/lib/booking/pricing";
+import { QuoteError, ghsToUsdCents, getGhsPerUsd, quote, shownPriceError, type Quote } from "@/lib/booking/pricing";
 import {
   CHECKOUT_MINUTES,
   HOLD_MINUTES as CARD_HOLD_MINUTES,
@@ -107,6 +108,10 @@ export async function POST(request: NextRequest) {
   if (!Number.isInteger(guests) || guests < 1 || guests > maxGuests) {
     return fail(400, `${q.tier.label} sleeps up to ${maxGuests} guests`);
   }
+
+  // Never charge another total than the one on the guest's screen: no hold, no payment, the form asks them to confirm the new one.
+  const changed = shownPriceError(body.shownGhs, q);
+  if (changed) return NextResponse.json(changed, { status: 409 });
 
   // Payment method
   const method = body.method;

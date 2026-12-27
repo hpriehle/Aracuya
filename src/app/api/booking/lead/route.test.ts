@@ -111,4 +111,20 @@ describe("POST /api/booking/lead", () => {
       vi.useRealTimers();
     }
   });
+
+  // An open tab (docs/price-test.md): the WhatsApp request is stopped when the total on the screen is not the visitor's price of now.
+  it("refuses a Mobile Money request at another total than the visitor's: no Lead, no owner alert, the new price in the answer", async () => {
+    vi.stubEnv("PRICE_TEST_GHS", "800");
+    sendMetaEvent.mockClear();
+    sendLeadEmail.mockClear();
+    const drawn = { cookie: "aracuya_price=test", "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36" };
+    const stale = await post({ ...LEAD, eventId: "LEAD-OPENTAB001", shownGhs: 1400 }, drawn);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ priceChanged: true, totalGhs: 1600, nightlyGhs: 800 });
+    expect(sendMetaEvent).not.toHaveBeenCalled();
+    expect(sendLeadEmail).not.toHaveBeenCalled();
+    expect((await post({ ...LEAD, eventId: "LEAD-OPENTAB002", shownGhs: 1600 }, drawn)).status).toBe(200);
+    expect(sendLeadEmail).toHaveBeenCalledWith(expect.objectContaining({ totalGhs: 1600 }), false);
+    vi.unstubAllEnvs();
+  });
 });

@@ -278,7 +278,7 @@ describe("/reserve stays a static page: one built page per price arm, picked by 
 
 describe("the amount the server charges", () => {
   it("per arm: 1 Room at the visitor's price, in GH₵ on the hold and in USD at Stripe", async () => {
-    expect(await charged("aracuya_price=test")).toEqual([1600, 16000]);
+    expect(await charged("aracuya_price=test", 1, { shownGhs: 1600 })).toEqual([1600, 16000]); // shownGhs: the total on their screen
     expect(await charged("aracuya_price=base")).toEqual([1400, 14000]);
     expect(await charged("")).toEqual([1400, 14000]); // not through /stay: not in the test
   });
@@ -295,7 +295,7 @@ describe("the amount the server charges", () => {
     expect(await charged("", 1, forged)).toEqual([1400, 14000]);
     expect(await charged("aracuya_price=base", 1, forged)).toEqual([1400, 14000]);
     for (const value of ["1", "650", "TEST", "test%20", "cheap"]) expect(await charged(`aracuya_price=${value}`, 1, forged)).toEqual([1400, 14000]);
-    expect(await charged("aracuya_price=test", 1, forged)).toEqual([1600, 16000]);
+    expect(await charged("aracuya_price=test", 1, { ...forged, shownGhs: 1600 })).toEqual([1600, 16000]);
   });
 
   it("a crawler is charged today's price whatever cookie it sends", async () => {
@@ -305,7 +305,7 @@ describe("the amount the server charges", () => {
   it("the Mobile Money request on WhatsApp alerts the owner with the visitor's total", async () => {
     for (const [cookie, total] of [["aracuya_price=test", 1600], ["aracuya_price=base", 1400], ["aracuya_price=cheap", 1400]] as const) {
       sendLeadEmail.mockClear();
-      await lead.POST(post("/api/booking/lead", cookie, { rooms: 1, checkIn: day(60), checkOut: day(62), eventId: "LEAD-ABC123XYZ", name: "Ama", phone: "+233 24 123 4567", guests: 2 }));
+      await lead.POST(post("/api/booking/lead", cookie, { rooms: 1, checkIn: day(60), checkOut: day(62), eventId: "LEAD-ABC123XYZ", name: "Ama", phone: "+233 24 123 4567", guests: 2, shownGhs: total }));
       expect(sendLeadEmail.mock.calls[0][0].totalGhs).toBe(total);
     }
   });

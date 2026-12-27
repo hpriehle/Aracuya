@@ -194,13 +194,34 @@ describe("POST /api/booking (Mobile Money / Ghana card)", () => {
     ["test off, still holding the test cookie", "", "test", 1400, "ab-couples-page"],
   ])("%s: the hold, the Paystack amount and the tag carry that arm's price", async (_name, setting, arm, total, term) => {
     vi.stubEnv("PRICE_TEST_GHS", setting);
-    const res = await book(`aracuya_price=${arm}; aracuya_utm=utm_source%3Dmeta%26utm_term%3Dab-couples-page.p800`, { method: "momo" });
+    const res = await book(`aracuya_price=${arm}; aracuya_utm=utm_source%3Dmeta%26utm_term%3Dab-couples-page.p800`, { method: "momo", shownGhs: total });
     vi.unstubAllEnvs();
     expect(res.status).toBe(200);
     expect(createHold.mock.calls[0][0]).toMatchObject({ totalGhs: total, meta: { utm_term: term } });
     const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(sent.amount).toBe(total * 100);
     expect(sent.metadata).toMatchObject({ totalGhs: String(total), utm_term: term });
+  });
+
+  // An open tab (docs/price-test.md): the total on the guest's screen is not the one they would be charged.
+  it.each([
+    ["a tab opened before the draw shows today's price", "800", "test", 1400, 1600, 800],
+    ["a tab from before this check sends no total", "800", "test", undefined, 1600, 800],
+    ["a base-arm tab cannot book at the test price", "800", "base", 1600, 1400, 700],
+    ["a tab left open while the test was switched off", "", "test", 1600, 1400, 700],
+    ["a tab left open while the price went from 800 to 850", "850", "test", 1600, 1700, 850],
+  ])("%s: stopped with the new price, nothing held, nothing asked of Paystack or Stripe", async (_name, setting, arm, shownGhs, totalGhs, nightlyGhs) => {
+    createSession.mockClear(); // the card tests above leave their calls
+    vi.stubEnv("PRICE_TEST_GHS", setting);
+    const answers = [await book(`aracuya_price=${arm}`, { method: "momo", shownGhs }), await book(`aracuya_price=${arm}`, { method: "card", shownGhs })];
+    vi.unstubAllEnvs();
+    for (const res of answers) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ priceChanged: true, totalGhs, nightlyGhs });
+    }
+    expect(createHold).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   it("Paystack refuses the payment: the hold is released", async () => {

@@ -60,6 +60,25 @@ export function quote(roomsWanted: unknown, checkIn: unknown, checkOut: unknown,
 }
 
 /**
+ * An open tab can show another price than the server charges now (drawn in another tab, or the price test switched
+ * on, off or repriced since it loaded: docs/price-test.md). `shown` = the total on the guest's screen (body.shownGhs).
+ * Null when it is the one they would be charged, else the 409 answer that stops the request and names the new price.
+ * A tab loaded before this check existed sends none: it shows today's price.
+ */
+export function shownPriceError(shown: unknown, q: Quote) {
+  const onScreen = shown === undefined ? tiersFor("base").find((t) => t.rooms === q.tier.rooms)!.price * q.nights : shown;
+  if (onScreen === q.totalGhs) return null;
+  const ghs = (n: number) => `GH₵${n.toLocaleString("en-US")}`;
+  return {
+    // Read by a tab from before this check; the form of now shows its own notice from the numbers.
+    error: `The price of this stay is now ${ghs(q.totalGhs)} (${ghs(q.nightlyGhs)} a night). Please reload the page to book at that price.`,
+    priceChanged: true,
+    nightlyGhs: q.nightlyGhs,
+    totalGhs: q.totalGhs,
+  };
+}
+
+/**
  * GHS per 1 USD, from the same source the site's currency toggle uses.
  * Cached for an hour. Throws rather than guessing: we charge real money with it.
  */

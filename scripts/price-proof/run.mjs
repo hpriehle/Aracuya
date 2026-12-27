@@ -327,7 +327,7 @@ async function paystackPaid(reference) {
 async function underpaid(who, v, nightly) {
   const total = nightly * NIGHTS;
   await run(`${who}, 1 Room, Paystack reports GH₵1 less than shown`, { nightlyGhs: nightly, nights: NIGHTS, totalGhs: total }, async (records) => {
-    const asked = await startPaystack(v, { ...guest, rooms: 1 }, records);
+    const asked = await startPaystack(v, { ...guest, rooms: 1, shownGhs: total }, records);
     shortPaid.add(asked.reference);
     await paystackPaid(asked.reference);
     const event = eventOf(asked.reference);
@@ -343,7 +343,7 @@ async function underpaid(who, v, nightly) {
 async function visitor(who, v, rooms, label, nightly) {
   const total = nightly * NIGHTS;
   const expected = { nightlyGhs: nightly, nights: NIGHTS, totalGhs: total };
-  const body = { ...guest, rooms, totalGhs: 1, amount: 1 }; // a price sent by the browser must be ignored
+  const body = { ...guest, rooms, totalGhs: 1, amount: 1, shownGhs: total }; // a price sent by the browser must be ignored; shownGhs is the total on their screen
 
   await run(`${who}, ${label}, card`, expected, async (records) => {
     const res = await app("/api/booking", { ...v, json: { ...body, ...stay(), method: "card" } });
@@ -410,6 +410,37 @@ async function visitor(who, v, rooms, label, nightly) {
     const lead = sent(records(), "graph.facebook.com")[0]?.body.data[0];
     check(lead?.event_name === "Lead" && lead.custom_data.value === total, "Meta Lead value", lead ? ghs(lead.custom_data.value) : "not sent");
   });
+}
+
+/**
+ * An open tab: the visitor's screen still shows `shownNightly` a night (undefined: a tab from before the site sent the
+ * total on the screen at all), the server would charge `nightly`. Card, Mobile Money and the WhatsApp request must each be
+ * stopped with the new price named, and nothing may leave the app: no hold, no payment, no alert.
+ */
+async function openTab(who, v, shownNightly, nightly) {
+  const total = nightly * NIGHTS;
+  const shownGhs = shownNightly && shownNightly * NIGHTS;
+  const ways = [
+    ["card", "/api/booking", { method: "card" }],
+    ["Mobile Money (Paystack)", "/api/booking", { method: "momo" }],
+    ["Mobile Money request on WhatsApp", "/api/booking/lead", { eventId: "LEAD-OPENTAB" }],
+  ];
+  for (const [how, to, extra] of ways) {
+    await run(`${who}, 1 Room, ${how}`, { onTheirScreenGhs: shownGhs ?? "not sent", nightlyGhs: nightly, nights: NIGHTS, totalGhs: total }, async (records) => {
+      const res = await app(to, { ...v, json: { ...guest, rooms: 1, ...stay(), ...extra, shownGhs } });
+      const answer = await res.json().catch(() => ({}));
+      check(
+        res.status === 409 && answer.priceChanged === true && answer.totalGhs === total && answer.nightlyGhs === nightly,
+        `request at ${shownGhs ? ghs(shownGhs) : "no total"} is stopped and names the price to confirm`,
+        `HTTP ${res.status}, ${answer.priceChanged ? `${ghs(answer.totalGhs)} (${ghs(answer.nightlyGhs)} a night)` : "no new price"}`
+      );
+      const left = records().filter((r) => r.method !== "GET");
+      check(left.length === 0, "nothing held, charged or sent", left.length ? [...new Set(left.map((r) => r.host))].join(", ") : "no request left the app");
+    });
+  }
+  caseName = `${who}, what the open page is told when it asks`;
+  const now = await (await app("/api/booking/price", v)).json().catch(() => ({}));
+  check(now.price === nightly, "GET /api/booking/price (the page shows it before the guest can pay)", now.price ? ghs(now.price) : "no answer");
 }
 
 /** A WhatsApp booking entered by hand: on the owner's /booked page (the pasted message) or by POST /api/booked (site_ref). */
@@ -533,6 +564,11 @@ try {
     await visitor(who, v, 3, "Entire House", HOUSE);
   }
 
+  // Open tabs: the screen shows one price, the visitor's price of now is another.
+  await openTab("tab opened before the visitor was drawn (shows today's price), now arm test", test, BASE, TEST);
+  await openTab("tab from before the site sent the total on the screen, now arm test", test, undefined, TEST);
+  await openTab("tab showing the test price, visitor in arm base", base, TEST, BASE);
+
   await underpaid("arm test", test, TEST);
   await underpaid("arm base", base, BASE);
 
@@ -564,6 +600,7 @@ try {
   await visitor("visitor still holding the base cookie", { cookie: base.cookie, term: "ab-couples-control" }, 1, "1 Room", BASE);
   await visitor("no price cookie", {}, 1, "1 Room", BASE);
   await oldAddress("visitor still holding the test cookie", test.cookie, "ab-couples-page");
+  await openTab(`tab left open while the test was switched off (shows ${TEST})`, { cookie: test.cookie }, TEST, BASE);
   await stopApp();
 
   // Phase 3: the test price changed. The visitors of the old price come back straight to the booking page.
@@ -574,6 +611,7 @@ try {
   await visitor(`visitor holding the base cookie of ${TEST}`, { cookie: base.cookie, term: `ab-couples-control.p${BASE}` }, 1, "1 Room", BASE);
   await oldAddress(`visitor holding the test cookie of ${TEST}`, test.cookie, `ab-couples-page.p${NEXT}`);
   await oldAddress(`visitor holding the base cookie of ${TEST}`, base.cookie, `ab-couples-page.p${BASE}`);
+  await openTab(`tab left open while the price changed (shows ${TEST})`, { cookie: test.cookie }, TEST, NEXT);
   await stopApp();
 
   phase = "whole run";

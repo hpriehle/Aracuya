@@ -4,11 +4,12 @@
 // No hold, no booking: the manager books WhatsApp stays by hand. A LEAD also puts the guest's
 // details in the owner's Siteboard inbox (email as the backup), because the WhatsApp message itself is often never sent.
 //
-// Body: { rooms, checkIn, checkOut, eventId, currency? (IC), name, email, phone, guests (LEAD) }
+// Body: { rooms, checkIn, checkOut, eventId, currency? (IC), name, email, phone, guests, shownGhs (LEAD) }
+//   shownGhs: as in /api/booking: another total than the server's gets 409 and no alert
 
 import { NextRequest, NextResponse } from "next/server";
 import { PRICE_COOKIE, priceArm } from "@/lib/ab/price";
-import { QuoteError, getGhsPerUsd, ghsToUsdCents, quote } from "@/lib/booking/pricing";
+import { QuoteError, getGhsPerUsd, ghsToUsdCents, quote, shownPriceError } from "@/lib/booking/pricing";
 import { metaBrowserProps, sendMetaEvent } from "@/lib/meta/capi";
 import { siteOrigin } from "@/lib/booking/origin";
 import { isStripeTestMode } from "@/lib/payments/stripe";
@@ -54,6 +55,9 @@ export async function POST(request: NextRequest) {
     // Previews run on Stripe test keys: their events only go to Meta as test events.
     const test = isStripeTestMode();
     if (eventId.startsWith("LEAD-")) {
+      // A request at another total than the one on the guest's screen is not passed on: the form asks them to confirm the new one.
+      const changed = shownPriceError(body.shownGhs, q);
+      if (changed) return NextResponse.json(changed, { status: 409 });
       // The owner alert (Siteboard, or the backup email) runs alongside the Meta Lead, never fails the request, and is given up on after 5 seconds.
       const name = booking.guestName.replace(/[\x00-\x1f\x7f]/g, " ");
       const guests = Number(body.guests);

@@ -9,7 +9,7 @@ import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { refWithPrice, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
-import { usePriceTag } from "@/components/price/tiers";
+import { usePriceRecheck, usePriceTag } from "@/components/price/tiers";
 import { trackMeta } from "@/lib/meta/pixel";
 
 interface BookingCheckoutProps {
@@ -64,6 +64,10 @@ export function BookingCheckout({
   const priceTag = usePriceTag();
   const maxGuests = property.occupancy * tier.rooms;
   const totalGhs = tier.price * nights;
+  // The price can change under an open form (docs/price-test.md, "A tab left open"): nothing is sent until the guest has confirmed the new one.
+  const recheck = usePriceRecheck();
+  const [agreed, setAgreed] = useState(tier.price);
+  const priceChanged = agreed !== tier.price;
   const approxUsd = Math.ceil(totalGhs / rate);
 
   const [name, setName] = useState("");
@@ -117,6 +121,7 @@ export function BookingCheckout({
   /** onWhatsApp: send the request to the team on WhatsApp instead of paying on the site. */
   async function handleSubmit(e: React.FormEvent, onWhatsApp = method === "momo" && MOMO_VIA_WHATSAPP) {
     e.preventDefault();
+    if (priceChanged) return;
     setError("");
     // Checked here, not by the browser: Android webviews block the submit without showing why.
     const emailOptional = onWhatsApp;
@@ -144,9 +149,11 @@ export function BookingCheckout({
       fetch("/api/booking/lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...lead, guests, eventId }),
+        body: JSON.stringify({ ...lead, guests, eventId, shownGhs: totalGhs }),
         keepalive: true,
-      }).catch(() => {});
+      })
+        .then((res) => res.status === 409 && recheck()) // refused at this price: the notice asks to confirm the new one
+        .catch(() => {});
       // Opened before any await, so browsers treat it as the guest's own tap.
       window.open(
         whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: refWithPrice(whatsappAdRef(document.cookie), priceTag) }),
@@ -171,9 +178,15 @@ export function BookingCheckout({
           guests,
           method,
           website,
+          shownGhs: totalGhs,
         }),
       });
       const data = await res.json().catch(() => ({}));
+      // Refused at the price shown, nothing held or charged: the notice below asks to confirm the new one.
+      if (data.priceChanged && (await recheck())) {
+        setSubmitting(false);
+        return;
+      }
       if (!res.ok || !data.url) {
         setError(data.error ?? "Something went wrong. Please try again.");
         setSubmitting(false);
@@ -346,6 +359,18 @@ export function BookingCheckout({
         {CANCELLATION_POLICY}
       </p>
 
+      {priceChanged && (
+        <div role="alert" data-price-changed className="mt-4 rounded border border-amber-400/50 bg-amber-500/10 px-3 py-3 font-body text-xs">
+          <p className={isDark ? "text-cream" : "text-black"}>
+            The price has changed: {tier.label} is now {formatGhs(tier.price)} a night, not {formatGhs(agreed)}. Your total is{" "}
+            <strong>{formatGhs(totalGhs)}</strong> for {nights} night{nights === 1 ? "" : "s"}.
+          </p>
+          <button type="button" onClick={() => setAgreed(tier.price)} className={cn("mt-2 font-medium underline", isDark ? "text-cream" : "text-green")}>
+            OK, continue at {formatGhs(totalGhs)}
+          </button>
+        </div>
+      )}
+
       {error && (
         <p role="alert" className="mt-4 rounded border border-red-400/40 bg-red-500/10 px-3 py-2 font-body text-xs text-red-300">
           {error}
@@ -354,7 +379,7 @@ export function BookingCheckout({
 
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || priceChanged}
         className={cn(
           "mt-6 inline-flex w-full items-center justify-center rounded px-8 py-3.5 font-body text-small font-medium uppercase tracking-wide transition-all duration-300 disabled:cursor-wait disabled:opacity-60",
           isDark ? "bg-cream text-black hover:bg-white" : "bg-green text-white hover:bg-green-light"
