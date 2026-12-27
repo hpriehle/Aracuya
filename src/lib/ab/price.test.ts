@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { nightly, priceArm, priceTag, splitPriceRef, termNow, termScript, testPrice, tiersFor } from "./price";
+import { isReservePage, nightly, priceArm, priceTag, splitPriceRef, termNow, termScript, testPrice, tiersFor } from "./price";
 import { abTagScript } from "./split";
 
 const createSession = vi.fn<(args: { metadata: Record<string, string>; line_items: { price_data: { unit_amount: number } }[] }) => Promise<object>>(
@@ -252,6 +252,11 @@ describe("/reserve stays a static page: one built page per price arm, picked by 
     expect(served(await land("/stay/couples?fbclid=abc"))).toBe("/reserve/test?fbclid=abc");
     expect(served(await land("/stay/couples", "aracuya_price=base"))).toBe("/reserve/base");
     expect(served(await land("/stay/couples", "aracuya_price=cheap"))).toBe("/reserve");
+  });
+
+  it("the header treats an arm's page as the booking page (transparent over the photo, the weekends strip)", () => {
+    expect(["reserve", "reserve/base", "reserve/test"].map(isReservePage)).toEqual([true, true, true]);
+    expect(["reserve/confirmed", "reserve/test/x", "stay/couples", ""].map(isReservePage)).toEqual([false, false, false, false]);
   });
 
   it("an arm's page is never shown under its own address", async () => {

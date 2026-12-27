@@ -25,6 +25,9 @@ export function testPrice(env = process.env.PRICE_TEST_GHS): number | null {
   return n >= base / 2 && n < twoRooms && n !== base ? n : null;
 }
 
+/** The booking page by its route segments joined with "/": /reserve itself and its page per price arm (src/app/reserve/[arm]), not reserve/confirmed. */
+export const isReservePage = (segments: string) => /^reserve(\/(base|test))?$/.test(segments);
+
 /** The arm a request is charged and shown: "test" only with the test on, the arm's cookie, and a browser. */
 export const priceArm = (cookie: string | undefined, ua: string | null, test = testPrice()): PriceArm =>
   test && cookie === "test" && !isBot(ua) ? "test" : "base";

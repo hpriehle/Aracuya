@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { isReservePage } from "@/lib/ab/price";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { navigationLinks } from "@/data/navigation";
 import { STAY_EVENT, addDays, openWeekends, span } from "@/lib/booking/availability";
@@ -19,7 +20,8 @@ export function Header() {
   const [menuLoaded, setMenuLoaded] = useState(false);
   const { scrollDirection, scrollY } = useScrollDirection();
   // The A/B control arm serves the reserve page under /stay/<audience> (docs/ab-split.md): the header treats it as /reserve.
-  const onReserve = useSelectedLayoutSegments().join("/") === "reserve";
+  // With the price test on, a visitor in it gets reserve/<arm> (docs/price-test.md): the same page.
+  const onReserve = isReservePage(useSelectedLayoutSegments().join("/"));
   const pathname = usePathname();
 
   // Pages with full-screen dark hero images — header can be transparent
