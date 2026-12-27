@@ -62,3 +62,14 @@ export function waDigits(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   return phone.trim().startsWith("+") && digits.length >= 8 && digits.length <= 15 ? digits : "";
 }
+
+/**
+ * The prefilled message of the booking card's WhatsApp links. `dates`: "Fri, Jan 8, 2027 to Sun, Jan 10, 2027", or "" before both are picked.
+ * It ends on open lines the guest completes before sending, so the first message already says when and how many.
+ */
+export function whatsappCardText(label: string, price: string, dates: string, adRef: string): string {
+  return (
+    `Hello, I'd like to book ${label} at Aracuya${dates ? ` from ${dates}` : ""}. (${price}/night)` +
+    `${dates ? "" : "\nMy dates: "}\nGuests: ${adRef ? `\nRef: ${adRef}` : ""}`
+  );
+}

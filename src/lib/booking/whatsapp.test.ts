@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { whatsappBookingUrl, whatsappBookingText } from "./whatsapp";
+import { whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
 import { internationalPhone } from "@/components/ui/PhoneInput";
 
 describe("whatsappBookingUrl", () => {
@@ -50,5 +50,21 @@ describe("phone in the WhatsApp text (and on card bookings)", () => {
     expect(internationalPhone("US", "2015550123")).toBe("+1 201 555 0123");
     expect(internationalPhone("GH", "12")).toBe("+233 12");
     expect(internationalPhone("GH", "")).toBe("");
+  });
+});
+
+describe("whatsappCardText", () => {
+  it("without dates: asks for them and the guests on open lines", () => {
+    expect(whatsappCardText("1 Room", "GH₵700", "", "")).toBe("Hello, I'd like to book 1 Room at Aracuya. (GH₵700/night)\nMy dates: \nGuests: ");
+    expect(whatsappCardText("Entire House", "GH₵2,000", "", "meta-xmas")).toBe(
+      "Hello, I'd like to book Entire House at Aracuya. (GH₵2,000/night)\nMy dates: \nGuests: \nRef: meta-xmas"
+    );
+  });
+  it("with dates: carries them and asks only for the guests", () => {
+    const dates = "Fri, Jan 8, 2027 to Sun, Jan 10, 2027";
+    expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "")).toBe(`Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: `);
+    expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "meta-xmas")).toBe(
+      `Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: \nRef: meta-xmas`
+    );
   });
 });

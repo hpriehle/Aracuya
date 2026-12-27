@@ -9,6 +9,7 @@ import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { Calendar } from "@/components/ui/Calendar";
 import { BookingHelp } from "@/components/ui/BookingHelp";
+import { whatsappCardText } from "@/lib/booking/whatsapp";
 
 interface BookingWidgetProps {
   variant?: "light" | "dark";
@@ -168,14 +169,12 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   }, [calendarOpen]);
 
   function getWhatsAppUrl() {
-    let message = `Hello, I'd like to book ${tier.label} at Aracuya`;
-
-    if (checkIn && checkOut) {
-      message += ` from ${formatDateFull(checkIn)} to ${formatDateFull(checkOut)}`;
-    }
-
-    message += `. (${formatPrice(tier.price)}/night)`;
-    if (adRef) message += `\nRef: ${adRef}`;
+    const message = whatsappCardText(
+      tier.label,
+      formatPrice(tier.price),
+      checkIn && checkOut ? `${formatDateFull(checkIn)} to ${formatDateFull(checkOut)}` : "",
+      adRef
+    );
 
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   }

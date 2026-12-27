@@ -8,6 +8,7 @@ import { addDays } from "./availability";
 import { markBooked } from "./booked";
 import { getFreeRooms, undoBooked } from "./calendar";
 import { todayInGhana } from "./pricing";
+import { whatsappCardText } from "./whatsapp";
 import { POST } from "@/app/api/booked/route";
 import { GET as pageGET, POST as pagePOST } from "@/app/booked/route";
 
@@ -276,5 +277,18 @@ describe("/booked, the manager's page", () => {
     expect(await undo.json()).toEqual({ ok: true });
     expect(events().size).toBe(0);
     expect((await pagePOST(page({ cookie: TOKEN, json: { action: "undo", booking_ref: "MB-AAAAAAAAAAAA" } }))).status).toBe(409);
+  });
+
+  it("reads the Ref line of the booking card's message, and no ad from its open lines", async () => {
+    const book = (ref: string, n: number, message: string) =>
+      pagePOST(page({ cookie: TOKEN, json: { booking_ref: ref, guest_name: "Kofi", phone: "0240000000", check_in: day(n), check_out: day(n + 1), room: 1, amount: 700, paid_by: "cash", message } }));
+    await book("MB-BBBBBBBBBBBB", 30, whatsappCardText("1 Room", "GH₵700", "", "meta-xmas").replace("My dates: ", "My dates: 8 to 9 Jan").replace("Guests: ", "Guests: 2"));
+    await book("MB-CCCCCCCCCCCC", 32, whatsappCardText("1 Room", "GH₵700", "", "meta-xmas"));
+    await book("MB-DDDDDDDDDDDD", 34, whatsappCardText("1 Room", "GH₵700", "", ""));
+    const [filled, untouched, noAd] = purchases().map((p) => p.data[0].custom_data);
+    expect(filled).toMatchObject({ utm_source: "meta", utm_campaign: "xmas" });
+    expect(untouched).toMatchObject({ utm_source: "meta", utm_campaign: "xmas" });
+    expect(noAd.value).toBe(700);
+    expect(noAd).not.toHaveProperty("utm_source");
   });
 });

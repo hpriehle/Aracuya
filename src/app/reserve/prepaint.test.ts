@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { afterCard, beforeCard } from "./prepaint";
 
+// Its own import line, below the others: other open branches change the lines above.
+import { whatsappCardText } from "@/lib/booking/whatsapp";
+
 const prices = { 1: "GH₵700", 2: "GH₵1,350", 3: "GH₵2,000" };
 
 /** The card's WhatsApp link as BookingWidget builds it (getWhatsAppUrl, no dates, no ad). */
 const wa = (label: string, price: string) =>
-  `https://wa.me/233000?text=${encodeURIComponent(`Hello, I'd like to book ${label} at Aracuya. (${price}/night)`)}`;
+  `https://wa.me/233000?text=${encodeURIComponent(whatsappCardText(label, price, "", ""))}`;
 
 /** Runs both scripts on a card whose HTML shows 1 Room, as the static page does. */
 function run(search: string) {
