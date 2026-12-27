@@ -2,10 +2,9 @@ import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { WHATSAPP_NUMBER } from "@/data/rooms";
-import { checkMomoBooking, finalizeStripeSession, paidLabel } from "@/lib/booking/confirm";
-import { getEvent } from "@/lib/booking/calendar";
-import { eachNight } from "@/lib/booking/availability";
+import { finalizePaystackTransaction, finalizeStripeSession, paidLabel, settleUnpaidPaystack } from "@/lib/booking/confirm";
 import { getStripe, isStripeTestMode } from "@/lib/payments/stripe";
+import { isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { metaPurchaseSkipped } from "@/lib/meta/capi";
 import { MetaEvent } from "@/lib/meta/pixel";
@@ -27,27 +26,31 @@ function formatDate(date: string): string {
   });
 }
 
-/** MoMo bookings: the widget redirects here with ?b=&e= once MTN confirms. */
-async function loadMomoBooking(bookingId: string, eventId: string) {
+/** Paystack bookings: Paystack sends the guest back with ?reference=<bookingId>. */
+async function loadPaystackBooking(reference: string) {
   try {
-    const state = await checkMomoBooking(eventId, bookingId);
-    if (state.status !== "confirmed") return { paid: false as const };
-    const p = (await getEvent(eventId))?.extendedProperties?.private ?? {};
+    const tx = await verifyTransaction(reference);
+    if (tx.status !== "success") return { paid: false as const, waiting: await settleUnpaidPaystack(tx) };
+    // The webhook normally confirms first; this covers it arriving late.
+    // null = paid but needs a human (hold gone or expired); the owner has been alerted.
+    const confirmed = (await finalizePaystackTransaction(tx)) !== null;
+    const m = transactionMetadata(tx);
     return {
       paid: true as const,
-      confirmed: true,
-      bookingId: p.bookingId,
-      roomsLabel: p.roomsLabel,
-      checkIn: p.checkIn,
-      checkOut: p.checkOut,
-      nights: String(eachNight(p.checkIn, p.checkOut).length),
-      totalGhs: Number(p.totalGhs),
-      paid_label: p.paid ?? "MTN MoMo",
-      receiptNote: "MTN will send you an SMS receipt.",
-      purchase: undefined, // the browser Purchase covers card bookings only
+      confirmed,
+      bookingId: m.bookingId,
+      roomsLabel: m.roomsLabel,
+      checkIn: m.checkIn,
+      checkOut: m.checkOut,
+      nights: m.nights,
+      totalGhs: Number(m.totalGhs),
+      paid_label: paystackPaidLabel(tx),
+      receiptNote: `Paystack will email a receipt to ${tx.customer?.email ?? "you"}.`,
+      // Same value, currency and id as the server-side Purchase (finalizePaystackTransaction).
+      purchase: { value: tx.amount / 100, currency: tx.currency, test: isPaystackTestMode() },
     };
   } catch (err) {
-    console.error("[reserve/confirmed] momo", err);
+    console.error("[reserve/confirmed] paystack", err);
     return null;
   }
 }
@@ -56,7 +59,7 @@ async function loadBooking(sessionId: string | undefined) {
   if (!sessionId?.startsWith("cs_")) return null;
   try {
     const session = await getStripe().checkout.sessions.retrieve(sessionId);
-    if (session.payment_status !== "paid") return { paid: false as const };
+    if (session.payment_status !== "paid") return { paid: false as const, waiting: false };
     // The webhook normally confirms first; this covers it arriving late.
     // null = paid but the hold was gone; the owner has been alerted.
     const confirmed = (await finalizeStripeSession(session)) !== null;
@@ -88,11 +91,13 @@ async function loadBooking(sessionId: string | undefined) {
 export default async function ConfirmedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string; b?: string; e?: string }>;
+  searchParams: Promise<{ session_id?: string; reference?: string }>;
 }) {
-  const { session_id, b, e } = await searchParams;
+  const { session_id, reference } = await searchParams;
   const booking =
-    b && e && /^ARC-[0-9A-F]{8}$/.test(b) ? await loadMomoBooking(b, e) : await loadBooking(session_id);
+    reference && /^ARC-[0-9A-F]{8}$/.test(reference)
+      ? await loadPaystackBooking(reference)
+      : await loadBooking(session_id);
 
   return (
     <section className="relative min-h-dvh w-full overflow-hidden">
@@ -156,10 +161,12 @@ export default async function ConfirmedPage({
           ) : (
             <>
               <h1 className="font-heading text-h3 font-light">
-                {booking ? "Payment not completed" : "We couldn't find that booking"}
+                {booking?.waiting ? "Waiting for your approval" : booking ? "Payment not completed" : "We couldn't find that booking"}
               </h1>
               <p className="mt-3 font-body text-small text-cream/70">
-                {booking
+                {booking?.waiting
+                  ? "Your payment is still waiting for approval on your phone. Your dates are held for 30 minutes from when you started; we confirm the booking as soon as the payment goes through."
+                  : booking
                   ? "You weren't charged and your dates weren't booked."
                   : "If you were charged, message us and we'll sort it out right away."}
               </p>
@@ -176,10 +183,10 @@ export default async function ConfirmedPage({
               Message us on WhatsApp
             </a>
             <Link
-              href={booking?.paid ? "/" : "/reserve"}
+              href={booking?.paid || booking?.waiting ? "/" : "/reserve"}
               className="text-center font-body text-xs uppercase tracking-wide text-cream/50 hover:text-cream"
             >
-              {booking?.paid ? "Back to home" : "Try again"}
+              {booking?.paid || booking?.waiting ? "Back to home" : "Try again"}
             </Link>
           </div>
         </div>

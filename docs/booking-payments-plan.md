@@ -155,3 +155,24 @@ Netlify site `aracuya` deploys from GitHub `hpriehle/Aracuya`, branch `main`. As
 - Test payments are skipped unless `GHL_SYNC_TEST_BOOKINGS=on` (then tagged `test booking`).
 
 Guest emails (and later WhatsApp: confirmation, arrival instructions) are GHL workflows on those tags. Resend now only sends the owner notification and ACTION NEEDED alerts.
+
+## Paystack: Mobile Money on every network and Ghana cards (replaces MTN MoMo direct)
+
+The MTN-direct code described above is gone (`src/lib/payments/momo.ts`, `/api/momo/callback`,
+`/api/booking/status`, the `MOMO_*` and `NEXT_PUBLIC_MOMO_MODE` variables).
+
+- **One switch: `PAYSTACK_SECRET_KEY`.** Not set: "Mobile Money" opens the WhatsApp booking request
+  and the manager books by hand (as before). Set: "Mobile Money or Ghana card" holds the dates for
+  30 minutes and sends the guest to Paystack's hosted page, charged in GH₵; the WhatsApp request stays
+  as a small link under the button. The browser reads the switch at build time (`next.config.ts`),
+  so the key needs a new deploy, and on Netlify it must be visible to Builds and Functions.
+- **Go-live:** add `PAYSTACK_SECRET_KEY` (`sk_live_...`) on Netlify production, deploy, and enter
+  `https://aracuya.com/api/paystack/webhook` in Paystack → Settings → API Keys & Webhooks.
+  Paystack signs webhooks with the same key, so there is no second secret.
+- **Confirming:** the webhook (`charge.success`) and `/reserve/confirmed?reference=ARC-…` both fetch
+  the transaction from Paystack and call `finalizePaystackTransaction`: calendar confirmed, GHL tag,
+  guest notices, Abeiku report, one Meta Purchase (event id = booking id). Whichever runs second does nothing.
+- **Not confirmed automatically** (the owner gets an alert in the Aracuya inbox instead): the hold is
+  gone, the amount or currency is wrong, or the payment arrived after the 30-minute hold ran out.
+- **Unpaid holds:** Paystack's "Cancel payment" link releases the hold at once; otherwise it expires
+  and the sweep removes it. Paystack sends no webhook for an abandoned payment.
