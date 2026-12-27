@@ -48,6 +48,16 @@ Paystack is on when the site has `PAYSTACK_SECRET_KEY`; without it nothing here 
 - **Counting bookings per price** stays on the calendar (below); Paystack's list is a second place to count, by `utm_term` in the metadata.
 - The confirmation page, the calendar event, the owner alert, GHL's booking total, the Abeiku report and Meta's `Purchase` (GH₵) all take the paid booking's total, so they show the arm's price.
 
+**To walk it in a browser without a Paystack account** (nothing leaves this machine: `scripts/paystack-mock.cjs` answers for Paystack, sends the guest straight back as paid, and writes every outside call to the file; the calendar is the in-memory sample):
+
+```
+PRICE_TEST_GHS=800 PAYSTACK_SECRET_KEY=sk_test_mock BOOKING_CALENDAR_MOCK=1 RESEND_API_KEY=re_dummy \
+  PAYSTACK_MOCK_FILE=/tmp/aracuya-paystack-mock.jsonl NODE_OPTIONS="--require ./scripts/paystack-mock.cjs" \
+  npx next dev --webpack -p 3967
+```
+
+Set the cookie `aracuya_price=test` (or `base`), book 1 Room on `http://localhost:3967/reserve` with "Mobile Money or Ghana card": the confirmation page shows the arm's total, and the file's `/transaction/initialize` line holds the amount in pesewas and the `utm_term`. This is not Paystack's own page: a real payment needs the account's `sk_test_` key and is a separate step ([booking-payments-plan.md](booking-payments-plan.md)).
+
 Tests: `src/app/api/booking/route.test.ts` (the amount Paystack is asked for, per arm) and `src/lib/booking/confirm.test.ts` (a test-arm booking paid in full, and paid at the base price: refused).
 
 ## Bookings taken on WhatsApp
