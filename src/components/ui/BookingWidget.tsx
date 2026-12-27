@@ -4,10 +4,10 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
-import { whatsappAdRef } from "@/lib/booking/whatsapp";
+import { refWithPrice, whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
-import { useTiers } from "@/components/price/tiers";
+import { usePriceTag, useTiers } from "@/components/price/tiers";
 import { Calendar } from "@/components/ui/Calendar";
 import { BookingHelp } from "@/components/ui/BookingHelp";
 
@@ -76,7 +76,8 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     !checkIn || !checkOut || rangeFits(nights, checkIn, checkOut, rooms);
   const isDark = variant === "dark";
   const [step, setStep] = useState<"select" | "details">("select");
-  const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
+  const priceTag = usePriceTag();
+  const adRef = refWithPrice(useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => ""), priceTag);
 
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
   useEffect(() => {

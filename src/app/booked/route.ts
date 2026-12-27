@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { rooms } from "@/data/rooms";
+import { testPrice } from "@/lib/ab/price";
 import { addDays, nightlyFreeRooms } from "@/lib/booking/availability";
 import { markBooked, secretMatches } from "@/lib/booking/booked";
 import { TOTAL_ROOMS, listBlocks, undoBooked } from "@/lib/booking/calendar";
@@ -60,6 +61,8 @@ export async function GET(request: NextRequest) {
     taken,
     prices: Object.fromEntries(rooms[0].pricingTiers.map((t) => [t.rooms, t.price])),
     undoMinutes: UNDO_MINUTES,
+    // Price test on (docs/price-test.md): the 1 Room price the other arm sees.
+    ...(testPrice() ? { test: testPrice() } : {}),
   };
   return new NextResponse(HTML.replace("__DATA__", JSON.stringify(data).replace(/</g, "\\u003c")), {
     headers: { ...PRIVATE, "Content-Type": "text/html; charset=utf-8" },
@@ -233,8 +236,15 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
     clash = hit.length > 0;
     $("clash").hidden = !clash;
     if (clash) $("clash").textContent = "Already booked: " + hit.slice(0, 4).map(nice).join(", ") + (hit.length > 4 ? " and more" : "") + ". Choose other dates.";
-    var normal = n.length ? D.prices[room()] * n.length : 0;
-    $("price").textContent = normal ? "Normal price: " + money(normal) + " for " + n.length + (n.length === 1 ? " night" : " nights") + "." : "";
+    // Price test: the pasted message's Ref line ends in the 1 Room price the guest saw (p800).
+    var m = /^\\s*Ref:\\s*(?:\\S*\\.)?p(\\d{3,4})\\s*$/im.exec($("message").value), seen = m ? Number(m[1]) : 0, one = D.prices[1];
+    if (room() !== 1 || seen < one / 2 || seen >= D.prices[2]) seen = 0;
+    var normal = n.length ? (seen || D.prices[room()]) * n.length : 0, count = n.length + (n.length === 1 ? " night" : " nights");
+    $("price").textContent = !normal ? ""
+      : seen && seen !== one ? "Test price: " + money(normal) + " for " + count + ". This guest saw " + money(seen) + " a night (price test)."
+      : "Normal price: " + money(normal) + " for " + count + "."
+        + (seen ? " This guest saw the normal price (price test)."
+          : D.test && room() === 1 ? " A price test is running: this guest may have seen " + money(D.test) + " a night (" + money(D.test * n.length) + "). Paste their message below to know." : "");
     if (!amountTyped) amount.value = normal ? String(normal) : "";
     go.disabled = busy || clash;
   }
@@ -242,6 +252,7 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
   ci.addEventListener("change", update); co.addEventListener("change", update);
   Array.prototype.forEach.call(form.elements.room, function (r) { r.addEventListener("change", update); });
   amount.addEventListener("input", function () { amountTyped = amount.value !== ""; });
+  $("message").addEventListener("input", update);
   // An error goes away as soon as the manager changes a field.
   function clearError(e) { $("error").hidden = true; if (e.target.classList) e.target.classList.remove("err"); }
   form.addEventListener("input", clearError); form.addEventListener("change", clearError);

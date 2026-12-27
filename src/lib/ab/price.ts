@@ -36,5 +36,15 @@ export const tiersFor = (arm: PriceArm, test = testPrice()): PricingTier[] =>
 /** For abTagScript (split.ts): the two prices and the one this page shows; null with the test off. */
 export const priceTag = (shown: PriceArm, test = testPrice()) => (test ? { base, test, shown } : null);
 
+/**
+ * How a WhatsApp message carries the price the guest saw: its Ref line ends in ".p800" (or is "p800" with no ad),
+ * the same p<price> as utm_term. `ad` is the Ref without it, `ghs` the price when it is today's or a sane test price.
+ */
+export function splitPriceRef(siteRef: string): { ad: string; ghs: number | null } {
+  const m = /^(?:(.*)\.)?p(\d{3,4})$/.exec(siteRef);
+  const n = m ? Number(m[2]) : NaN;
+  return m && (n === base || testPrice(m[2]) === n) ? { ad: m[1] ?? "", ghs: n } : { ad: siteRef, ghs: null };
+}
+
 /** 1 Room a night in an arm. */
 export const nightly = (arm: PriceArm, test = testPrice()) => tiersFor(arm, test).find((t) => t.rooms === 1)!.price;

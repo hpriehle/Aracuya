@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { nightly, priceArm, priceTag, testPrice, tiersFor } from "./price";
+import { nightly, priceArm, priceTag, splitPriceRef, testPrice, tiersFor } from "./price";
 import { abTagScript } from "./split";
 
 const createSession = vi.fn<(args: { metadata: Record<string, string>; line_items: { price_data: { unit_amount: number } }[] }) => Promise<object>>(
@@ -90,6 +90,19 @@ describe("the setting", () => {
     expect(priceArm("test", "facebookexternalhit/1.1")).toBe("base");
     expect(priceArm("test", "WhatsApp/2.23.20.0 A")).toBe("base"); // the link preview of a shared page
     expect(priceArm("test", FB, null)).toBe("base");
+  });
+});
+
+describe("the price in a WhatsApp message's Ref line", () => {
+  it("is read back as the ad and the price, whatever the setting is now", () => {
+    expect(splitPriceRef("meta-jan.p800")).toEqual({ ad: "meta-jan", ghs: 800 });
+    expect(splitPriceRef("p700")).toEqual({ ad: "", ghs: 700 });
+    vi.stubEnv("PRICE_TEST_GHS", "");
+    expect(splitPriceRef("meta-jan.p800")).toEqual({ ad: "meta-jan", ghs: 800 });
+  });
+
+  it("anything else is an ordinary Ref", () => {
+    for (const ref of ["meta-jan", "", "meta-jan.p1", "meta-jan.p9999", "meta-jan.p1350", "meta-p800", "meta.p800x"]) expect(splitPriceRef(ref)).toEqual({ ad: ref, ghs: null });
   });
 });
 

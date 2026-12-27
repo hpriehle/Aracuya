@@ -5,7 +5,7 @@ import { MetaEvent } from "@/lib/meta/pixel";
 import { Price } from "@/components/landing/Price";
 import { StayCtas } from "@/components/landing/StayCtas";
 import { rooms } from "@/data/rooms";
-import { visitorArm } from "@/components/price/VisitorPrices";
+import { visitorArm, visitorPriceTag } from "@/components/price/VisitorPrices";
 import { priceTag, tiersFor } from "@/lib/ab/price";
 import { abTagScript } from "@/lib/ab/split";
 
@@ -138,6 +138,7 @@ export default async function StayPage({ params }: Props) {
   const a = audiences[audience];
   if (!a) notFound();
   const arm = await visitorArm();
+  const tag = await visitorPriceTag();
   const tier = tiersFor(arm).find((t) => t.rooms === a.rooms)!;
   const label = "font-body text-xs font-medium uppercase tracking-[0.2em] text-green";
 
@@ -170,7 +171,7 @@ export default async function StayPage({ params }: Props) {
           <strong className="font-heading text-h3 font-light text-green"><Price ghs={tier.price} />/night</strong>
         </p>
         <div className="mt-4">
-          <StayCtas rooms={a.rooms} offer={a.offer} />
+          <StayCtas rooms={a.rooms} offer={a.offer} priceTag={tag} />
         </div>
       </section>
 
@@ -202,7 +203,7 @@ export default async function StayPage({ params }: Props) {
             ))}
           </div>
           <div className="mt-12">
-            <StayCtas rooms={a.rooms} offer={a.offer} />
+            <StayCtas rooms={a.rooms} offer={a.offer} priceTag={tag} />
           </div>
         </div>
       </section>

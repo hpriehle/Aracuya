@@ -28,6 +28,12 @@ describe("stayLinks", () => {
     expect(decodeURIComponent(l.whatsapp)).toContain("Ref: meta-feb");
   });
 
+  it("a visitor in the price test: the Ref line ends in their price, with or without an ad", () => {
+    const text = (l: { whatsapp: string }) => decodeURIComponent(l.whatsapp.split("text=")[1]);
+    expect(text(stayLinks(1, "1 Room for two", "?utm_source=meta&utm_campaign=jan", "", "p800"))).toBe("Hello Aracuya, I'd like to book 1 Room for two.\nRef: meta-jan.p800");
+    expect(text(stayLinks(1, "1 Room for two", "", "", "p700"))).toBe("Hello Aracuya, I'd like to book 1 Room for two.\nRef: p700");
+  });
+
   it("works with no ad behind the visit", () => {
     const l = stayLinks(1, "1 Room", "", "");
     expect(l.book).toBe("/reserve?rooms=1");
