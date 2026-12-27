@@ -214,6 +214,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const whatsappButton = (
     <a
       href={getWhatsAppUrl()}
+      data-whatsapp-booking
+      suppressHydrationWarning
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
