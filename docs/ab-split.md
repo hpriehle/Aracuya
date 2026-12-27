@@ -63,3 +63,19 @@ order by 1;
 - The measure LP3 names: `(initiate_checkout + whatsapp_taps) / views` per arm, read after 2 weeks or 300 views per arm, whichever is later.
 
 Meta is a cross-check only, not the read for `InitiateCheckout`: the browser pixel's `InitiateCheckout` carries value and currency but no `utm_term`; only the Conversions API copy does, and the two share one event id, so Meta may keep the copy without it. A custom conversion on `utm_term` can therefore miss checkouts. `Contact` (WhatsApp taps) carries `utm_term` in both copies. Use the hub query above for the result.
+
+## Check it locally
+
+`docs/ab-check/run.sh` runs the whole path on this box with nothing live: the site's production build on `http://localhost:4330`, the tracker's beacons stored by the hub's own `collect()` (read from `~/dev/local-website-engine/apps/hub`) in a throwaway Postgres built from the hub's migrations, and the Conversions API posts written to a log instead of reaching Meta.
+
+```sh
+docs/ab-check/run.sh start   # build and start (about 2 minutes)
+docs/ab-check/run.sh walk    # a 390x844 Facebook in-app browser: each audience, each arm, taps through
+docs/ab-check/run.sh query   # the result query above, on the stored visits
+docs/ab-check/run.sh meta    # the Conversions API events, with custom_data.utm_term
+docs/ab-check/run.sh stop
+```
+
+The walk makes, per audience: page arm 3 visits (2 open the guest form, 1 of them taps WhatsApp), control arm 2 visits (1 opens the form and taps WhatsApp). So the query must answer `3 / 2 / 1` for each `ab-<audience>-page` and `2 / 1 / 1` for each `ab-<audience>-control`. Open `http://localhost:4330/stay/couples` yourself and your visit is counted too (a headless browser's default user agent is treated as a crawler: give it a phone's).
+
+What stands in for the real thing: the site row is `slug = 'aracuya'`, `domain = 'localhost'`; the walk answers the availability calendar itself (no calendar credentials here); no payment is made. The arm on a card booking and on each Conversions API event is covered by `src/lib/ab/carry.test.ts`, which sends the proxy's own cookie to the real routes: `npx vitest run src/lib/ab`.
