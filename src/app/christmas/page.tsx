@@ -8,10 +8,11 @@ import { tiersFor } from "@/lib/ab/price";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { ContactCTA } from "@/components/sections/home/ContactCTA";
 import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER, rooms } from "@/data/rooms";
+import { PAY_TEXT } from "./pay-text";
 
 const TITLE = "Christmas & New Year at Aracuya | Over-Water Villa, Ghana";
 const DESCRIPTION =
-  "Spend Christmas and New Year on the water in Beyin, Ghana. A three-bedroom over-water villa near Nzulezu that sleeps six. Book direct by card or on WhatsApp.";
+  `Spend Christmas and New Year on the water in Beyin, Ghana. A three-bedroom over-water villa near Nzulezu that sleeps six. ${PAY_TEXT.description}`;
 const IMAGE = {
   url: "/images/hero/aracuya-aerial-view.jpg",
   alt: "Aracuya from above: a thatched villa on stilts, reached by a long boardwalk over lily-covered water",
@@ -116,7 +117,7 @@ export default async function ChristmasPage() {
               </dl>
               <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <Button href="/reserve" variant="dark" size="sm">
-                  Book by card
+                  {PAY_TEXT.button}
                 </Button>
                 <a
                   href={`https://wa.me/${WHATSAPP_NUMBER}`}
@@ -141,7 +142,7 @@ export default async function ChristmasPage() {
             <h2 className="mt-4 font-heading text-h2 font-light">See what is free</h2>
             <p className="mt-4 mb-8 font-body text-body font-light leading-relaxed text-gray">
               The calendar shows live availability. Pick your nights between 20
-              December and 3 January, then pay by card to book.
+              December and 3 January, {PAY_TEXT.calendar}
             </p>
             <VisitorPrices>
               <BookingWidget variant="light" initialMonth="2026-12" />
