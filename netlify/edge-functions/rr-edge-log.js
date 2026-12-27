@@ -27,6 +27,8 @@ export default async (request, context) => {
       ua: request.headers.get('user-agent') ?? '',
       utmSource: url.searchParams.get('utm_source') ?? '',
       country: context.geo?.country?.code ?? '',
+      // A browser or app fetching the page ahead of a tap says so in one of these.
+      purpose: ['sec-purpose', 'purpose', 'x-purpose', 'x-moz'].map((h) => request.headers.get(h)).find(Boolean) ?? '',
     }),
   }).catch(() => {});
   // waitUntil sends after the page; without it an unawaited fetch can be cut
