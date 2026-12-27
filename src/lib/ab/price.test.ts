@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { nightly, priceArm, priceTag, splitPriceRef, termNow, testPrice, tiersFor } from "./price";
+import { nightly, priceArm, priceTag, splitPriceRef, termNow, termScript, testPrice, tiersFor } from "./price";
 import { abTagScript } from "./split";
 
 const createSession = vi.fn<(args: { metadata: Record<string, string>; line_items: { price_data: { unit_amount: number } }[] }) => Promise<object>>(
@@ -109,6 +109,32 @@ describe("the price on a booking's utm_term", () => {
   });
   it("leaves an ad's own utm_term alone", () => {
     expect(termNow("villa.p800", "test", ua, 850)).toBe("villa.p800");
+  });
+});
+
+describe("termScript: an old address on any page, before the tracker reads it", () => {
+  function run(test: number | null, search: string, cookie: string) {
+    let replaced = "unchanged";
+    new Function("location", "document", "history", termScript(test))(
+      { pathname: "/reserve", search, hash: "" },
+      { cookie },
+      { state: null, replaceState: (_s: unknown, _t: string, u: string) => (replaced = u) }
+    );
+    return replaced;
+  }
+  const old = "?rooms=1&utm_term=ab-couples-page.p800";
+
+  it("carries the price of now, or none", () => {
+    expect(run(850, old, "aracuya_price=test")).toBe("/reserve?rooms=1&utm_term=ab-couples-page.p850");
+    expect(run(850, old, "x=1; aracuya_price=base")).toBe("/reserve?rooms=1&utm_term=ab-couples-page.p700");
+    expect(run(850, old, "")).toBe("/reserve?rooms=1&utm_term=ab-couples-page"); // no price cookie
+    expect(run(null, old, "aracuya_price=test")).toBe("/reserve?rooms=1&utm_term=ab-couples-page"); // test off
+    expect(run(850, "?utm_term=ab-couples-control", "aracuya_price=test")).toBe("/reserve?utm_term=ab-couples-control.p850");
+  });
+  it("leaves a right term, an ad's own term and an address without one as they are", () => {
+    expect(run(800, old, "aracuya_price=test")).toBe("unchanged");
+    expect(run(850, "?utm_term=villa.p800", "aracuya_price=test")).toBe("unchanged");
+    expect(run(850, "?rooms=1", "aracuya_price=test")).toBe("unchanged");
   });
 });
 

@@ -49,6 +49,17 @@ export function splitPriceRef(siteRef: string): { ad: string; ghs: number | null
   return m && (n === base || testPrice(m[2]) === n) ? { ad: m[1] ?? "", ghs: n } : { ad: siteRef, ghs: null };
 }
 
+/**
+ * Inline script for every page, run before the tracker (public/rr.js): an address that carries the split's term
+ * from an earlier visit (a kept or shared /reserve?…&utm_term=ab-couples-page.p800) gets the price of now, as termNow()
+ * gives a booking: the visitor's price cookie and this build's setting, or no price. An ad's own utm_term is left alone.
+ */
+export const termScript = (test = testPrice()) =>
+  `(function(){var q=new URLSearchParams(location.search),t=q.get('utm_term');if(!t||t.indexOf('ab-'))return;` +
+  `var c=document.cookie.split('; '),n=t.replace(/\\.p\\d+$/,'')` +
+  (test ? `+(c.indexOf('aracuya_price=test')>=0?'.p${test}':c.indexOf('aracuya_price=base')>=0?'.p${base}':'')` : "") +
+  `;if(n!=t){q.set('utm_term',n);history.replaceState(history.state,'',location.pathname+'?'+q+location.hash)}})()`;
+
 /** 1 Room a night in an arm. */
 export const nightly = (arm: PriceArm, test = testPrice()) => tiersFor(arm, test).find((t) => t.rooms === 1)!.price;
 

@@ -431,6 +431,24 @@ async function draw(split, most = 80) {
   return { got, visits };
 }
 
+/**
+ * An address kept from an earlier visit (the landing's Reserve button carries the term): the page's own inline script,
+ * as served, is run on it the way a browser does before the tracker reads the address.
+ */
+async function oldAddress(who, cookie, term) {
+  caseName = `${who}, an address from an earlier visit`;
+  for (const page of ["/reserve", "/"]) {
+    const search = "?rooms=1&utm_term=ab-couples-page.p999";
+    const html = await (await app(page + search, { cookie })).text();
+    let now = page + search;
+    for (const [, js] of html.matchAll(/<script>(\(function\(\)\{var [mq]=[^<]*)<\/script>/g)) {
+      new Function("location", "document", "history", js)({ pathname: page, search, hash: "", replace() {} }, { cookie: cookie ?? "" }, { state: null, replaceState: (_s, _t, u) => (now = u) });
+    }
+    const got = new URLSearchParams(now.split("?")[1]).get("utm_term");
+    check(got === term, `tracker's price tag on ${page} (utm_term in the address)`, got ?? "none");
+  }
+}
+
 // ---------------------------------------------------------------------------
 
 let failed = "";
@@ -470,6 +488,10 @@ try {
     await visitor(who, v, 3, "Entire House", HOUSE);
   }
 
+  await oldAddress("arm test", test.cookie, `ab-couples-page.p${TEST}`);
+  await oldAddress("arm base", base.cookie, `ab-couples-page.p${BASE}`);
+  await oldAddress("no price cookie", undefined, "ab-couples-page");
+
   for (const [arm, price] of [["test", TEST], ["base", BASE]]) {
     const long = `meta-${"long-campaign-name-".repeat(8)}end`; // 160 characters before the tag
     await booked(`/booked page, Ref ends p${price} (arm ${arm})`, "page", `meta-jan.p${price}`, price, page);
@@ -493,6 +515,7 @@ try {
   await visitor("visitor still holding the test cookie", { cookie: test.cookie, term: "ab-couples-control" }, 1, "1 Room", BASE);
   await visitor("visitor still holding the base cookie", { cookie: base.cookie, term: "ab-couples-control" }, 1, "1 Room", BASE);
   await visitor("no price cookie", {}, 1, "1 Room", BASE);
+  await oldAddress("visitor still holding the test cookie", test.cookie, "ab-couples-page");
   await stopApp();
 
   // Phase 3: the test price changed. The visitors of the old price come back straight to the booking page.
@@ -501,6 +524,8 @@ try {
   await startApp("test-changed", { PRICE_TEST_GHS: String(NEXT) });
   await visitor(`visitor holding the test cookie of ${TEST}`, { cookie: test.cookie, term: `ab-couples-control.p${NEXT}` }, 1, "1 Room", NEXT);
   await visitor(`visitor holding the base cookie of ${TEST}`, { cookie: base.cookie, term: `ab-couples-control.p${BASE}` }, 1, "1 Room", BASE);
+  await oldAddress(`visitor holding the test cookie of ${TEST}`, test.cookie, `ab-couples-page.p${NEXT}`);
+  await oldAddress(`visitor holding the base cookie of ${TEST}`, base.cookie, `ab-couples-page.p${BASE}`);
   await stopApp();
 
   phase = "whole run";
