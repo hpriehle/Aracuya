@@ -64,7 +64,7 @@ export function waDigits(phone: string): string {
 }
 
 /**
- * The prefilled message of the booking card's WhatsApp links. `dates`: "Fri, Jan 8, 2027 to Sun, Jan 10, 2027", or "" before both are picked.
+ * The prefilled message of the booking card's WhatsApp links. `dates`: "Jan 8, 2027 to Jan 10, 2027", or "" before both are picked.
  * It ends on open lines the guest completes before sending, so the first message already says when and how many.
  */
 export function whatsappCardText(label: string, price: string, dates: string, adRef: string): string {

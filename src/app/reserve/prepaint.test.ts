@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 import { afterCard, beforeCard } from "./prepaint";
 
 // Its own import line, below the others: other open branches change the lines above.
-import { whatsappCardText } from "@/lib/booking/whatsapp";
+import { whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
 
 const prices = { 1: "GH₵700", 2: "GH₵1,350", 3: "GH₵2,000" };
 
 /** The card's WhatsApp link as BookingWidget builds it (getWhatsAppUrl, no dates, no ad). */
-const wa = (label: string, price: string) =>
-  `https://wa.me/233000?text=${encodeURIComponent(whatsappCardText(label, price, "", ""))}`;
+const wa = (label: string, price: string, ref = "") =>
+  `https://wa.me/233000?text=${encodeURIComponent(whatsappCardText(label, price, "", ref))}`;
 
 /** Runs both scripts on a card whose HTML shows 1 Room, as the static page does. */
-function run(search: string) {
+function run(search: string, cookie = "") {
   const pending = new Set<string>();
   const tabs: Record<string, { className: string; textContent: string }> = {
     1: { className: "on", textContent: "1 Room" },
@@ -26,6 +26,7 @@ function run(search: string) {
   const price = { textContent: prices[1] };
   const notice = { hidden: true };
   const document = {
+    cookie,
     documentElement: { classList: { add: (c: string) => pending.add(c), remove: (c: string) => pending.delete(c) } },
     querySelectorAll: (sel: string) => (sel === "[data-whatsapp-booking]" ? links : []),
     querySelector(sel: string) {
@@ -53,6 +54,14 @@ describe("/reserve before the first paint", () => {
   it("leaves the cheapest option for no, the same or a bad ?rooms=, and never stays hidden", () => {
     for (const s of ["", "?rooms=1", "?rooms=9", "?rooms=", '?rooms=2"]', "?rooms=constructor", "?rooms=__proto__"])
       expect(run(s)).toMatchObject({ on: "1", price: "GH₵700", href: wa("1 Room", "GH₵700"), stillHidden: false });
+  });
+  it("adds an ad guest's Ref line, as whatsappAdRef reads the cookie", () => {
+    const cookie = `aracuya_ref=abc; aracuya_utm=${encodeURIComponent("utm_source=meta&utm_campaign=Couples+Jan&fbclid=x")}`;
+    expect(whatsappAdRef(cookie)).toBe("meta-Couples Jan");
+    expect(run("", cookie).href).toBe(wa("1 Room", "GH₵700", "meta-Couples Jan"));
+    expect(run("?rooms=3", cookie)).toMatchObject({ on: "3", href: wa("Entire House", "GH₵2,000", "meta-Couples Jan"), stillHidden: false });
+    for (const bad of ["aracuya_utm=%E0%A4%A", "aracuya_utm=fbclid%3Dx", "aracuya_utm="])
+      expect(run("?rooms=2", bad)).toMatchObject({ on: "2", href: wa("2 Rooms", "GH₵1,350", whatsappAdRef(bad)), stillHidden: false });
   });
   it("shows the notice for ?payment=cancelled", () => {
     expect(run("?payment=cancelled&rooms=2")).toMatchObject({ on: "2", notice: true, stillHidden: false });

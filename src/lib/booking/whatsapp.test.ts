@@ -61,7 +61,7 @@ describe("whatsappCardText", () => {
     );
   });
   it("with dates: carries them and asks only for the guests", () => {
-    const dates = "Fri, Jan 8, 2027 to Sun, Jan 10, 2027";
+    const dates = "Jan 8, 2027 to Jan 10, 2027";
     expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "")).toBe(`Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: `);
     expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "meta-xmas")).toBe(
       `Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: \nRef: meta-xmas`
