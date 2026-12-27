@@ -417,7 +417,7 @@ async function visitor(who, v, rooms, label, nightly) {
  * total on the screen at all), the server would charge `nightly`. Card, Mobile Money and the WhatsApp request must each be
  * stopped with the new price named, and nothing may leave the app: no hold, no payment, no alert.
  */
-async function openTab(who, v, shownNightly, nightly) {
+async function openTab(who, v, shownNightly, nightly, tag) {
   const total = nightly * NIGHTS;
   const shownGhs = shownNightly && shownNightly * NIGHTS;
   const ways = [
@@ -440,7 +440,20 @@ async function openTab(who, v, shownNightly, nightly) {
   }
   caseName = `${who}, what the open page is told when it asks`;
   const now = await (await app("/api/booking/price", v)).json().catch(() => ({}));
-  check(now.price === nightly, "GET /api/booking/price (the page shows it before the guest can pay)", now.price ? ghs(now.price) : "no answer");
+  check(
+    now.price === nightly && now.tag === tag,
+    "GET /api/booking/price: the price and the WhatsApp Ref tag every open page takes over (booking card, /reserve headline, landing page)",
+    now.price ? `${ghs(now.price)}, tag "${now.tag}"` : "no answer"
+  );
+  // The landing page as it is served now: its price line and its WhatsApp link must say what the open page was just told.
+  const html = (await (await app("/stay/couples?ab=page", v)).text()).replace(/<!--.*?-->/g, "");
+  const line = /from\s*<strong[^>]*>(GH₵[\d,]+)\/night/.exec(html)?.[1];
+  const refs = [...html.matchAll(/href="(https:\/\/wa\.me\/[^"]+)"/g)]
+    .map((m) => decodeURIComponent(m[1].replace(/&amp;/g, "&")))
+    .filter((t) => t.includes("like to book"))
+    .map((t) => /\nRef: (.*)$/.exec(t)?.[1] ?? "");
+  check(line === ghs(nightly), "landing page /stay/couples: price line", line ?? "none found");
+  check(refs.length > 0 && refs.every((r) => r === tag), "landing page /stay/couples: Ref of its WhatsApp links", refs.length ? refs.map((r) => r || "no Ref").join(", ") : "no link found");
 }
 
 /** A WhatsApp booking entered by hand: on the owner's /booked page (the pasted message) or by POST /api/booked (site_ref). */
@@ -565,9 +578,9 @@ try {
   }
 
   // Open tabs: the screen shows one price, the visitor's price of now is another.
-  await openTab("tab opened before the visitor was drawn (shows today's price), now arm test", test, BASE, TEST);
-  await openTab("tab from before the site sent the total on the screen, now arm test", test, undefined, TEST);
-  await openTab("tab showing the test price, visitor in arm base", base, TEST, BASE);
+  await openTab("tab opened before the visitor was drawn (shows today's price), now arm test", test, BASE, TEST, `p${TEST}`);
+  await openTab("tab from before the site sent the total on the screen, now arm test", test, undefined, TEST, `p${TEST}`);
+  await openTab("tab showing the test price, visitor in arm base", base, TEST, BASE, `p${BASE}`);
 
   await underpaid("arm test", test, TEST);
   await underpaid("arm base", base, BASE);
@@ -600,7 +613,7 @@ try {
   await visitor("visitor still holding the base cookie", { cookie: base.cookie, term: "ab-couples-control" }, 1, "1 Room", BASE);
   await visitor("no price cookie", {}, 1, "1 Room", BASE);
   await oldAddress("visitor still holding the test cookie", test.cookie, "ab-couples-page");
-  await openTab(`tab left open while the test was switched off (shows ${TEST})`, { cookie: test.cookie }, TEST, BASE);
+  await openTab(`tab left open while the test was switched off (shows ${TEST})`, { cookie: test.cookie }, TEST, BASE, "");
   await stopApp();
 
   // Phase 3: the test price changed. The visitors of the old price come back straight to the booking page.
@@ -611,7 +624,7 @@ try {
   await visitor(`visitor holding the base cookie of ${TEST}`, { cookie: base.cookie, term: `ab-couples-control.p${BASE}` }, 1, "1 Room", BASE);
   await oldAddress(`visitor holding the test cookie of ${TEST}`, test.cookie, `ab-couples-page.p${NEXT}`);
   await oldAddress(`visitor holding the base cookie of ${TEST}`, base.cookie, `ab-couples-page.p${BASE}`);
-  await openTab(`tab left open while the price changed (shows ${TEST})`, { cookie: test.cookie }, TEST, NEXT);
+  await openTab(`tab left open while the price changed (shows ${TEST})`, { cookie: test.cookie }, TEST, NEXT, `p${NEXT}`);
   await stopApp();
 
   phase = "whole run";

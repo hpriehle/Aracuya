@@ -3,12 +3,14 @@
 import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { REF_MAX_AGE_SECONDS } from "@/lib/referral";
+import { usePriceTag } from "@/components/price/tiers";
 import { latestAdCookie, stayLinks } from "./links";
 
 const never = () => () => {};
 
 /** The page's two buttons: the booking flow for this room, and WhatsApp with the offer named. */
-export function StayCtas({ rooms, offer, priceTag = "" }: { rooms: number; offer: string; priceTag?: string }) {
+export function StayCtas({ rooms, offer }: { rooms: number; offer: string }) {
+  const priceTag = usePriceTag(); // follows the server's answer in an open tab (docs/price-test.md)
   // The server render has no query or cookie; the browser fills them in on hydration.
   const search = useSyncExternalStore(never, () => window.location.search, () => "");
   const cookies = useSyncExternalStore(never, () => document.cookie, () => "");

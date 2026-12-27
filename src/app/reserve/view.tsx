@@ -2,7 +2,7 @@ import { MetaEvent } from "@/lib/meta/pixel";
 import Image from "next/image";
 import { afterCard, armCheck, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 import { BookingWidget } from "@/components/ui/BookingWidget";
-import { TiersProvider } from "@/components/price/tiers";
+import { TierPrice, TiersProvider } from "@/components/price/tiers";
 import { nightly, priceTag, testPrice, tiersFor, type PriceArm } from "@/lib/ab/price";
 import { abTagScript } from "@/lib/ab/split";
 
@@ -14,6 +14,8 @@ import { abTagScript } from "@/lib/ab/split";
 export function ReserveView({ arm, inTest }: { arm: PriceArm; inTest: boolean }) {
   const tiers = tiersFor(arm);
   return (
+    // Around the whole page: the "from" line follows the visitor's price of now as the card does, also in a tab left open.
+    <TiersProvider value={tiers} tag={inTest && testPrice() ? `p${nightly(arm)}` : ""}>
     <section className="relative min-h-dvh w-full bg-black">
       {/* First, before anything with a price can be seen or pressed. */}
       {testPrice() && <script dangerouslySetInnerHTML={{ __html: armCheck(inTest ? arm : "") }} />}
@@ -40,7 +42,7 @@ export function ReserveView({ arm, inTest }: { arm: PriceArm; inTest: boolean })
           <p className="mt-1 font-body text-small text-cream/80">
             Beyin, near Nzulezu · from{" "}
             <strong className="font-medium text-cream">
-              GH₵{Math.min(...tiers.map((t) => t.price)).toLocaleString("en-US")} a night
+              <TierPrice /> a night
             </strong>
           </p>
         </div>
@@ -59,9 +61,7 @@ export function ReserveView({ arm, inTest }: { arm: PriceArm; inTest: boolean })
             <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
           </noscript>
           <script dangerouslySetInnerHTML={{ __html: beforeCard }} />
-          <TiersProvider value={tiers} tag={inTest && testPrice() ? `p${nightly(arm)}` : ""}>
-            <BookingWidget variant="dark" fromUrl />
-          </TiersProvider>
+          <BookingWidget variant="dark" fromUrl />
           <script
             dangerouslySetInnerHTML={{
               __html: afterCard(Object.fromEntries(tiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`]))),
@@ -70,5 +70,6 @@ export function ReserveView({ arm, inTest }: { arm: PriceArm; inTest: boolean })
         </div>
       </div>
     </section>
+    </TiersProvider>
   );
 }

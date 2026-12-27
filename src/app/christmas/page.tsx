@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
 import { VisitorPrices, visitorArm } from "@/components/price/VisitorPrices";
+import { TierPrice } from "@/components/price/tiers";
 import { tiersFor } from "@/lib/ab/price";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { ContactCTA } from "@/components/sections/home/ContactCTA";
@@ -37,7 +38,6 @@ export const metadata: Metadata = {
 };
 
 const property = rooms[0];
-const ghs = (n: number) => `GH₵${n.toLocaleString("en-US")}`;
 
 const reasons: { title: string; body: React.ReactNode }[] = [
   {
@@ -65,7 +65,8 @@ const reasons: { title: string; body: React.ReactNode }[] = [
 export default async function ChristmasPage() {
   const tiers = tiersFor(await visitorArm());
   return (
-    <>
+    // One provider for the rate list and the calendar: both follow the visitor's price of now, also in a tab left open.
+    <VisitorPrices>
       <section className="pt-40 pb-16 md:pt-48 md:pb-20">
         <Container>
           <div className="mx-auto max-w-3xl text-center">
@@ -111,7 +112,7 @@ export default async function ChristmasPage() {
                         Up to {t.rooms * property.occupancy} guests
                       </span>
                     </dt>
-                    <dd className="font-heading text-h4 font-light">{ghs(t.price)}</dd>
+                    <dd className="font-heading text-h4 font-light"><TierPrice rooms={t.rooms} /></dd>
                   </div>
                 ))}
               </dl>
@@ -144,9 +145,7 @@ export default async function ChristmasPage() {
               The calendar shows live availability. Pick your nights between 20
               December and 3 January, {PAY_TEXT.calendar}
             </p>
-            <VisitorPrices>
-              <BookingWidget variant="light" initialMonth="2026-12" />
-            </VisitorPrices>
+            <BookingWidget variant="light" initialMonth="2026-12" />
           </div>
         </Container>
       </section>
@@ -188,6 +187,6 @@ export default async function ChristmasPage() {
       </section>
 
       <ContactCTA />
-    </>
+    </VisitorPrices>
   );
 }

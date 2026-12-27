@@ -5,7 +5,8 @@ import { MetaEvent } from "@/lib/meta/pixel";
 import { Price } from "@/components/landing/Price";
 import { StayCtas } from "@/components/landing/StayCtas";
 import { rooms } from "@/data/rooms";
-import { visitorArm, visitorPriceTag } from "@/components/price/VisitorPrices";
+import { VisitorPrices, visitorArm } from "@/components/price/VisitorPrices";
+import { TierPrice } from "@/components/price/tiers";
 import { priceTag, tiersFor } from "@/lib/ab/price";
 import { abTagScript } from "@/lib/ab/split";
 
@@ -138,12 +139,12 @@ export default async function StayPage({ params }: Props) {
   const a = audiences[audience];
   if (!a) notFound();
   const arm = await visitorArm();
-  const tag = await visitorPriceTag();
   const tier = tiersFor(arm).find((t) => t.rooms === a.rooms)!;
   const label = "font-body text-xs font-medium uppercase tracking-[0.2em] text-green";
 
   return (
-    <>
+    // The price line and the WhatsApp buttons follow the visitor's price of now, also in a tab left open.
+    <VisitorPrices>
       <MetaEvent name="ViewContent" params={{ content_name: `Stay ${audience}`, content_type: "hotel" }} />
       <script dangerouslySetInnerHTML={{ __html: abTagScript("page", priceTag(arm)) }} />
 
@@ -168,10 +169,10 @@ export default async function StayPage({ params }: Props) {
       <section className="px-5 pt-6 pb-14 text-center md:pt-10 md:pb-20">
         <p className="font-body text-body text-gray">
           {tier.label} from{" "}
-          <strong className="font-heading text-h3 font-light text-green"><Price ghs={tier.price} />/night</strong>
+          <strong className="font-heading text-h3 font-light text-green"><TierPrice rooms={a.rooms} switched />/night</strong>
         </p>
         <div className="mt-4">
-          <StayCtas rooms={a.rooms} offer={a.offer} priceTag={tag} />
+          <StayCtas rooms={a.rooms} offer={a.offer} />
         </div>
       </section>
 
@@ -203,10 +204,10 @@ export default async function StayPage({ params }: Props) {
             ))}
           </div>
           <div className="mt-12">
-            <StayCtas rooms={a.rooms} offer={a.offer} priceTag={tag} />
+            <StayCtas rooms={a.rooms} offer={a.offer} />
           </div>
         </div>
       </section>
-    </>
+    </VisitorPrices>
   );
 }

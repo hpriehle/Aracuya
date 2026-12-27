@@ -9,7 +9,7 @@ import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { refWithPrice, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
-import { usePriceRecheck, usePriceTag } from "@/components/price/tiers";
+import { usePriceRecheck, usePriceStale, usePriceTag } from "@/components/price/tiers";
 import { trackMeta } from "@/lib/meta/pixel";
 
 interface BookingCheckoutProps {
@@ -66,6 +66,7 @@ export function BookingCheckout({
   const totalGhs = tier.price * nights;
   // The price can change under an open form (docs/price-test.md, "A tab left open"): nothing is sent until the guest has confirmed the new one.
   const recheck = usePriceRecheck();
+  const priceStale = usePriceStale();
   const [agreed, setAgreed] = useState(tier.price);
   const priceChanged = agreed !== tier.price;
   const approxUsd = Math.ceil(totalGhs / rate);
@@ -142,6 +143,11 @@ export function BookingCheckout({
     }
     if (onWhatsApp) {
       if (website) return;
+      // WhatsApp opens in this very tap, before the server can refuse: a price cookie that changed since the price was asked stops it here.
+      if (priceStale()) {
+        recheck().then(() => setError("We checked the price again. Please tap the button once more."));
+        return;
+      }
       const lead = { rooms: tier.rooms, checkIn, checkOut, name, email, phone };
       // The browser pixel and the server (CAPI) send the same event_id, so Meta counts the Lead once.
       const eventId = `LEAD-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
@@ -365,7 +371,7 @@ export function BookingCheckout({
             The price has changed: {tier.label} is now {formatGhs(tier.price)} a night, not {formatGhs(agreed)}. Your total is{" "}
             <strong>{formatGhs(totalGhs)}</strong> for {nights} night{nights === 1 ? "" : "s"}.
           </p>
-          <button type="button" onClick={() => setAgreed(tier.price)} className={cn("mt-2 font-medium underline", isDark ? "text-cream" : "text-green")}>
+          <button type="button" onClick={() => (setAgreed(tier.price), setError(""))} className={cn("mt-2 font-medium underline", isDark ? "text-cream" : "text-green")}>
             OK, continue at {formatGhs(totalGhs)}
           </button>
         </div>
