@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latestAdCookie, stayLinks } from "./links";
+import { latestAdCookie, stayLinks, stayRefScript } from "./links";
 
 describe("stayLinks", () => {
   it("carries the room and the ad's UTMs into /reserve, and the Ref line into WhatsApp", () => {
@@ -32,5 +32,39 @@ describe("stayLinks", () => {
     const l = stayLinks(1, "1 Room", "", "");
     expect(l.book).toBe("/reserve?rooms=1");
     expect(decodeURIComponent(l.whatsapp)).not.toContain("Ref:");
+  });
+});
+
+describe("stayRefScript (the WhatsApp buttons before the page's JavaScript)", () => {
+  /** The prerendered buttons (no query, no cookie), after the script ran once per pair of buttons. */
+  function run(search: string, cookie: string) {
+    const links = [0, 1].map(() => {
+      let href = stayLinks(1, "the couples stay", "", "").whatsapp;
+      return { getAttribute: () => href, setAttribute: (_: string, v: string) => void (href = v) };
+    });
+    const document = { cookie, querySelectorAll: (sel: string) => (sel === "[data-whatsapp-stay]" ? links : []) };
+    for (let i = 0; i < 2; i++) new Function("document", "location", stayRefScript)(document, { search });
+    return links.map((l) => l.getAttribute());
+  }
+  const utm = (v: string) => `aracuya_ref=abc; aracuya_utm=${encodeURIComponent(v)}`;
+
+  it("gives the same link as stayLinks does after hydration, with one Ref line or none", () => {
+    for (const [search, cookie] of [
+      ["?utm_source=meta&utm_content=x&ref=meta-test", ""],
+      ["?utm_source=meta&utm_campaign=Couples+Jan", utm("utm_source=google&utm_campaign=old")], // the newest ad wins
+      ["?utm_term=ab-couples-page", utm("utm_source=meta&utm_campaign=jan")], // our own arm tag is not an ad
+      ["", utm("utm_source=meta&utm_campaign=jan&fbclid=x")],
+      ["?fbclid=x", utm("utm_source=meta")], // an ad with no source: no line, as stayLinks
+      ["?utm_source=%01", utm("utm_source=meta")],
+      ["", ""],
+      ["?ref=partner", "aracuya_ref=abc"],
+      ["", "aracuya_utm=%E0%A4%A"], // malformed cookie
+      ["", "aracuya_utm="],
+    ]) {
+      const want = stayLinks(1, "the couples stay", search, cookie).whatsapp;
+      expect(run(search, cookie), `${search} | ${cookie}`).toEqual([want, want]);
+    }
+    expect(decodeURIComponent(run("?utm_source=meta", "")[0]).match(/Ref: /g)).toHaveLength(1);
+    expect(decodeURIComponent(run("", "")[0])).not.toContain("Ref:");
   });
 });

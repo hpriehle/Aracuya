@@ -28,6 +28,7 @@ export function StayCtas({ rooms, offer }: { rooms: number; offer: string }) {
       </Link>
       <a
         href={links.whatsapp}
+        data-whatsapp-stay
         target="_blank"
         rel="noopener noreferrer"
         className={`${button} mt-3 border border-green text-green hover:bg-green hover:text-white`}

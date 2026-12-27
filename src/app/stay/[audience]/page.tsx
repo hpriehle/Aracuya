@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { MetaEvent } from "@/lib/meta/pixel";
 import { Price } from "@/components/landing/Price";
 import { StayCtas } from "@/components/landing/StayCtas";
+import { stayRefScript } from "@/components/landing/links";
 import { rooms } from "@/data/rooms";
 import { abTagScript } from "@/lib/ab/split";
 
@@ -168,6 +169,7 @@ export default async function StayPage({ params }: Props) {
         </p>
         <div className="mt-4">
           <StayCtas rooms={a.rooms} offer={a.offer} />
+          <script dangerouslySetInnerHTML={{ __html: stayRefScript }} />
         </div>
       </section>
 
@@ -200,6 +202,7 @@ export default async function StayPage({ params }: Props) {
           </div>
           <div className="mt-12">
             <StayCtas rooms={a.rooms} offer={a.offer} />
+            <script dangerouslySetInnerHTML={{ __html: stayRefScript }} />
           </div>
         </div>
       </section>
