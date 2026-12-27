@@ -224,6 +224,7 @@ const stay = () => {
 // Checks: one line per record.
 
 const lines = [];
+const ghlReceived = []; // per site booking: everything GHL was sent, the input of the guest's email
 let phase = "";
 let caseName = "";
 let caseChecks = [];
@@ -283,6 +284,17 @@ function bookingRecords(records, bookingId, total, term) {
   if (term) check(p.utm_term === term, "booking's price tag (calendar event utm_term)", p.utm_term ?? "none");
   const fields = sent(records, "services.leadconnectorhq.com", "/contacts/upsert").map((r) => r.body.customFields.find((f) => f.id === "booking_total")?.field_value);
   check(fields.length === 2 && fields.every((f) => f === ghs(total)), "guest's confirmation (GHL contact's booking total, started and confirmed)", fields.join(", ") || "not sent");
+  // The guest's email is written by a GHL workflow that starts when this tag is added; its wording lives in GHL.
+  // Whatever field it prints, GHL holds no other amount for this guest: every GH₵ in all it was sent is checked.
+  const toGhl = records.filter((r) => r.host === "services.leadconnectorhq.com" && r.method !== "GET");
+  const trigger = toGhl.some((r) => r.method === "POST" && r.path.endsWith("/tags") && r.body.tags.includes("website booking confirmed"));
+  const held = amountsIn(JSON.stringify(toGhl));
+  check(
+    trigger && held.length === 1 && held[0] === ghs(total),
+    "guest's email (all GHL is sent for it, and the tag that starts GHL's confirmation email)",
+    `${held.join(", ") || "no amount"}, tag "website booking confirmed" ${trigger ? "added" : "NOT added"}`
+  );
+  ghlReceived.push({ phase, case: caseName, expectedTotal: ghs(total), sentToGhlInOrder: toGhl.map(({ method, path: to, body }) => ({ method, path: to, body })) });
   textRecord("owner alert (Siteboard inbox)", sent(records, "hub.clntacq.com")[0]?.body.message, total, `Total: ${ghs(total)}`);
   const mail = sent(records, "api.resend.com")[0]?.body;
   textRecord("owner email (backup)", mail && `${mail.subject}\n${mail.text}`, total, `Total: ${ghs(total)}`);
@@ -500,6 +512,7 @@ const verdict = failed
     : fails
       ? `${fails} of ${lines.length} records FAILED.`
       : `All ${lines.length} records PASS.`;
+fs.writeFileSync(path.join(out, "guest-email-what-ghl-receives.json"), JSON.stringify(ghlReceived, null, 2));
 fs.writeFileSync(path.join(out, "summary.txt"), `${lines.join("\n")}\n\n${verdict}\n`);
 console.log(`\n${verdict}\nWhat the app sent, one file per booking: ${out}`);
 process.exit(failed || skipBuild || fails ? 1 : 0);
