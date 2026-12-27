@@ -52,6 +52,9 @@ function formatDateFull(dateStr: string): string {
   });
 }
 
+const PAYMENT_CANCELLED =
+  "Payment wasn't completed, so nothing was charged and your dates were released. If you have any issues, send us a message on WhatsApp.";
+
 const urlParam = (key: string) => new URLSearchParams(window.location.search).get(key);
 
 export function BookingWidget({ variant = "light", fromUrl = false, initialMonth }: BookingWidgetProps) {
@@ -125,7 +128,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   useEffect(() => {
     if (!fromUrl || urlParam("payment") !== "cancelled") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the static page can't know the URL
-    setNotice("Payment wasn't completed, so nothing was charged and your dates were released. If you have any issues, send us a message on WhatsApp.");
+    setNotice(PAYMENT_CANCELLED);
     const params = new URLSearchParams(window.location.search);
     params.delete("payment");
     const query = params.toString();
@@ -224,15 +227,19 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
 
   return (
     <div ref={cardRef} className={cn(shell, "cursor-pointer")} onClick={openFromCard}>
-      {notice && (
+      {/* fromUrl: the cancelled-payment notice is in the HTML, hidden, for the pre-paint script of /reserve (prepaint.ts). */}
+      {(notice || fromUrl) && (
         <p
           role="status"
+          data-payment-notice
+          hidden={!notice}
+          suppressHydrationWarning
           className={cn(
             "mb-6 rounded border px-3 py-2 font-body text-xs",
             isDark ? "border-white/15 text-cream/80" : "border-gray-light text-gray"
           )}
         >
-          {notice}
+          {notice || PAYMENT_CANCELLED}
         </p>
       )}
 
@@ -253,6 +260,10 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
             return (
             <button
               key={t.rooms}
+              // For the pre-paint script of /reserve (prepaint.ts), which may have set the option before React.
+              data-tier-rooms={t.rooms}
+              data-tier-selected={selectedTier === i || undefined}
+              suppressHydrationWarning
               onClick={() => setSelectedTier(i)}
               disabled={!fits}
               title={fits ? undefined : "Not available for these dates"}
@@ -279,6 +290,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
 
         <p className="mt-3">
           <span
+            data-tier-price
+            suppressHydrationWarning
             className={cn(
               "font-heading text-h3 font-light",
               isDark ? "text-cream" : "text-green"

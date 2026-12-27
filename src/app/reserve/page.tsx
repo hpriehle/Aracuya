@@ -3,6 +3,7 @@ import { Metadata } from "next";
 import Image from "next/image";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { rooms } from "@/data/rooms";
+import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 
 export const metadata: Metadata = {
   title: "Reserve",
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
 
 // Nothing of the request (its query, its cookies) is read here, so this page is built once and served from the CDN.
 // Reading the query sent every visit to the server function, which takes about 5 s to start after a few quiet minutes.
-// The booking card reads ?rooms= and ?payment= in the browser instead.
+// The booking card reads ?rooms= and ?payment= in the browser instead; ./prepaint.ts shows them before the first paint.
 export default function ReservePage() {
   return (
     <section className="relative min-h-dvh w-full bg-black">
@@ -74,7 +75,17 @@ export default function ReservePage() {
       />
       <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
+          <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
+          <noscript>
+            <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
+          </noscript>
+          <script dangerouslySetInnerHTML={{ __html: beforeCard }} />
           <BookingWidget variant="dark" fromUrl />
+          <script
+            dangerouslySetInnerHTML={{
+              __html: afterCard(Object.fromEntries(rooms[0].pricingTiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`]))),
+            }}
+          />
         </div>
       </div>
     </section>
