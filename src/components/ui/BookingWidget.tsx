@@ -12,12 +12,12 @@ import { BookingHelp } from "@/components/ui/BookingHelp";
 
 interface BookingWidgetProps {
   variant?: "light" | "dark";
-  /** The guest just came back from Stripe without paying. */
-  paymentCancelled?: boolean;
+  /** /reserve: ?rooms=N picks the option the page opens on (pricingTiers[].rooms; anything else: the cheapest),
+   *  and ?payment=cancelled says the guest just came back from Stripe without paying. Read in the browser,
+   *  so the page itself can be a static one. */
+  fromUrl?: boolean;
   /** Month the calendar opens on, as "YYYY-MM". Defaults to the current month. */
   initialMonth?: string;
-  /** Option the page opens on, as its room count (pricingTiers[].rooms). Anything else: the cheapest. */
-  initialRooms?: number;
 }
 
 // The guest form (and its phone-number library) loads when it is opened, not with the first screen.
@@ -52,8 +52,13 @@ function formatDateFull(dateStr: string): string {
   });
 }
 
-export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth, initialRooms }: BookingWidgetProps) {
-  const [selectedTier, setSelectedTier] = useState(() => startingTier(initialRooms));
+const urlParam = (key: string) => new URLSearchParams(window.location.search).get(key);
+
+export function BookingWidget({ variant = "light", fromUrl = false, initialMonth }: BookingWidgetProps) {
+  const urlRooms = useSyncExternalStore(noSubscribe, () => (fromUrl ? urlParam("rooms") : null), () => null);
+  // The guest's own tap wins over the URL.
+  const [pickedTier, setSelectedTier] = useState<number | null>(null);
+  const selectedTier = pickedTier ?? startingTier(Number(urlRooms));
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -112,22 +117,20 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   }, [checkIn, checkOut, nights]);
 
   // Coming back from Stripe without paying (see /api/booking/cancel).
-  const [notice, setNotice] = useState(
-    paymentCancelled
-      ? "Payment wasn't completed, so nothing was charged and your dates were released. If you have any issues, send us a message on WhatsApp."
-      : ""
-  );
+  const [notice, setNotice] = useState("");
   const stayNights = checkIn && checkOut ? eachNight(checkIn, checkOut).length : 0;
   const canReserve = stayNights > 0 && tierFits(tier.rooms);
 
   // Drop ?payment=cancelled so a refresh doesn't show the notice again.
   useEffect(() => {
-    if (!paymentCancelled) return;
+    if (!fromUrl || urlParam("payment") !== "cancelled") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the static page can't know the URL
+    setNotice("Payment wasn't completed, so nothing was charged and your dates were released. If you have any issues, send us a message on WhatsApp.");
     const params = new URLSearchParams(window.location.search);
     params.delete("payment");
     const query = params.toString();
     window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
-  }, [paymentCancelled]);
+  }, [fromUrl]);
 
   // The calendar and the guest form open below the fold on a phone: visitors tapped "Select dates"
   // again and again, or left the form after seeing only its middle. Bring each to the top.

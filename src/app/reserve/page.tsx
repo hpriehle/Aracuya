@@ -33,13 +33,9 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function ReservePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ payment?: string; rooms?: string }>;
-}) {
-  const { payment, rooms: roomsParam } = await searchParams;
-
+// No searchParams here: reading them makes every visit wait for the server function, 3-7 s after a quiet spell.
+// The booking card reads ?rooms= and ?payment= in the browser, so this page is built once and served from the CDN.
+export default function ReservePage() {
   return (
     <section className="relative min-h-dvh w-full bg-black">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
@@ -77,7 +73,7 @@ export default async function ReservePage({
       />
       <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
-          <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} initialRooms={Number(roomsParam)} />
+          <BookingWidget variant="dark" fromUrl />
         </div>
       </div>
     </section>
