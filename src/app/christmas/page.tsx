@@ -3,6 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
+import { VisitorPrices, visitorArm } from "@/components/price/VisitorPrices";
+import { tiersFor } from "@/lib/ab/price";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { ContactCTA } from "@/components/sections/home/ContactCTA";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
@@ -59,7 +61,8 @@ const reasons: { title: string; body: React.ReactNode }[] = [
   },
 ];
 
-export default function ChristmasPage() {
+export default async function ChristmasPage() {
+  const tiers = tiersFor(await visitorArm());
   return (
     <>
       <section className="pt-40 pb-16 md:pt-48 md:pb-20">
@@ -99,7 +102,7 @@ export default function ChristmasPage() {
                 Rates a night
               </span>
               <dl className="mt-4 divide-y divide-cream/15">
-                {property.pricingTiers.map((t) => (
+                {tiers.map((t) => (
                   <div key={t.rooms} className="flex items-baseline justify-between gap-6 py-3">
                     <dt className="font-body text-body font-light text-cream/80">
                       {t.rooms === property.totalRooms ? "Whole villa" : t.label}
@@ -140,7 +143,9 @@ export default function ChristmasPage() {
               The calendar shows live availability. Pick your nights between 20
               December and 3 January, then pay by card to book.
             </p>
-            <BookingWidget variant="light" initialMonth="2026-12" />
+            <VisitorPrices>
+              <BookingWidget variant="light" initialMonth="2026-12" />
+            </VisitorPrices>
           </div>
         </Container>
       </section>

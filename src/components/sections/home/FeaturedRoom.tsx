@@ -7,11 +7,13 @@ import { FadeIn } from "@/components/animation/FadeIn";
 import { Button } from "@/components/ui/Button";
 import { rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
+import { useTiers } from "@/components/price/tiers";
 
 const room = rooms[0];
 
 export function FeaturedRoom() {
   const { formatPrice } = useCurrency();
+  const tiers = useTiers();
 
   return (
     <section className="py-24 md:py-32">
@@ -40,7 +42,7 @@ export function FeaturedRoom() {
               <div className="mt-6 flex items-baseline justify-center gap-1">
                 <span className="font-body text-small text-gray">From</span>
                 <span className="font-heading text-h2 font-light text-green">
-                  {formatPrice(Math.min(...room.pricingTiers.map((t) => t.price)))}
+                  {formatPrice(Math.min(...tiers.map((t) => t.price)))}
                 </span>
                 <span className="font-body text-small text-gray">/ night</span>
               </div>
@@ -48,7 +50,7 @@ export function FeaturedRoom() {
 
             <FadeIn delay={0.2}>
               <div className="mt-6 grid grid-cols-3 gap-4">
-                {room.pricingTiers.map((tier) => (
+                {tiers.map((tier) => (
                   <div
                     key={tier.rooms}
                     className="border border-gray-light px-3 py-3 text-center"

@@ -7,6 +7,7 @@ import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/avail
 import { whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
+import { useTiers } from "@/components/price/tiers";
 import { Calendar } from "@/components/ui/Calendar";
 import { BookingHelp } from "@/components/ui/BookingHelp";
 
@@ -63,7 +64,8 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const calendarRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const tier = property.pricingTiers[selectedTier];
+  const tiers = useTiers(); // same order as property.pricingTiers: only the 1 Room price can differ
+  const tier = tiers[selectedTier];
 
   const handleAvailability = useCallback((loaded: Record<string, number>) => {
     setNights((prev) => ({ ...prev, ...loaded }));
@@ -245,7 +247,7 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
         </span>
 
         <div className="mt-3 flex gap-4 sm:gap-6">
-          {property.pricingTiers.map((t, i) => {
+          {tiers.map((t, i) => {
             const fits = tierFits(t.rooms);
             return (
             <button

@@ -7,6 +7,7 @@
 // Body: { rooms, checkIn, checkOut, eventId, currency? (IC), name, email, phone, guests (LEAD) }
 
 import { NextRequest, NextResponse } from "next/server";
+import { PRICE_COOKIE, priceArm } from "@/lib/ab/price";
 import { QuoteError, getGhsPerUsd, ghsToUsdCents, quote } from "@/lib/booking/pricing";
 import { metaBrowserProps, sendMetaEvent } from "@/lib/meta/capi";
 import { siteOrigin } from "@/lib/booking/origin";
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest) {
 
   try {
     // The value comes from the server's own price, not from the browser.
-    const q = quote(body.rooms, body.checkIn, body.checkOut);
+    const q = quote(body.rooms, body.checkIn, body.checkOut, priceArm(request.cookies.get(PRICE_COOKIE)?.value, request.headers.get("user-agent")));
     const booking = {
       ...metaBrowserProps(request),
       metaUrl: `${siteOrigin(request)}/reserve`,

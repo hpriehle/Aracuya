@@ -1,0 +1,40 @@
+// Price test (docs/price-test.md): a visitor who lands on /stay/<audience> is put in price arm
+// "base" (today's 1 Room price) or "test" (PRICE_TEST_GHS a night), one draw for the whole site.
+// Edge-safe (used by src/proxy.ts): no Node imports here.
+
+import { rooms } from "@/data/rooms";
+import type { PricingTier } from "@/types/room";
+import { isBot } from "./split";
+
+export type PriceArm = "base" | "test";
+
+/** One cookie for the whole site, value = the arm, kept 30 days from the first landing. */
+export const PRICE_COOKIE = "aracuya_price";
+
+const tiers = rooms[0].pricingTiers;
+const base = tiers.find((t) => t.rooms === 1)!.price;
+const twoRooms = tiers.find((t) => t.rooms === 2)!.price;
+
+/**
+ * The setting: PRICE_TEST_GHS = the 1 Room price a night of the test arm, in whole GH₵.
+ * Unset, empty, today's price, or not a whole number from half of today's price to just under
+ * the 2 Rooms price: null, the test is off.
+ */
+export function testPrice(env = process.env.PRICE_TEST_GHS): number | null {
+  const n = /^\d+$/.test(env?.trim() ?? "") ? Number(env) : NaN;
+  return n >= base / 2 && n < twoRooms && n !== base ? n : null;
+}
+
+/** The arm a request is charged and shown: "test" only with the test on, the arm's cookie, and a browser. */
+export const priceArm = (cookie: string | undefined, ua: string | null, test = testPrice()): PriceArm =>
+  test && cookie === "test" && !isBot(ua) ? "test" : "base";
+
+/** The prices of an arm: only 1 Room differs. */
+export const tiersFor = (arm: PriceArm, test = testPrice()): PricingTier[] =>
+  arm === "test" && test ? tiers.map((t) => (t.rooms === 1 ? { ...t, price: test } : t)) : tiers;
+
+/** For abTagScript (split.ts): the two prices and the one this page shows; null with the test off. */
+export const priceTag = (shown: PriceArm, test = testPrice()) => (test ? { base, test, shown } : null);
+
+/** 1 Room a night in an arm. */
+export const nightly = (arm: PriceArm, test = testPrice()) => tiersFor(arm, test).find((t) => t.rooms === 1)!.price;

@@ -5,6 +5,8 @@ import { MetaEvent } from "@/lib/meta/pixel";
 import { Price } from "@/components/landing/Price";
 import { StayCtas } from "@/components/landing/StayCtas";
 import { rooms } from "@/data/rooms";
+import { visitorArm } from "@/components/price/VisitorPrices";
+import { priceTag, tiersFor } from "@/lib/ab/price";
 import { abTagScript } from "@/lib/ab/split";
 
 // One page per Meta ad set (the ad's utm_content): /stay/couples, /stay/groups, /stay/weekend.
@@ -135,13 +137,14 @@ export default async function StayPage({ params }: Props) {
   const { audience } = await params;
   const a = audiences[audience];
   if (!a) notFound();
-  const tier = property.pricingTiers.find((t) => t.rooms === a.rooms)!;
+  const arm = await visitorArm();
+  const tier = tiersFor(arm).find((t) => t.rooms === a.rooms)!;
   const label = "font-body text-xs font-medium uppercase tracking-[0.2em] text-green";
 
   return (
     <>
       <MetaEvent name="ViewContent" params={{ content_name: `Stay ${audience}`, content_type: "hotel" }} />
-      <script dangerouslySetInnerHTML={{ __html: abTagScript("page") }} />
+      <script dangerouslySetInnerHTML={{ __html: abTagScript("page", priceTag(arm)) }} />
 
       {/* Cold ad clicks land here: short on phones so both buttons are on the first screen of an in-app browser. */}
       <section className="relative h-[44vh] min-h-[300px] w-full bg-black md:h-[70vh]">

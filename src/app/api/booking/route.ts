@@ -29,6 +29,7 @@ import {
   releaseHold,
   type BookingDetails,
 } from "@/lib/booking/calendar";
+import { PRICE_COOKIE, priceArm } from "@/lib/ab/price";
 import { QuoteError, ghsToUsdCents, getGhsPerUsd, quote, type Quote } from "@/lib/booking/pricing";
 import {
   CHECKOUT_MINUTES,
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
   // Price (server-side only)
   let q: Quote;
   try {
-    q = quote(body.rooms, body.checkIn, body.checkOut);
+    q = quote(body.rooms, body.checkIn, body.checkOut, priceArm(request.cookies.get(PRICE_COOKIE)?.value, request.headers.get("user-agent")));
   } catch (err) {
     if (err instanceof QuoteError) return fail(400, err.message);
     throw err;
