@@ -91,3 +91,21 @@ The rows with an empty audience are the totals per price.
 | on WhatsApp, entered on `/booked` | `whatsapp.p800` | the calendar event ("Price test: whatsapp.p800" in its description) and the owner alert in the Siteboard inbox |
 
 The calendar holds all three kinds: search the Aracuya Villas Google Calendar for `p800` and for `p700` (by-hand bookings match through their description, where the `Ref:` and "Price test:" lines are) and count the confirmed bookings in the test's dates. A by-hand booking entered without the guest's message has no price on it: paste the message. A price sells better when its **bookings × price per view** is higher, not only its booking rate.
+
+## The proof: every record carries the price the visitor saw
+
+Run it before the test is switched on, and again after any change to the booking code (about 4 minutes):
+
+```
+node scripts/price-proof/run.mjs          # test price 800
+node scripts/price-proof/run.mjs 850      # another test price
+```
+
+It builds and starts the real app twice on this machine (with `PRICE_TEST_GHS`, then without), books 1 Room, 2 Rooms and the Entire House for 2 nights through the real routes (`/api/booking` by card and by Mobile Money, `/api/stripe/webhook`, `/api/booking/status`, `/api/booking/lead`, `/booked`, `/api/booked`), and prints one `PASS` / `FAIL` line per record with the amount found in it. It ends with `All … records PASS.` and exit code 0, or with the number of failed records and exit code 1.
+
+- **The visitors:** the test arm and the base arm (holding the cookies the site's own draw on `/stay/couples` gave them), no price cookie, a tampered cookie, a crawler holding the test cookie; then the test cookie with the setting removed.
+- **The records:** the Stripe Checkout amount, the Mobile Money request to MTN, the booking record and the calendar event, the booking's `utm_term`, the GHL contact's booking total (the guest's confirmation is written from it in GHL), the owner alert to Siteboard, the backup owner email, the Abeiku referral report (card bookings only: a Mobile Money booking sends none), Meta's Purchase and Lead value, and the booking saved from `/booked` and from `POST /api/booked` for a `Ref` that ends `p800` / `p700` (plain, with spaces, longer than 100 characters, and the price alone).
+- **Nothing real is touched.** Only the network edge is replaced: `scripts/price-proof/offline.cjs` sends every outgoing call of the app to a stand-in inside `run.mjs` (Google Calendar, MTN, Stripe, GHL, Siteboard, Resend, Abeiku, Meta, the exchange rate, fixed at 12.5 GHS per USD) and refuses a connection to any other machine. The app runs on dummy settings only; the command refuses to start when the shell holds a setting for one of those services or the project folder holds a `.env` file. The build itself fetches the Google fonts, nothing else.
+- **What the app sent** is left in `scripts/price-proof/out/` (not committed): `summary.txt`, and one file per booking with the request bodies the app sent out and the calendar event as saved. No keys are written there.
+- The stand-in Siteboard keeps each owner alert and then refuses it, so the app also sends its backup email and both are seen.
+- The amount of a `/booked` booking is what the manager's page fills in: nights × the price its own pattern reads from the pasted message (the pattern is taken from the served page). The page's script itself runs in a browser and is not run here.
