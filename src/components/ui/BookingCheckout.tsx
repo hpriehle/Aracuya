@@ -25,28 +25,18 @@ type Method = "card" | "momo";
 
 const property = rooms[0];
 /**
- * The one switch for the Mobile Money option, set at build time.
- * Unset or "off": the guest continues on WhatsApp and the manager books by hand
- * (until Paystack is live). "sandbox"/"live": MTN MoMo charged on the site.
+ * The one switch for the Mobile Money option. next.config.ts sets it at build time
+ * from PAYSTACK_SECRET_KEY. No key: the guest continues on WhatsApp and the manager
+ * books by hand. Key set: Mobile Money or a Ghana card is paid on Paystack's page.
  */
-const MOMO_MODE = process.env.NEXT_PUBLIC_MOMO_MODE ?? "off";
-const MOMO_ENABLED = MOMO_MODE === "sandbox" || MOMO_MODE === "live";
-const MOMO_VIA_WHATSAPP = !MOMO_ENABLED;
-const POLL_MS = 4000;
+const PAYSTACK_ON = process.env.NEXT_PUBLIC_PAYSTACK === "on";
+const MOMO_VIA_WHATSAPP = !PAYSTACK_ON;
 /** Same rule as /api/booking. */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const POLL_LIMIT_MS = 6 * 60_000;
-
-interface MomoWait {
-  bookingId: string;
-  eventId: string;
-  number: string;
-}
-
 /** Desk rule (12-17): the timezone, not the +233 phone default, decides the first payment method on load. */
 export const inGhanaTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone === "Africa/Accra";
 
-/** MoMo always charges in cedis, whatever currency the site is showing. */
+/** Mobile Money and Ghana cards always charge in cedis, whatever currency the site is showing. */
 function formatGhs(amount: number): string {
   return `GH₵${amount.toLocaleString("en-US")}`;
 }
@@ -84,11 +74,9 @@ export function BookingCheckout({
   const [method, setMethod] = useState<Method>(ghana ? "momo" : "card");
   const [methodTapped, setMethodTapped] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [momoNumber, setMomoNumber] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [momoWait, setMomoWait] = useState<MomoWait | null>(null);
 
   // InitiateCheckout when the guest form opens, once per stay selection. The browser pixel and the
   // server (CAPI) send the same event_id, so Meta counts it once; the submit sends no second one.
@@ -113,50 +101,6 @@ export function BookingCheckout({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per form open
   }, []);
 
-  // While waiting for MoMo approval, ask the server every few seconds.
-  useEffect(() => {
-    if (!momoWait) return;
-    let stopped = false;
-    const started = Date.now();
-    let timer: ReturnType<typeof setTimeout>;
-
-    async function poll() {
-      try {
-        const res = await fetch(
-          `/api/booking/status?b=${momoWait!.bookingId}&e=${momoWait!.eventId}`,
-          { cache: "no-store" }
-        );
-        const data = await res.json();
-        if (stopped) return;
-        if (data.status === "confirmed") {
-          window.location.assign(`/reserve/confirmed?b=${momoWait!.bookingId}&e=${momoWait!.eventId}`);
-          return;
-        }
-        if (data.status === "failed") {
-          setMomoWait(null);
-          setSubmitting(false);
-          setError(data.message ?? "The MoMo payment didn't go through. Nothing was charged.");
-          return;
-        }
-      } catch {
-        // Network blip: keep polling.
-      }
-      if (Date.now() - started > POLL_LIMIT_MS) {
-        setMomoWait(null);
-        setSubmitting(false);
-        setError("We didn't hear back from MTN in time. If you approved the payment, message us on WhatsApp and we'll confirm it.");
-        return;
-      }
-      timer = setTimeout(poll, POLL_MS);
-    }
-
-    timer = setTimeout(poll, POLL_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [momoWait]);
-
   const label = cn(
     "block font-body text-[10px] font-medium uppercase tracking-[0.2em]",
     isDark ? "text-cream/50" : "text-gray"
@@ -168,11 +112,12 @@ export function BookingCheckout({
       : "border-gray-light text-black placeholder:text-gray/50 focus:border-green"
   );
 
-  async function handleSubmit(e: React.FormEvent) {
+  /** onWhatsApp: send the request to the team on WhatsApp instead of paying on the site. */
+  async function handleSubmit(e: React.FormEvent, onWhatsApp = method === "momo" && MOMO_VIA_WHATSAPP) {
     e.preventDefault();
     setError("");
     // Checked here, not by the browser: Android webviews block the submit without showing why.
-    const emailOptional = method === "momo" && MOMO_VIA_WHATSAPP;
+    const emailOptional = onWhatsApp;
     const errs: Record<string, string> = {};
     if (!name.trim()) errs.name = "Please enter your name.";
     if (email.trim() ? !EMAIL_RE.test(email.trim()) : !emailOptional)
@@ -180,7 +125,6 @@ export function BookingCheckout({
         ? "This email address isn't complete. It should look like name@gmail.com."
         : "Please enter your email. Your booking confirmation goes there.";
     if (!phone) errs.phone = "Please enter your WhatsApp number.";
-    if (method === "momo" && MOMO_ENABLED && !momoNumber) errs.momo = "Please enter the MTN MoMo number to charge.";
     setFieldErrors(errs);
     const firstBad = Object.keys(errs)[0];
     if (firstBad) {
@@ -189,7 +133,7 @@ export function BookingCheckout({
       el?.focus({ preventScroll: true });
       return;
     }
-    if (method === "momo" && MOMO_VIA_WHATSAPP) {
+    if (onWhatsApp) {
       if (website) return;
       const lead = { rooms: tier.rooms, checkIn, checkOut, name, email, phone };
       // The browser pixel and the server (CAPI) send the same event_id, so Meta counts the Lead once.
@@ -224,15 +168,10 @@ export function BookingCheckout({
           phone,
           guests,
           method,
-          momoNumber: method === "momo" ? momoNumber : undefined,
           website,
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.momo) {
-        setMomoWait({ ...data.momo, number: momoNumber });
-        return;
-      }
       if (!res.ok || !data.url) {
         setError(data.error ?? "Something went wrong. Please try again.");
         setSubmitting(false);
@@ -292,38 +231,6 @@ export function BookingCheckout({
         {fieldErrors[key]}
       </span>
     );
-
-  if (momoWait) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        // The form is taller than this screen; bring the instructions into view.
-        ref={(el) => el?.scrollIntoView({ block: "center", behavior: "smooth" })}
-        className={cn("font-body", isDark ? "text-cream" : "text-black")}
-      >
-        <span className={label}>MTN Mobile Money</span>
-        <h3 className="mt-3 font-heading text-h3 font-light">Approve on your phone</h3>
-        <p className={cn("mt-3 text-small", isDark ? "text-cream/70" : "text-gray")}>
-          We&apos;ve sent a payment request for <strong>{formatGhs(totalGhs)}</strong> to{" "}
-          <strong>{momoWait.number}</strong>. Enter your MoMo PIN on your phone to confirm.
-        </p>
-        <p className={cn("mt-3 text-xs", isDark ? "text-cream/50" : "text-gray")}>
-          No prompt? Dial <strong>*170#</strong>, choose <strong>My Wallet</strong>, then{" "}
-          <strong>My Approvals</strong>.
-        </p>
-        <div className="mt-6 flex items-center gap-3 text-xs">
-          <span
-            className={cn(
-              "h-4 w-4 animate-spin rounded-full border-2 border-t-transparent",
-              isDark ? "border-cream/60" : "border-green"
-            )}
-          />
-          <span className={isDark ? "text-cream/60" : "text-gray"}>Waiting for approval… keep this page open.</span>
-        </div>
-      </div>
-    );
-  }
 
   return (
     // The id is how the hub tells a reservation from the contact form: the
@@ -422,35 +329,14 @@ export function BookingCheckout({
           {!ghana && cardOption}
           {methodOption(
             "momo",
-            MOMO_ENABLED ? "MTN Mobile Money" : "Mobile Money",
-            MOMO_ENABLED
-              ? `Pay ${formatGhs(totalGhs)} from your MTN wallet · approve with your PIN`
+            PAYSTACK_ON ? "Mobile Money or Ghana card" : "Mobile Money",
+            PAYSTACK_ON
+              ? `MTN, Telecel or AirtelTigo MoMo, or a Ghana card · charged in cedis (${formatGhs(totalGhs)})`
               : `MTN, Telecel or AirtelTigo MoMo · book on WhatsApp · charged in cedis (${formatGhs(totalGhs)})`
           )}
           {ghana && cardOption}
         </div>
 
-        {method === "momo" && MOMO_ENABLED && (
-          <div className="mt-4 block">
-            <label htmlFor="booking-momo" className={label}>MTN MoMo number to charge</label>
-            <PhoneInput
-              id="booking-momo"
-              required
-              fixedCountry="GH"
-              isDark={isDark}
-              inputClassName={input}
-              autoComplete="off"
-              placeholder="24 123 4567"
-              onChange={setMomoNumber}
-            />
-            {fieldError("momo")}
-            {MOMO_MODE === "sandbox" && (
-              <span className={cn("mt-1.5 block font-body text-[11px]", isDark ? "text-amber-200/70" : "text-amber-700")}>
-                Sandbox: any number succeeds. 46733123450 fails, 46733123451 is declined.
-              </span>
-            )}
-          </div>
-        )}
       </fieldset>
 
       <p className={cn("mt-6 font-body text-xs leading-relaxed", isDark ? "text-cream/60" : "text-gray")}>
@@ -474,19 +360,25 @@ export function BookingCheckout({
       >
         {submitting
           ? "Holding your dates…"
-          : method === "momo"
-            ? MOMO_VIA_WHATSAPP
-              ? "Continue on WhatsApp"
-              : "Send MoMo payment request"
+          : method === "momo" && MOMO_VIA_WHATSAPP
+            ? "Continue on WhatsApp"
             : "Continue to secure payment"}
       </button>
       <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
         {method === "momo" && MOMO_VIA_WHATSAPP
           ? "Our team gets your details and replies on WhatsApp to confirm your dates and send MoMo payment details."
           : method === "momo"
-          ? "MTN will ask you to approve the payment on your phone. Your dates are held for 10 minutes."
+          ? "You'll pay on Paystack's secure page. Your dates are held for 30 minutes."
           : "You'll pay on Stripe's secure page. Your dates are held for 30 minutes."}
       </p>
+      {method === "momo" && PAYSTACK_ON && (
+        <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
+          Can&apos;t pay online?{" "}
+          <button type="button" onClick={(e) => handleSubmit(e, true)} className="underline">
+            Request your booking on WhatsApp
+          </button>
+        </p>
+      )}
       <BookingHelp href={whatsappUrl} isDark={isDark} />
     </form>
   );

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The Mobile Money switch for the browser: on only when the Paystack key exists at build time.
+  env: { NEXT_PUBLIC_PAYSTACK: process.env.PAYSTACK_SECRET_KEY ? "on" : "" },
   images: {
     formats: ["image/avif", "image/webp"],
     qualities: [75, 80, 85],
