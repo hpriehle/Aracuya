@@ -17,8 +17,8 @@ export const abTerm = (audience: string, arm: Arm, nightlyGhs?: number) => `ab-$
 /** The switch: AB_SPLIT=off sends every visitor to the audience page. Anything else, or unset, is on. */
 export const splitOn = (env = process.env.AB_SPLIT) => env !== "off";
 
-/** Crawlers and link previews always get the audience page and no cookie. CUBOT is a phone brand, not a bot. */
-export const isBot = (ua: string | null) => !ua || /(?<!cu)bot|crawl|spider|facebookexternalhit|preview|lighthouse|headless/i.test(ua);
+/** Crawlers and link previews always get the audience page and no cookie. CUBOT is a phone brand, not a bot; "WhatsApp/2.x" is its link-preview fetcher. */
+export const isBot = (ua: string | null) => !ua || /(?<!cu)bot|crawl|spider|facebookexternalhit|^whatsapp\/|preview|lighthouse|headless/i.test(ua);
 
 /** The arm a visitor already has (their cookie), or a new one, half and half. */
 export function pickArm(cookie: string | undefined, random = Math.random()): Arm {

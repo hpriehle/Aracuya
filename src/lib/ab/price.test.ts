@@ -88,6 +88,7 @@ describe("the setting", () => {
     expect(priceArm("test", FB)).toBe("test");
     for (const c of [undefined, "base", "TEST", "650", "test "]) expect(priceArm(c, FB)).toBe("base");
     expect(priceArm("test", "facebookexternalhit/1.1")).toBe("base");
+    expect(priceArm("test", "WhatsApp/2.23.20.0 A")).toBe("base"); // the link preview of a shared page
     expect(priceArm("test", FB, null)).toBe("base");
   });
 });
