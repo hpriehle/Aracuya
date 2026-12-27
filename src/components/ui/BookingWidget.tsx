@@ -4,9 +4,10 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
-import { whatsappAdRef } from "@/lib/booking/whatsapp";
+import { refWithPrice, whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
+import { usePriceTag, useTiers } from "@/components/price/tiers";
 import { Calendar } from "@/components/ui/Calendar";
 import { BookingHelp } from "@/components/ui/BookingHelp";
 
@@ -71,7 +72,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const calendarRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const tier = property.pricingTiers[selectedTier];
+  const tiers = useTiers(); // same order as property.pricingTiers: only the 1 Room price can differ
+  const tier = tiers[selectedTier];
 
   const handleAvailability = useCallback((loaded: Record<string, number>) => {
     setNights((prev) => ({ ...prev, ...loaded }));
@@ -82,7 +84,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     !checkIn || !checkOut || rangeFits(nights, checkIn, checkOut, rooms);
   const isDark = variant === "dark";
   const [step, setStep] = useState<"select" | "details">("select");
-  const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
+  const priceTag = usePriceTag();
+  const adRef = refWithPrice(useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => ""), priceTag);
 
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
   useEffect(() => {
@@ -257,7 +260,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         </span>
 
         <div className="mt-3 flex gap-4 sm:gap-6">
-          {property.pricingTiers.map((t, i) => {
+          {tiers.map((t, i) => {
             const fits = tierFits(t.rooms);
             return (
             <button

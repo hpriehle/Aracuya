@@ -92,7 +92,7 @@ describe("ad clicks (utm_*, fbclid)", () => {
   });
 
   it("runs the proxy for every ad key", () => {
-    const keys = config.matcher.flatMap((m) => m.has?.[0].key ?? []); // the /stay/:audience entry (A/B split) has no query key
+    const keys = config.matcher.flatMap((m) => (m.has?.[0].type === "query" ? m.has[0].key : [])); // /stay/:audience (A/B split) and /reserve (price cookie) have no query key
     expect(keys).toEqual(["ref", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"]);
   });
 

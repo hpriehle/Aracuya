@@ -11,6 +11,7 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 - **Not in the test** (they get the audience page, no cookie): crawlers and link previews (by user agent), `/stay/<audience>?ab=page`, and visitors whose browser refuses cookies (the control arm's first screen checks for the cookie and, without it, goes to `?ab=page`; every query parameter is kept).
 - **`/reserve` opened directly** is untouched.
 - **Caching:** the proxy runs in front of Netlify's cache on every request, and both arms answer `Cache-Control: private, max-age=0, must-revalidate`, so no shared cache keeps a copy and a browser asks again each time.
+- **Price test** ([price-test.md](price-test.md)): while `PRICE_TEST_GHS` is set, `utm_term` ends in the visitor's 1 Room price (`ab-couples-page.p800`). For this split's result, group the query below by `split_part(s.utm_term, '.', 1)`.
 - Code: `src/lib/ab/split.ts` (assignment, switch, the tagging script), `src/proxy.ts` (the split), tests in `src/lib/ab/split.test.ts` and `src/proxy.test.ts`.
 
 ## The switch
