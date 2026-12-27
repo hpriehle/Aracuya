@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { whatsappAdRef } from "@/lib/booking/whatsapp";
@@ -59,7 +59,13 @@ const PAYMENT_CANCELLED =
 const urlParam = (key: string) => new URLSearchParams(window.location.search).get(key);
 
 export function BookingWidget({ variant = "light", fromUrl = false, initialMonth }: BookingWidgetProps) {
-  const urlRooms = useSyncExternalStore(noSubscribe, () => (fromUrl ? urlParam("rooms") : null), () => null);
+  // Read before the paint but after the render: coming from a landing page's button (a client navigation)
+  // the address still holds the old page while this renders, and the card would show 1 Room for a moment.
+  const [urlRooms, setUrlRooms] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the static page can't know the URL
+    if (fromUrl) setUrlRooms(urlParam("rooms"));
+  }, [fromUrl]);
   // The guest's own tap wins over the URL.
   const [pickedTier, setSelectedTier] = useState<number | null>(null);
   const selectedTier = pickedTier ?? startingTier(Number(urlRooms));
