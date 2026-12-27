@@ -3,6 +3,7 @@ import { Metadata } from "next";
 import Image from "next/image";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { rooms } from "@/data/rooms";
+import { abTagScript } from "@/lib/ab/split";
 
 export const metadata: Metadata = {
   title: "Reserve",
@@ -43,6 +44,8 @@ export default async function ReservePage({
   return (
     <section className="relative min-h-dvh w-full bg-black">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
+      {/* Does nothing on /reserve itself: only when this page is the control arm of /stay/<audience>. */}
+      <script dangerouslySetInnerHTML={{ __html: abTagScript("control") }} />
 
       {/* Cold ad clicks land here: show the villa on the water first, then the price and the card.
           Short on phones so "Select dates" is on screen in an in-app browser without scrolling. */}
