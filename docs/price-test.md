@@ -11,6 +11,11 @@ Half the visitors who land on an ad page see and pay a different price for **1 R
 - Switching off: remove the variable and deploy. Visitors who hold a `test` cookie see and pay today's price again from that moment. A booking already started (a card hold, a Mobile Money request) keeps the amount it was started with.
 - Changing the price is a new test: every `test` cookie holder gets the new price. The price is in the tag (below), so the results of the two prices stay apart.
 
+## Before switching on
+
+1. Run the proof (below): `node scripts/price-proof/run.mjs <the price>` must end with `All … records PASS.`
+2. **Open, not yet checked: the guest's email.** In GHL, open the workflow "Website booking: confirmation email" and look at its email: the line "Total:" must be the contact's **Booking total** field (`{{contact.booking_total}}`), not an amount typed into the text. The proof shows the site sends GHL the right total (GH₵1,600 / GH₵1,400); it cannot see what GHL prints. The test emails of 14 and 16 Nov 2026 all read "Total: GH₵700" for 1 room, 1 night, so they do not settle it. If the amount is typed in, put the field there before the test goes on, or test-arm guests get an email with the wrong total.
+
 ## Who is in it
 
 | price arm | 1 Room a night |
