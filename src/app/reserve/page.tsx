@@ -33,8 +33,9 @@ export const metadata: Metadata = {
   },
 };
 
-// No searchParams here: reading them makes every visit wait for the server function, 3-7 s after a quiet spell.
-// The booking card reads ?rooms= and ?payment= in the browser, so this page is built once and served from the CDN.
+// Nothing of the request (its query, its cookies) is read here, so this page is built once and served from the CDN.
+// Reading the query sent every visit to the server function, which takes about 5 s to start after a few quiet minutes.
+// The booking card reads ?rooms= and ?payment= in the browser instead.
 export default function ReservePage() {
   return (
     <section className="relative min-h-dvh w-full bg-black">
