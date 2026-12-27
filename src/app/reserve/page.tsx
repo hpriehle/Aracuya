@@ -1,6 +1,7 @@
 import { MetaEvent } from "@/lib/meta/pixel";
 import { Metadata } from "next";
 import Image from "next/image";
+import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { rooms } from "@/data/rooms";
 import { abTagScript } from "@/lib/ab/split";
@@ -34,13 +35,10 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function ReservePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ payment?: string; rooms?: string }>;
-}) {
-  const { payment, rooms: roomsParam } = await searchParams;
-
+// Nothing of the request (its query, its cookies) is read here, so this page is built once and served from the CDN.
+// Reading the query sent every visit to the server function, which takes about 5 s to start after a few quiet minutes.
+// The booking card reads ?rooms= and ?payment= in the browser instead; ./prepaint.ts shows them before the first paint.
+export default function ReservePage() {
   return (
     <section className="relative min-h-dvh w-full bg-black">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
@@ -80,7 +78,17 @@ export default async function ReservePage({
       />
       <div className="relative flex justify-center px-5 pb-24">
         <div className="w-full max-w-md">
-          <BookingWidget variant="dark" paymentCancelled={payment === "cancelled"} initialRooms={Number(roomsParam)} />
+          <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
+          <noscript>
+            <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
+          </noscript>
+          <script dangerouslySetInnerHTML={{ __html: beforeCard }} />
+          <BookingWidget variant="dark" fromUrl />
+          <script
+            dangerouslySetInnerHTML={{
+              __html: afterCard(Object.fromEntries(rooms[0].pricingTiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`]))),
+            }}
+          />
         </div>
       </div>
     </section>
