@@ -40,6 +40,9 @@ export const priceTag = (shown: PriceArm, test = testPrice()) => (test ? { base,
  * How a WhatsApp message carries the price the guest saw: its Ref line ends in ".p800" (or is "p800" with no ad),
  * the same p<price> as utm_term. `ad` is the Ref without it, `ghs` the price when it is today's or a sane test price.
  */
+/** The same tag on the Ref line of a whole pasted message; group 1 = the price. The /booked page's script uses this very pattern. */
+export const PRICE_REF_LINE = /^\s*Ref:\s*(?:.*\.)?p(\d{3,4})\s*$/im;
+
 export function splitPriceRef(siteRef: string): { ad: string; ghs: number | null } {
   const m = /^(?:(.*)\.)?p(\d{3,4})$/.exec(siteRef);
   const n = m ? Number(m[2]) : NaN;

@@ -277,6 +277,31 @@ describe("/booked, the manager's page", () => {
     expect(JSON.stringify(fetchMock.mock.calls)).toContain("Price test: whatsapp.p800"); // the owner alert
   });
 
+  it("price test: the page's own script reads the Ref lines the site writes, also a campaign name with spaces", async () => {
+    const html = await (await pageGET(page({ cookie: TOKEN }))).text();
+    const inPage = new Function(`return ${/var m = (\/.+\/im)\.exec\(/.exec(html)![1]}`)() as RegExp;
+    const seen = (message: string) => inPage.exec(message)?.[1];
+    expect(seen("Hello, I'd like to book 1 Room. ($66/night)\nRef: meta-Couples Jan.p800")).toBe("800");
+    expect(seen("Hello\r\nRef: meta-Couples Jan.p700  \r\nThanks")).toBe("700");
+    expect(seen("Hello\nRef: p800")).toBe("800");
+    expect(seen("Hello\nref: meta-abtest.p800")).toBe("800");
+    for (const none of ["Hello\nRef: meta-Couples Jan", "Hello\nRef: meta-shop800", "Hello\nRef: meta-jan.p80000", "p800", "Hello (GH₵800/night)"]) expect(seen(none)).toBeUndefined();
+  });
+
+  it("price test: a spaced or very long campaign name keeps the price on the saved booking", async () => {
+    const book = async (ref: string, n: number, campaign: string) => {
+      const res = await pagePOST(page({
+        cookie: TOKEN,
+        json: { booking_ref: ref, guest_name: "Esi", phone: "0240000000", check_in: day(50 + n), check_out: day(51 + n), room: 1, amount: 800, paid_by: "momo", message: `Hello\nRef: meta-${campaign}.p800` },
+      }));
+      expect(await res.json()).toMatchObject({ ok: true });
+      return purchases().at(-1).data[0].custom_data;
+    };
+    expect(await book("MB-CCCCCCCCCCCC", 0, "Couples Jan")).toMatchObject({ utm_campaign: "Couples Jan", utm_term: "whatsapp.p800" });
+    const long = await book("MB-DDDDDDDDDDDD", 2, "x".repeat(150));
+    expect(long).toMatchObject({ utm_term: "whatsapp.p800", utm_campaign: "x".repeat(90) }); // "meta-" + 90 + ".p800" = 100
+  });
+
   it("price test: the page knows the test price only while the test is on", async () => {
     expect(await (await pageGET(page({ cookie: TOKEN }))).text()).not.toContain('"test":');
     vi.stubEnv("PRICE_TEST_GHS", "800");

@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { rooms } from "@/data/rooms";
-import { testPrice } from "@/lib/ab/price";
+import { PRICE_REF_LINE, testPrice } from "@/lib/ab/price";
 import { addDays, nightlyFreeRooms } from "@/lib/booking/availability";
 import { markBooked, secretMatches } from "@/lib/booking/booked";
 import { TOTAL_ROOMS, listBlocks, undoBooked } from "@/lib/booking/calendar";
@@ -92,7 +92,10 @@ export async function POST(request: NextRequest) {
 
   // The site puts "Ref: meta-campaign" in the guest's WhatsApp message: that is the ad they came from.
   const message = typeof body.message === "string" ? body.message : "";
-  const siteRef = /^\s*Ref:\s*(\S.*)$/im.exec(message)?.[1].trim().slice(0, 100);
+  const line = /^\s*Ref:\s*(\S.*)$/im.exec(message)?.[1].trim();
+  // A long campaign name is cut, never the price-test tag at its end (docs/price-test.md).
+  const tag = /\.p\d{3,4}$/.exec(line ?? "")?.[0] ?? "";
+  const siteRef = line && line.slice(0, 100 - tag.length).replace(/\.p\d{3,4}$/, "") + tag;
   const { status, body: json } = await markBooked({
     booking_ref: body.booking_ref,
     guest_name: body.guest_name,
@@ -237,7 +240,7 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
     $("clash").hidden = !clash;
     if (clash) $("clash").textContent = "Already booked: " + hit.slice(0, 4).map(nice).join(", ") + (hit.length > 4 ? " and more" : "") + ". Choose other dates.";
     // Price test: the pasted message's Ref line ends in the 1 Room price the guest saw (p800).
-    var m = /^\\s*Ref:\\s*(?:\\S*\\.)?p(\\d{3,4})\\s*$/im.exec($("message").value), seen = m ? Number(m[1]) : 0, one = D.prices[1];
+    var m = ${PRICE_REF_LINE}.exec($("message").value), seen = m ? Number(m[1]) : 0, one = D.prices[1];
     if (room() !== 1 || seen < one / 2 || seen >= D.prices[2]) seen = 0;
     var normal = n.length ? (seen || D.prices[room()]) * n.length : 0, count = n.length + (n.length === 1 ? " night" : " nights");
     $("price").textContent = !normal ? ""
