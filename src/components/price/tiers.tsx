@@ -8,4 +8,7 @@ const Tiers = createContext<PricingTier[]>(rooms[0].pricingTiers);
 
 /** The visitor's prices (docs/price-test.md): today's, unless a page put them in the price test's other arm. */
 export const useTiers = () => useContext(Tiers);
-export const TiersProvider = Tiers.Provider;
+// A component, not Tiers.Provider itself: a server component can only render a client *function*.
+export function TiersProvider({ value, children }: { value: PricingTier[]; children: React.ReactNode }) {
+  return <Tiers.Provider value={value}>{children}</Tiers.Provider>;
+}
