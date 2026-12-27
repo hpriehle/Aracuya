@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterCard, beforeCard } from "./prepaint";
+import { afterCard, armCheck, beforeCard } from "./prepaint";
 
 const prices = { 1: "GH₵700", 2: "GH₵1,350", 3: "GH₵2,000" };
 
@@ -54,5 +54,56 @@ describe("/reserve before the first paint", () => {
   it("shows the notice for ?payment=cancelled", () => {
     expect(run("?payment=cancelled&rooms=2")).toMatchObject({ on: "2", notice: true, stillHidden: false });
     expect(run("?payment=done").notice).toBe(false);
+  });
+});
+
+describe("armCheck: a stored copy of /reserve that is not the visitor's price arm (Back, a restored tab)", () => {
+  /** One browser tab: its cookie and session storage outlive the page loads. */
+  function tab(cookie: string) {
+    const store: Record<string, string> = {};
+    const sessionStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = String(v)) };
+    return (built: string, search = "", restored = false) => {
+      const style = { visibility: "" };
+      let reloads = 0;
+      let onShow = (e: { persisted: boolean }) => void e;
+      new Function("document", "location", "sessionStorage", "addEventListener", armCheck(built))(
+        { cookie, documentElement: { style } },
+        { pathname: "/reserve", search, reload: () => reloads++ },
+        sessionStorage,
+        (_: string, f: typeof onShow) => (onShow = f)
+      );
+      if (restored) {
+        reloads = 0;
+        style.visibility = "";
+        onShow({ persisted: true });
+      }
+      return { reloads, hidden: style.visibility === "hidden" };
+    };
+  }
+
+  it("the page of the visitor's arm is left alone", () => {
+    expect(tab("")("")).toEqual({ reloads: 0, hidden: false });
+    expect(tab("a=1; aracuya_price=test")("test")).toEqual({ reloads: 0, hidden: false });
+    expect(tab("aracuya_price=base; b=2")("base")).toEqual({ reloads: 0, hidden: false });
+    expect(tab("aracuya_price=cheap")("")).toEqual({ reloads: 0, hidden: false }); // a tampered cookie is no arm
+  });
+
+  it("another arm's page is hidden and fetched again: the plain page after the draw, an arm's page without its cookie", () => {
+    expect(tab("aracuya_price=test")("")).toEqual({ reloads: 1, hidden: true });
+    expect(tab("aracuya_price=test")("base")).toEqual({ reloads: 1, hidden: true });
+    expect(tab("")("test")).toEqual({ reloads: 1, hidden: true });
+  });
+
+  it("also when the page comes back from the back/forward cache, where no script runs again", () => {
+    const load = tab("aracuya_price=test");
+    expect(load("test", "", true)).toEqual({ reloads: 0, hidden: false });
+    expect(tab("aracuya_price=test")("", "?x=1", true).reloads).toBe(0); // already fetched again at load
+  });
+
+  it("once per address: a crawler holding the cookie keeps getting the plain page and is not sent round again", () => {
+    const load = tab("aracuya_price=test");
+    expect(load("")).toEqual({ reloads: 1, hidden: true });
+    expect(load("")).toEqual({ reloads: 0, hidden: false });
+    expect(load("", "?rooms=3")).toEqual({ reloads: 1, hidden: true }); // another stored address is its own case
   });
 });

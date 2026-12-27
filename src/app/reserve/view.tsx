@@ -1,6 +1,6 @@
 import { MetaEvent } from "@/lib/meta/pixel";
 import Image from "next/image";
-import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
+import { afterCard, armCheck, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { TiersProvider } from "@/components/price/tiers";
 import { nightly, priceTag, testPrice, tiersFor, type PriceArm } from "@/lib/ab/price";
@@ -15,6 +15,8 @@ export function ReserveView({ arm, inTest }: { arm: PriceArm; inTest: boolean })
   const tiers = tiersFor(arm);
   return (
     <section className="relative min-h-dvh w-full bg-black">
+      {/* First, before anything with a price can be seen or pressed. */}
+      {testPrice() && <script dangerouslySetInnerHTML={{ __html: armCheck(inTest ? arm : "") }} />}
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
       {/* Does nothing on /reserve itself: only when this page is the control arm of /stay/<audience>. */}
       <script dangerouslySetInnerHTML={{ __html: abTagScript("control", priceTag(arm)) }} />
