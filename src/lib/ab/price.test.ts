@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { nightly, priceArm, priceTag, splitPriceRef, testPrice, tiersFor } from "./price";
+import { nightly, priceArm, priceTag, splitPriceRef, termNow, testPrice, tiersFor } from "./price";
 import { abTagScript } from "./split";
 
 const createSession = vi.fn<(args: { metadata: Record<string, string>; line_items: { price_data: { unit_amount: number } }[] }) => Promise<object>>(
@@ -90,6 +90,25 @@ describe("the setting", () => {
     expect(priceArm("test", "facebookexternalhit/1.1")).toBe("base");
     expect(priceArm("test", "WhatsApp/2.23.20.0 A")).toBe("base"); // the link preview of a shared page
     expect(priceArm("test", FB, null)).toBe("base");
+  });
+});
+
+describe("the price on a booking's utm_term", () => {
+  const ua = "Mozilla/5.0";
+  it("is the price charged now, not the one stored at the landing", () => {
+    expect(termNow("ab-couples-control.p800", "test", ua, 800)).toBe("ab-couples-control.p800");
+    expect(termNow("ab-couples-control.p800", "test", ua, 850)).toBe("ab-couples-control.p850"); // the test price changed
+    expect(termNow("ab-couples-control.p800", "base", ua, 850)).toBe("ab-couples-control.p700");
+    expect(termNow("ab-couples-control", "test", ua, 850)).toBe("ab-couples-control.p850"); // landed while the test was off
+  });
+  it("is gone with the test off, for a crawler, and without a price cookie", () => {
+    expect(termNow("ab-couples-control.p800", "test", ua, null)).toBe("ab-couples-control");
+    expect(termNow("ab-couples-control.p700", "base", ua, null)).toBe("ab-couples-control");
+    expect(termNow("ab-couples-control.p800", "test", "Googlebot", 800)).toBe("ab-couples-control");
+    expect(termNow("ab-couples-control.p800", undefined, ua, 800)).toBe("ab-couples-control");
+  });
+  it("leaves an ad's own utm_term alone", () => {
+    expect(termNow("villa.p800", "test", ua, 850)).toBe("villa.p800");
   });
 });
 

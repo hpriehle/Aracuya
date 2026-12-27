@@ -8,8 +8,8 @@ Half the visitors who land on an ad page see and pay a different price for **1 R
 
 - **Unset or empty: the test is off.** Everyone sees and pays today's prices, no price cookie is set, the pages are the same static pages as before. This is the state of production until Harrison names a price.
 - Also off for a value that is not a whole number from half of today's price up to just under the 2 Rooms price (350 to 1,349 today), or that equals today's price.
-- Switching off: remove the variable and deploy. Visitors who hold a `test` cookie see and pay today's price again from that moment. A booking already started (a card hold, a Mobile Money request) keeps the amount it was started with.
-- Changing the price is a new test: every `test` cookie holder gets the new price. The price is in the tag (below), so the results of the two prices stay apart.
+- Switching off: remove the variable and deploy. Visitors who hold a `test` cookie see and pay today's price again from that moment. A booking already started (a card hold, a Mobile Money request) keeps the amount it was started with. Their bookings from then on carry no price: `ab-couples-control`, not `.p800`.
+- Changing the price is a new test: every `test` cookie holder gets the new price. The price is in the tag (below), so the results of the two prices stay apart: a returning visitor's booking is tagged with the price they are charged now (`.p850`), never the old one.
 
 ## Before switching on
 
@@ -56,7 +56,7 @@ The price rides on the split's tag: **`utm_term = ab-<audience>-<arm>.p<price>`*
 
 - With the test off the term is `ab-<audience>-<arm>` as before, and the split's query is unchanged.
 - With the test on, the split's query still selects the same visits (`like 'ab-%'`) but shows each arm in two rows. For the split's result alone, group by `split_part(s.utm_term, '.', 1)`.
-- **On a booking:** `utm_term` (for example `ab-couples-page.p800`) is stored with the other `utm_*` on a card or Mobile Money booking (the Stripe session's metadata, the calendar event), next to `totalGhs`, which is nights × the price the guest saw.
+- **On a booking:** `utm_term` (for example `ab-couples-page.p800`) is stored with the other `utm_*` on a card or Mobile Money booking (the Stripe session's metadata, the calendar event), next to `totalGhs`, which is nights × the price the guest saw. The `.p<price>` is written when the booking is made, from the visitor's price cookie and the setting of that moment (`termNow()` in `src/lib/ab/price.ts`), not copied from the landing: it is always the 1 Room price that booking was charged at, and it is absent with the test off, for a crawler, or without a price cookie. The browser's own Meta `Contact` (a WhatsApp tap) carries the term without a price; its server twin carries it.
 
 ## The result: views, InitiateCheckout, WhatsApp taps per price
 
@@ -99,17 +99,17 @@ The calendar holds all three kinds: search the Aracuya Villas Google Calendar fo
 
 ## The proof: every record carries the price the visitor saw
 
-Run it before the test is switched on, and again after any change to the booking code (about 4 minutes):
+Run it before the test is switched on, and again after any change to the booking code (about 6 minutes):
 
 ```
 node scripts/price-proof/run.mjs          # test price 800
 node scripts/price-proof/run.mjs 850      # another test price
 ```
 
-It builds and starts the real app twice on this machine (with `PRICE_TEST_GHS`, then without), books 1 Room, 2 Rooms and the Entire House for 2 nights through the real routes (`/api/booking` by card and by Mobile Money, `/api/stripe/webhook`, `/api/booking/status`, `/api/booking/lead`, `/booked`, `/api/booked`), and prints one `PASS` / `FAIL` line per record with the amount found in it. It ends with `All … records PASS.` and exit code 0, or with the number of failed records and exit code 1.
+It builds and starts the real app three times on this machine (with `PRICE_TEST_GHS`, without it, then with another test price), books 1 Room, 2 Rooms and the Entire House for 2 nights through the real routes (`/api/booking` by card and by Mobile Money, `/api/stripe/webhook`, `/api/booking/status`, `/api/booking/lead`, `/booked`, `/api/booked`), and prints one `PASS` / `FAIL` line per record with the amount found in it. It ends with `All … records PASS.` and exit code 0, or with the number of failed records and exit code 1.
 
-- **The visitors:** the test arm and the base arm (holding the cookies the site's own draw on `/stay/couples` gave them), no price cookie, a tampered cookie, a crawler holding the test cookie; then the test cookie with the setting removed.
-- **The records:** the Stripe Checkout amount, the Mobile Money request to MTN, the booking record and the calendar event, the booking's `utm_term`, the GHL contact's booking total (the guest's confirmation is written from it in GHL), the owner alert to Siteboard, the backup owner email, the Abeiku referral report (card bookings only: a Mobile Money booking sends none), Meta's Purchase and Lead value, and the booking saved from `/booked` and from `POST /api/booked` for a `Ref` that ends `p800` / `p700` (plain, with spaces, longer than 100 characters, and the price alone).
+- **The visitors:** the test arm and the base arm (holding the cookies the site's own draw on `/stay/couples` gave them), no price cookie, a tampered cookie, a crawler holding the test cookie; then visitors who were drawn at the first price and come back straight to the booking page with the setting removed, and with the test price changed (800 to 850). For these the tag must have lost its price, or carry the new one.
+- **The records:** the Stripe Checkout amount, the Mobile Money request to MTN, the booking record and the calendar event, the booking's `utm_term` (Stripe metadata, the calendar event, Meta's Purchase), the GHL contact's booking total (the guest's confirmation is written from it in GHL), the owner alert to Siteboard, the backup owner email, the Abeiku referral report (card bookings only: a Mobile Money booking sends none), Meta's Purchase and Lead value, and the booking saved from `/booked` and from `POST /api/booked` for a `Ref` that ends `p800` / `p700` (plain, with spaces, longer than 100 characters, and the price alone).
 - **Nothing real is touched.** Only the network edge is replaced: `scripts/price-proof/offline.cjs` sends every outgoing call of the app to a stand-in inside `run.mjs` (Google Calendar, MTN, Stripe, GHL, Siteboard, Resend, Abeiku, Meta, the exchange rate, fixed at 12.5 GHS per USD) and refuses a connection to any other machine. The app runs on dummy settings only; the command refuses to start when the shell holds a setting for one of those services or the project folder holds a `.env` file. The build itself fetches the Google fonts, nothing else.
 - **What the app sent** is left in `scripts/price-proof/out/` (not committed): `summary.txt`, and one file per booking with the request bodies the app sent out and the calendar event as saved. No keys are written there.
 - **The guest's email.** The site sends none itself: it writes the booking to the guest's GHL contact (`contact.booking_total` = "GH₵1,600", `booking_payment`, a note) and adds the tag `website booking confirmed`; GHL's published workflow "Website booking: confirmation email" starts on that tag and writes the email. Its wording lives in GHL, not in this repo, so the proof stops at GHL's door: per booking it checks that the tag is added and that every GH₵ amount in all that GHL was sent is the visitor's total, and it leaves all of it in `out/guest-email-what-ghl-receives.json`. The email text itself can only be read in GHL (or by a real test booking); a change to that workflow is not seen here.

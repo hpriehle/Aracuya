@@ -340,6 +340,7 @@ async function visitor(who, v, rooms, label, nightly) {
     check(report?.total_ghs === total && report?.amount_paid === usd, "Abeiku referral report", report ? `total_ghs ${ghs(report.total_ghs)}, amount_paid $${report.amount_paid.toFixed(2)}` : "not sent");
     const purchase = sent(records(), "graph.facebook.com")[0]?.body.data[0];
     check(purchase?.event_name === "Purchase" && purchase.custom_data.value === usd, "Meta Purchase value", purchase ? `$${purchase.custom_data.value.toFixed(2)}` : "not sent");
+    if (v.term) check(purchase?.custom_data.utm_term === v.term, "Meta Purchase price tag (utm_term)", purchase?.custom_data.utm_term ?? "none");
     return events;
   });
 
@@ -463,7 +464,7 @@ try {
   await visitor("no price cookie", {}, 1, "1 Room", BASE);
   await visitor('tampered cookie "TEST"', { cookie: "aracuya_price=TEST" }, 1, "1 Room", BASE);
   await visitor(`tampered cookie "${TEST + 100}"`, { cookie: `aracuya_price=${TEST + 100}` }, 1, "1 Room", BASE);
-  await visitor("crawler with the test cookie", { cookie: test.cookie, ua: CRAWLER }, 1, "1 Room", BASE);
+  await visitor("crawler with the test cookie", { cookie: test.cookie, ua: CRAWLER, term: "ab-couples-control" }, 1, "1 Room", BASE);
   for (const [who, v] of [["arm test", test], ["arm base", base]]) {
     await visitor(who, v, 2, "2 Rooms", TWO);
     await visitor(who, v, 3, "Entire House", HOUSE);
@@ -488,8 +489,18 @@ try {
   const off = await draw("control", 20);
   check(!off.got.test && !off.got.base, "price cookie handed out by the site", `none in ${off.visits} visits`);
   check((await bookedPage()).test === undefined, "/booked page knows no test price", "none");
-  await visitor("visitor still holding the test cookie", { cookie: test.cookie }, 1, "1 Room", BASE);
+  // Visitors drawn while the test was on: their aracuya_utm cookie still says .p<price>, their records must not.
+  await visitor("visitor still holding the test cookie", { cookie: test.cookie, term: "ab-couples-control" }, 1, "1 Room", BASE);
+  await visitor("visitor still holding the base cookie", { cookie: base.cookie, term: "ab-couples-control" }, 1, "1 Room", BASE);
   await visitor("no price cookie", {}, 1, "1 Room", BASE);
+  await stopApp();
+
+  // Phase 3: the test price changed. The visitors of the old price come back straight to the booking page.
+  const NEXT = [TEST + 50, TEST - 50, TEST + 100].find((n) => n !== BASE && n >= BASE / 2 && n < TWO);
+  phase = `test price changed (${TEST} to ${NEXT})`;
+  await startApp("test-changed", { PRICE_TEST_GHS: String(NEXT) });
+  await visitor(`visitor holding the test cookie of ${TEST}`, { cookie: test.cookie, term: `ab-couples-control.p${NEXT}` }, 1, "1 Room", NEXT);
+  await visitor(`visitor holding the base cookie of ${TEST}`, { cookie: base.cookie, term: `ab-couples-control.p${BASE}` }, 1, "1 Room", BASE);
   await stopApp();
 
   phase = "whole run";

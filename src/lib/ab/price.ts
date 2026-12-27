@@ -51,3 +51,18 @@ export function splitPriceRef(siteRef: string): { ad: string; ghs: number | null
 
 /** 1 Room a night in an arm. */
 export const nightly = (arm: PriceArm, test = testPrice()) => tiersFor(arm, test).find((t) => t.rooms === 1)!.price;
+
+/** "p700" / "p800": the price a visitor in the test is shown and charged now; "" outside the test (test off, no price cookie, a crawler). */
+export function visitorTag(cookie: string | undefined, ua: string | null, test = testPrice()): string {
+  const arm = priceArm(cookie, ua, test);
+  return test && (arm === "test" || cookie === "base") ? `p${nightly(arm, test)}` : "";
+}
+
+/**
+ * The split's term as stored at the landing (aracuya_utm: "ab-couples-page.p800"), with the price of now:
+ * the stored one outlives the test being switched off or its price changing. An ad's own utm_term is left alone.
+ */
+export function termNow(term: string, cookie: string | undefined, ua: string | null, test = testPrice()): string {
+  if (!term.startsWith("ab-")) return term;
+  return [term.replace(/\.p\d+$/, ""), visitorTag(cookie, ua, test)].filter(Boolean).join(".");
+}

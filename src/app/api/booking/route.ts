@@ -18,8 +18,8 @@ import { ghlBookingStarted } from "@/lib/booking/ghl-booking";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { rooms as roomData } from "@/data/rooms";
 import { rangeFits } from "@/lib/booking/availability";
-import { REF_COOKIE, UTM_COOKIE, parseRefCode, parseUtm } from "@/lib/referral";
-import { metaBrowserProps, sendMetaEvent } from "@/lib/meta/capi";
+import { REF_COOKIE, parseRefCode } from "@/lib/referral";
+import { metaBrowserProps, sendMetaEvent, visitUtm } from "@/lib/meta/capi";
 import {
   CalendarNotConfiguredError,
   SoldOutError,
@@ -223,7 +223,7 @@ async function startCard(
       // Partner ref code (from a ?ref link); reported to Abeiku once paid.
       ...(details.referral ? { refCode: details.referral } : {}),
       // Ad click (utm_*, fbclid) from the aracuya_utm cookie.
-      ...parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? "")),
+      ...visitUtm(request),
     };
 
     const session = await stripe.checkout.sessions.create({
