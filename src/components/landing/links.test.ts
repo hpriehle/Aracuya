@@ -11,7 +11,7 @@ describe("stayLinks", () => {
     );
     expect(l.book).toBe("/reserve?rooms=3&utm_source=meta&utm_campaign=jan&utm_content=groups-families");
     expect(decodeURIComponent(l.whatsapp.split("text=")[1])).toBe(
-      "Hello Aracuya, I'd like to book the Entire House.\nRef: meta-jan"
+      "Hello Aracuya, I'd like to book the Entire House.\nMy dates: \nGuests: \nRef: meta-jan"
     );
   });
 
@@ -31,7 +31,7 @@ describe("stayLinks", () => {
   it("works with no ad behind the visit", () => {
     const l = stayLinks(1, "1 Room", "", "");
     expect(l.book).toBe("/reserve?rooms=1");
-    expect(decodeURIComponent(l.whatsapp)).not.toContain("Ref:");
+    expect(decodeURIComponent(l.whatsapp.split("text=")[1])).toBe("Hello Aracuya, I'd like to book 1 Room.\nMy dates: \nGuests: ");
   });
 });
 
@@ -64,7 +64,9 @@ describe("stayRefScript (the WhatsApp buttons before the page's JavaScript)", ()
       const want = stayLinks(1, "the couples stay", search, cookie).whatsapp;
       expect(run(search, cookie), `${search} | ${cookie}`).toEqual([want, want]);
     }
-    expect(decodeURIComponent(run("?utm_source=meta", "")[0]).match(/Ref: /g)).toHaveLength(1);
+    expect(decodeURIComponent(run("?utm_source=meta&utm_campaign=test", "")[0].split("text=")[1])).toBe(
+      "Hello Aracuya, I'd like to book the couples stay.\nMy dates: \nGuests: \nRef: meta-test"
+    );
     expect(decodeURIComponent(run("", "")[0])).not.toContain("Ref:");
   });
 });
