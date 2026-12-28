@@ -1,6 +1,6 @@
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { UTM_COOKIE, parseUtm } from "@/lib/referral";
-import { whatsappAdRef } from "@/lib/booking/whatsapp";
+import { whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
 
 /**
  * "aracuya_utm=<value>" for a landing URL that carries an ad's utm_* or fbclid, or "" without one.
@@ -19,12 +19,17 @@ export function latestAdCookie(search: string): string {
  * carried into /reserve; `cookies` is document.cookie, for the same "Ref:" line the checkout sends.
  */
 export function stayLinks(rooms: number, offer: string, search: string, cookies: string) {
-  const adRef = whatsappAdRef(latestAdCookie(search) || cookies);
-  const text = `Hello Aracuya, I'd like to book ${offer}.` + (adRef ? `\nRef: ${adRef}` : "");
   return {
     book: `/reserve?rooms=${rooms}${search.length > 1 ? `&${search.slice(1)}` : ""}`,
-    whatsapp: `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`,
+    whatsapp: stayWhatsapp(offer, whatsappAdRef(latestAdCookie(search) || cookies)),
   };
+}
+
+/** The WhatsApp link of a landing page: the offer, then the open "My dates: " and "Guests: " lines (and "Ref:") the guest completes. */
+export function stayWhatsapp(offer: string, adRef: string): string {
+  // The lines after the first are the booking card's own (/reserve), so the two cannot drift.
+  const card = whatsappCardText("", "", "", adRef);
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Aracuya, I'd like to book ${offer}.` + card.slice(card.indexOf("\n")))}`;
 }
 
 /**
