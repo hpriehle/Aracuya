@@ -73,3 +73,17 @@ export function whatsappCardText(label: string, price: string, dates: string, ad
     `${dates ? "" : "\nMy dates: "}\nGuests: ${adRef ? `\nRef: ${adRef}` : ""}`
   );
 }
+
+/** Facebook and Instagram in-app browsers (Android and iOS), where a new window opened from script often goes nowhere. */
+export const isInAppBrowser = (userAgent: string) => /FBAN|FBAV|FB_IAB|Instagram/.test(userAgent);
+
+/**
+ * Opens a WhatsApp link from a tap: a new tab in a normal browser; the same tab in an in-app browser
+ * or when the new tab is blocked, so the guest is never left where nothing happened.
+ */
+export function openWhatsApp(url: string, win: Pick<Window, "open" | "location" | "navigator"> = window) {
+  // No "noopener" feature: with it window.open returns null even when the tab opened, and a blocked one can't be told apart.
+  const opened = isInAppBrowser(win.navigator.userAgent) ? null : win.open(url, "_blank");
+  if (opened) opened.opener = null;
+  else win.location.assign(url);
+}

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
+import { describe, expect, it, vi } from "vitest";
+import { isInAppBrowser, openWhatsApp, whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
 import { internationalPhone } from "@/components/ui/PhoneInput";
 
 describe("whatsappBookingUrl", () => {
@@ -66,5 +66,49 @@ describe("whatsappCardText", () => {
     expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "meta-xmas")).toBe(
       `Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: \nRef: meta-xmas`
     );
+  });
+});
+
+describe("openWhatsApp", () => {
+  const UA = {
+    chrome: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    facebookAndroid: "Mozilla/5.0 (Linux; Android 14; SM-A155F Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/489.0.0.66.81;]",
+    facebookIos: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 [FBAN/FBIOS;FBAV/489.0.0.50.106;FBBV/1;]",
+    instagram: "Mozilla/5.0 (Linux; Android 14; SM-A155F Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Instagram 359.0.0.59.89 Android",
+  };
+  const win = (userAgent: string, opened: { opener: unknown } | null) => ({
+    navigator: { userAgent },
+    open: vi.fn(() => opened),
+    location: { assign: vi.fn() },
+  });
+  const run = (w: ReturnType<typeof win>) => openWhatsApp("https://wa.me/1?text=hi", w as unknown as Window);
+
+  it("knows the Facebook and Instagram in-app browsers from a normal one", () => {
+    expect(isInAppBrowser(UA.facebookAndroid)).toBe(true);
+    expect(isInAppBrowser(UA.facebookIos)).toBe(true);
+    expect(isInAppBrowser(UA.instagram)).toBe(true);
+    expect(isInAppBrowser(UA.chrome)).toBe(false);
+  });
+
+  it("opens a new tab in a normal browser and stays on the page", () => {
+    const tab = { opener: {} };
+    const w = win(UA.chrome, tab);
+    run(w);
+    expect(w.open).toHaveBeenCalledWith("https://wa.me/1?text=hi", "_blank");
+    expect(tab.opener).toBeNull();
+    expect(w.location.assign).not.toHaveBeenCalled();
+  });
+
+  it("goes to WhatsApp in the same tab when the new tab is blocked (window.open returns null)", () => {
+    const w = win(UA.chrome, null);
+    run(w);
+    expect(w.location.assign).toHaveBeenCalledWith("https://wa.me/1?text=hi");
+  });
+
+  it.each([UA.facebookAndroid, UA.facebookIos, UA.instagram])("goes in the same tab in an in-app browser, without trying a new window", (ua) => {
+    const w = win(ua, { opener: {} });
+    run(w);
+    expect(w.open).not.toHaveBeenCalled();
+    expect(w.location.assign).toHaveBeenCalledWith("https://wa.me/1?text=hi");
   });
 });
