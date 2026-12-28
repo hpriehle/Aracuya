@@ -25,11 +25,12 @@ export function stayLinks(rooms: number, offer: string, search: string, cookies:
   };
 }
 
-/** The WhatsApp link of a landing page: the offer, then the open "My dates: " and "Guests: " lines (and "Ref:") the guest completes. */
-export function stayWhatsapp(offer: string, adRef: string): string {
+/** The WhatsApp link of a landing page: the offer, then the "My dates: " (open, or the `dates` picked on the page's booking card) and "Guests: " lines (and "Ref:") the guest completes. */
+export function stayWhatsapp(offer: string, adRef: string, dates = ""): string {
   // The lines after the first are the booking card's own (/reserve), so the two cannot drift.
   const card = whatsappCardText("", "", "", adRef);
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Aracuya, I'd like to book ${offer}.` + card.slice(card.indexOf("\n")))}`;
+  const lines = card.slice(card.indexOf("\n")).replace("My dates: ", `My dates: ${dates}`);
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Aracuya, I'd like to book ${offer}.` + lines)}`;
 }
 
 /**
