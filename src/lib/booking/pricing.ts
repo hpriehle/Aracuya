@@ -26,14 +26,17 @@ export function todayInGhana(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function quote(roomsWanted: unknown, checkIn: unknown, checkOut: unknown): Quote {
+/** `pastDays`: how far back check-in may be. Only the hand-entered /booked flow passes it. */
+export function quote(roomsWanted: unknown, checkIn: unknown, checkOut: unknown, pastDays = 0): Quote {
   const tier = property.pricingTiers.find((t) => t.rooms === roomsWanted);
   if (!tier) throw new QuoteError("Choose 1 room, 2 rooms or the entire house");
   if (!isDateStr(checkIn) || !isDateStr(checkOut)) {
     throw new QuoteError("Choose check-in and check-out dates");
   }
   const today = todayInGhana();
-  if (checkIn < today) throw new QuoteError("Check-in can't be in the past");
+  if (checkIn < addDays(today, -pastDays)) {
+    throw new QuoteError(pastDays ? `Check-in can't be more than ${pastDays} days ago` : "Check-in can't be in the past");
+  }
   if (checkIn > addDays(today, MAX_DAYS_AHEAD)) {
     throw new QuoteError("That date is too far ahead to book online");
   }
