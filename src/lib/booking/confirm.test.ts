@@ -8,15 +8,17 @@ const confirmBooking = vi.fn();
 const ghlBookingConfirmed = vi.fn(async () => {});
 const sendBookingEmails = vi.fn(async () => {});
 
-vi.mock("./calendar", () => ({ confirmBooking, getEvent: vi.fn(), releaseHold: vi.fn() }));
-vi.mock("./email", () => ({ sendBookingEmails, sendOwnerAlert: vi.fn(async () => {}) }));
+const getEvent = vi.fn();
+const releaseHold = vi.fn(async (_id: string) => {});
+vi.mock("./calendar", () => ({ confirmBooking, getEvent, releaseHold }));
+const sendOwnerAlert = vi.fn(async (..._args: unknown[]) => {});
+vi.mock("./email", () => ({ sendBookingEmails, sendOwnerAlert }));
 vi.mock("./ghl-booking", () => ({ ghlBookingConfirmed }));
 vi.mock("@/lib/payments/stripe", () => ({ isStripeTestMode: () => true }));
-vi.mock("@/lib/payments/momo", () => ({}));
 const sendMetaPurchase = vi.fn(async () => {});
 vi.mock("@/lib/meta/capi", () => ({ sendMetaPurchase }));
 
-const { finalizeStripeSession } = await import("./confirm");
+const { finalizePaystackTransaction, finalizeStripeSession, settleUnpaidPaystack } = await import("./confirm");
 
 const PROPS = { bookingId: "ARC-1A2B3C4D", status: "confirmed" };
 
@@ -209,4 +211,170 @@ describe("finalizeStripeSession → Abeiku", () => {
     expect(took).toBeLessThan(6500);
     expect(console.error).toHaveBeenCalled();
   }, 10_000);
+});
+
+describe("finalizePaystackTransaction", () => {
+  const hold = (over: Record<string, string> = {}) => ({
+    extendedProperties: {
+      private: {
+        bookingId: "ARC-1A2B3C4D",
+        status: "hold",
+        totalGhs: "700",
+        expiresAt: "2027-01-01T10:30:00Z",
+        ...over,
+      },
+    },
+  });
+  const tx = (over: Record<string, unknown> = {}, meta: Record<string, string> = {}) => ({
+    id: 1,
+    status: "success",
+    reference: "ARC-1A2B3C4D",
+    amount: 70000,
+    currency: "GHS",
+    channel: "mobile_money",
+    paid_at: "2027-01-01T10:05:00Z",
+    customer: { email: "ama@example.com" },
+    metadata: { ...session().metadata, ...meta },
+    ...over,
+  });
+
+  beforeEach(() => {
+    getEvent.mockReset();
+    getEvent.mockResolvedValue(hold());
+    confirmBooking.mockClear();
+    ghlBookingConfirmed.mockClear();
+    sendBookingEmails.mockClear();
+    sendOwnerAlert.mockClear();
+    sendMetaPurchase.mockClear();
+  });
+
+  it("confirms a paid MoMo booking: calendar, GHL tag, guest notices, one Meta Purchase and the Abeiku report, in GH₵", async () => {
+    expect(await finalizePaystackTransaction(tx())).toEqual(PROPS);
+    expect(confirmBooking).toHaveBeenCalledWith("evt_1", {
+      paymentRef: "ARC-1A2B3C4D",
+      paidLabel: "GH₵700 by mobile money (test)",
+    });
+    expect(ghlBookingConfirmed).toHaveBeenCalledTimes(1);
+    expect(sendBookingEmails).toHaveBeenCalledTimes(1);
+    // Same shape as the Stripe Purchase: the booking (its id is the event id) + value, currency, test.
+    expect(sendMetaPurchase).toHaveBeenCalledTimes(1);
+    expect(sendMetaPurchase).toHaveBeenCalledWith(PROPS, { value: 700, currency: "GHS", test: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer test-secret");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      event: "paid",
+      booking_ref: "ARC-1A2B3C4D",
+      ref_code: "Carmens-Travels",
+      check_in: "2027-03-15",
+      check_out: "2027-03-16",
+      nights: 1,
+      room_total_usd: 59.75,
+      total_ghs: 700,
+      ghs_per_usd: 11.716,
+      amount_paid: 700,
+      currency: "ghs",
+      paid_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      guest_name: "Ama Mensah",
+      guest_email: "ama@example.com",
+      guest_phone: "+233 24 000 0000",
+      room: { id: "2", name: "2 Rooms" },
+      rooms_count: 2,
+      guests: 3,
+    });
+  });
+
+  it("no ref code and no exchange rate: ref_code and room_total_usd are null", async () => {
+    await finalizePaystackTransaction(tx({}, { refCode: "", ghsPerUsd: "" }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      ref_code: null,
+      room_total_usd: null,
+      ghs_per_usd: null,
+      total_ghs: 700,
+    });
+  });
+
+  it("reads metadata Paystack returns JSON-encoded", async () => {
+    await finalizePaystackTransaction(tx({ metadata: JSON.stringify(session().metadata) }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).ref_code).toBe("Carmens-Travels");
+  });
+
+  it("already confirmed (webhook and confirmation page both run): no second Purchase, report or email", async () => {
+    getEvent.mockResolvedValue(hold({ status: "confirmed" }));
+    expect(await finalizePaystackTransaction(tx())).toMatchObject({ status: "confirmed" });
+    expect(confirmBooking).not.toHaveBeenCalled();
+    expect(sendBookingEmails).not.toHaveBeenCalled();
+    expect(sendMetaPurchase).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("two deliveries racing past the check: the calendar says not newly confirmed, so nothing is sent twice", async () => {
+    confirmBooking.mockResolvedValue({ newlyConfirmed: false, props: PROPS });
+    expect(await finalizePaystackTransaction(tx())).toEqual(PROPS);
+    expect(sendBookingEmails).not.toHaveBeenCalled();
+    expect(sendMetaPurchase).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("Abeiku down: the booking still confirms", async () => {
+    fetchMock.mockRejectedValue(new Error("ECONNREFUSED"));
+    expect(await finalizePaystackTransaction(tx())).toEqual(PROPS);
+    expect(sendBookingEmails).toHaveBeenCalled();
+  });
+
+  it("not paid (abandoned): nothing happens, no alert", async () => {
+    expect(await finalizePaystackTransaction(tx({ status: "abandoned" }))).toBeNull();
+    expect(confirmBooking).not.toHaveBeenCalled();
+    expect(sendOwnerAlert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["paid less than the total", "wrong-amount", tx({ amount: 69900 }), hold()],
+    ["paid in another currency", "wrong-amount", tx({ currency: "NGN" }), hold()],
+    ["paid after the hold expired", "late-pay", tx({ paid_at: "2027-01-01T10:31:00Z" }), hold()],
+    ["the hold is gone (swept)", "no-hold", tx(), null],
+    ["the hold belongs to another booking", "no-hold", tx(), hold({ bookingId: "ARC-FFFFFFFF" })],
+  ])("does not confirm when %s; the owner gets one alert in the Aracuya inbox", async (_name, kind, t, event) => {
+    getEvent.mockResolvedValue(event);
+    expect(await finalizePaystackTransaction(t)).toBeNull();
+    expect(confirmBooking).not.toHaveBeenCalled();
+    expect(sendMetaPurchase).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
+    // The hub keeps one lead per id, so a retried webhook does not add a second alert.
+    expect(sendOwnerAlert.mock.calls[0][2]).toMatchObject({ externalId: `${kind}-ARC-1A2B3C4D`, isTest: true });
+  });
+});
+
+describe("settleUnpaidPaystack (the guest came back from Paystack unpaid)", () => {
+  const event = (status: string, bookingId = "ARC-1A2B3C4D") => ({ extendedProperties: { private: { bookingId, status } } });
+  const tx = (status: string) => ({
+    id: 1, status, reference: "ARC-1A2B3C4D", amount: 70000, currency: "GHS", channel: "mobile_money", paid_at: null,
+    metadata: { bookingId: "ARC-1A2B3C4D", eventId: "evt_1" },
+  });
+
+  beforeEach(() => {
+    getEvent.mockReset();
+    getEvent.mockResolvedValue(event("hold"));
+    releaseHold.mockClear();
+  });
+
+  it.each(["failed", "abandoned"])("%s: the hold is released, so the same dates can be booked again", async (status) => {
+    expect(await settleUnpaidPaystack(tx(status))).toBe(false);
+    expect(releaseHold).toHaveBeenCalledWith("evt_1");
+  });
+
+  it.each(["pending", "ongoing", "processing"])("%s (waiting for the PIN): the hold stays and the guest is told to wait", async (status) => {
+    expect(await settleUnpaidPaystack(tx(status))).toBe(true);
+    expect(releaseHold).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a confirmed booking", event("confirmed")],
+    ["another booking's hold", event("hold", "ARC-FFFFFFFF")],
+    ["a hold that is already gone", null],
+  ])("failed, but never releases %s", async (_name, ev) => {
+    getEvent.mockResolvedValue(ev);
+    expect(await settleUnpaidPaystack(tx("failed"))).toBe(false);
+    expect(releaseHold).not.toHaveBeenCalled();
+  });
 });
