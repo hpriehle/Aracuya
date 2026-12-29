@@ -4,7 +4,10 @@ import { notFound } from "next/navigation";
 import { MetaEvent } from "@/lib/meta/pixel";
 import { Price } from "@/components/landing/Price";
 import { StayCtas } from "@/components/landing/StayCtas";
-import { stayRefScript } from "@/components/landing/links";
+import { WeekendPreset } from "@/components/landing/WeekendPreset";
+import { presetRoomsScript, stayRefScript } from "@/components/landing/links";
+import { BookingWidget } from "@/components/ui/BookingWidget";
+import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "@/app/reserve/prepaint";
 import { rooms } from "@/data/rooms";
 import { abTagScript } from "@/lib/ab/split";
 
@@ -25,7 +28,7 @@ const canoe = {
 };
 
 interface Audience {
-  /** Rooms booked: picks the price and the option /reserve opens on. */
+  /** Rooms booked: the option the booking card opens on. */
   rooms: number;
   /** How the WhatsApp message names the offer: "I'd like to book <offer>." */
   offer: string;
@@ -136,21 +139,21 @@ export default async function StayPage({ params }: Props) {
   const { audience } = await params;
   const a = audiences[audience];
   if (!a) notFound();
-  const tier = property.pricingTiers.find((t) => t.rooms === a.rooms)!;
   const label = "font-body text-xs font-medium uppercase tracking-[0.2em] text-green";
 
   return (
     <>
       <MetaEvent name="ViewContent" params={{ content_name: `Stay ${audience}`, content_type: "hotel" }} />
       <script dangerouslySetInnerHTML={{ __html: abTagScript("page") }} />
+      <script dangerouslySetInnerHTML={{ __html: presetRoomsScript(a.rooms) }} />
 
-      {/* Cold ad clicks land here: short on phones so both buttons are on the first screen of an in-app browser. */}
-      <section className="relative h-[44vh] min-h-[300px] w-full bg-black md:h-[70vh]">
+      {/* Cold ad clicks land here: short on phones so the card's "Select dates" is on the first screen of an in-app browser. */}
+      <section className="relative h-[40vh] min-h-[260px] w-full bg-black md:h-[70vh]">
         <Image
           src={`/images/landing/${audience}.jpg`}
           alt={a.image.alt}
           fill
-          priority // phones get the 640px file, as /reserve does: sharp enough for a 44vh crop, fewer bytes on slow 4G
+          priority // phones get the 640px file, as /reserve does: sharp enough for a 40vh crop, fewer bytes on slow 4G
           quality={75}
           sizes="(max-width: 767px) 50vw, 100vw"
           className="object-cover"
@@ -162,14 +165,27 @@ export default async function StayPage({ params }: Props) {
         </div>
       </section>
 
-      <section className="px-5 pt-6 pb-14 text-center md:pt-10 md:pb-20">
-        <p className="font-body text-body text-gray">
-          {tier.label} from{" "}
-          <strong className="font-heading text-h3 font-light text-green"><Price ghs={tier.price} />/night</strong>
-        </p>
-        <div className="mt-4">
-          <StayCtas rooms={a.rooms} offer={a.offer} />
-          <script dangerouslySetInnerHTML={{ __html: stayRefScript }} />
+      {/* The booking card of /reserve, with its scripts (see src/app/reserve/page.tsx): the room is chosen and dates open here,
+          not a page away (docs/stay-page-taps.md). */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
+        }}
+      />
+      <section id="book" className="flex scroll-mt-20 justify-center px-5 pt-4 pb-14 md:pt-10 md:pb-20">
+        <div className="w-full max-w-md">
+          <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
+          <noscript>
+            <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
+          </noscript>
+          <script dangerouslySetInnerHTML={{ __html: beforeCard }} />
+          <BookingWidget fromUrl />
+          <script
+            dangerouslySetInnerHTML={{
+              __html: afterCard(Object.fromEntries(property.pricingTiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`]))),
+            }}
+          />
+          {audience === "weekend" && <WeekendPreset />}
         </div>
       </section>
 
@@ -201,7 +217,7 @@ export default async function StayPage({ params }: Props) {
             ))}
           </div>
           <div className="mt-12">
-            <StayCtas rooms={a.rooms} offer={a.offer} />
+            <StayCtas offer={a.offer} />
             <script dangerouslySetInnerHTML={{ __html: stayRefScript }} />
           </div>
         </div>
