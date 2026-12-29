@@ -1,7 +1,7 @@
 // Loaded into the app's server by run.mjs (NODE_OPTIONS=--require): every call the app makes to
 // an outside host goes to the local stand-in instead, as http://127.0.0.1:<port>/<host><path>.
 // A connection to any other machine is refused and written down, so the proof can never reach
-// the live calendar, inbox, Siteboard, Abeiku, MTN or Stripe.
+// the live calendar, inbox, Siteboard, Abeiku, Paystack or Stripe.
 
 const http = require("node:http");
 const https = require("node:https");
@@ -13,7 +13,7 @@ const port = process.env.PROOF_STANDIN_PORT;
 const local = (host) => !host || /^(localhost|127\.0\.0\.1|::1|\[::1\])$/.test(host);
 
 if (port) {
-  // fetch: Resend, the hub, Abeiku, MTN, GHL, Google (gaxios), the exchange rate.
+  // fetch: Resend, the hub, Abeiku, Paystack, GHL, Google (gaxios), the exchange rate.
   const realFetch = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     const plain = typeof input === "string" || input instanceof URL;

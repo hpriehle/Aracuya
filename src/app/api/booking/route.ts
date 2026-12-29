@@ -290,7 +290,7 @@ async function startPaystack(request: NextRequest, details: BookingDetails, q: Q
         // Only for the Abeiku report's USD figure; the guest is charged in GH₵.
         ...(ghsPerUsd ? { ghsPerUsd: String(ghsPerUsd) } : {}),
         // Ad click (utm_*, fbclid) from the aracuya_utm cookie.
-        ...parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? "")),
+        ...visitUtm(request),
       },
       dashboardFields: [
         { label: "Booking", value: details.bookingId },

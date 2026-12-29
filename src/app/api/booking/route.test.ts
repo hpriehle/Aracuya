@@ -49,6 +49,7 @@ function book(cookie?: string, extra: Record<string, unknown> = {}) {
       method: "POST",
       headers: {
         "content-type": "application/json",
+        "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36", // without one the visitor counts as a crawler
         "x-nf-client-connection-ip": `10.0.0.${++ipCounter}`,
         ...(cookie ? { cookie } : {}),
       },
@@ -184,6 +185,24 @@ describe("POST /api/booking (Mobile Money / Ghana card)", () => {
     });
     expect(attachPaymentRef).toHaveBeenCalledWith("evt_1", details.bookingId);
     expect(releaseHold).not.toHaveBeenCalled();
+  });
+
+  // Price test (docs/price-test.md): Paystack is asked for the price the visitor was shown.
+  it.each([
+    ["test on, arm test", "800", "test", 1, 1600, "ab-couples-page.p800"],
+    ["test on, arm base", "800", "base", 1, 1400, "ab-couples-page.p700"],
+    ["test on, arm test, 2 Rooms", "800", "test", 2, 2700, "ab-couples-page.p800"],
+    ["test on, arm test, Entire House", "800", "test", 3, 4000, "ab-couples-page.p800"],
+    ["test off, still holding the test cookie", "", "test", 1, 1400, "ab-couples-page"],
+  ])("%s: the hold, the Paystack amount and the ad click carry that arm's price", async (_name, setting, arm, rooms, total, term) => {
+    vi.stubEnv("PRICE_TEST_GHS", setting);
+    const res = await book(`aracuya_price=${arm}; aracuya_utm=utm_source%3Dmeta%26fbclid%3DTEST%26utm_term%3Dab-couples-page.p800`, { method: "momo", rooms });
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(200);
+    expect(createHold.mock.calls[0][0]).toMatchObject({ totalGhs: total, meta: { utm_source: "meta", utm_term: term } });
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sent.amount).toBe(total * 100);
+    expect(sent.metadata).toMatchObject({ totalGhs: String(total), utm_source: "meta", fbclid: "TEST", utm_term: term });
   });
 
   it("Paystack refuses the payment: the hold is released", async () => {

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { StayCtas } from "./StayCtas";
 
-const html = () => renderToStaticMarkup(createElement(StayCtas, { rooms: 1, offer: "couples" }));
+const html = () => renderToStaticMarkup(createElement(StayCtas, { offer: "couples" }));
 
 afterEach(() => vi.unstubAllEnvs());
 

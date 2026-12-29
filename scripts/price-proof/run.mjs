@@ -23,7 +23,7 @@ const NIGHTS = 2;
 
 // Never next to real settings: the proof brings its own dummy ones, and Next would load a .env file.
 const outside = Object.keys(process.env).filter((k) =>
-  /^(STRIPE|MOMO|GOOGLE|RESEND|HUB|ABEIKU|META|GHL|BOOKED|BOOKING|BLOCKING|COLLECT|PRICE_TEST|AB_SPLIT|NEXT_PUBLIC)(_|$)/.test(k)
+  /^(STRIPE|PAYSTACK|MOMO|GOOGLE|RESEND|HUB|ABEIKU|META|GHL|BOOKED|BOOKING|BLOCKING|COLLECT|PRICE_TEST|AB_SPLIT|NEXT_PUBLIC)(_|$)/.test(k)
 );
 const envFiles = fs.readdirSync(root).filter((f) => f.startsWith(".env"));
 if (outside.length || envFiles.length) {
@@ -42,7 +42,8 @@ fs.mkdirSync(out, { recursive: true });
 const captured = []; // every request the app sent out: { host, method, path, body }. No headers: no keys on disk.
 const calendar = new Map(); // the stand-in Google Calendar
 const sessions = []; // Stripe Checkout sessions the app created
-const momoRequests = new Map();
+const paystack = new Map(); // Paystack transactions the app started, by reference
+const shortPaid = new Set(); // references Paystack reports as paid GH₵1 short
 const GHL_FIELDS = ["id", "status", "checkin", "checkout", "rooms", "nights", "guests", "total", "payment"];
 
 const standin = http.createServer(async (req, res) => {
@@ -61,7 +62,7 @@ const standin = http.createServer(async (req, res) => {
     res.end(json === undefined ? "" : JSON.stringify(json));
   };
 
-  // Sign-ins (Google, MTN): answered, not kept.
+  // Sign-ins (Google): answered, not kept.
   if (/\/token\/?$/.test(p)) return send(200, { access_token: "price-proof", expires_in: 3600, token_type: "Bearer" });
   captured.push({ host, method: req.method, path: p + url.search, body });
 
@@ -84,13 +85,16 @@ const standin = http.createServer(async (req, res) => {
     if (req.method === "DELETE") calendar.delete(id);
     return req.method === "DELETE" ? send(204) : send(200, event);
   }
-  if (host.endsWith(".mtn.com")) {
+  if (host === "api.paystack.co") {
     if (req.method === "POST") {
-      momoRequests.set(req.headers["x-reference-id"], body);
-      return send(202);
+      paystack.set(body.reference, body);
+      return send(200, { status: true, data: { authorization_url: `http://127.0.0.1/price-proof-pay/${body.reference}` } });
     }
-    // The guest approved on their phone.
-    return send(200, { ...momoRequests.get(p.split("/").pop()), status: "SUCCESSFUL", financialTransactionId: `MOMO-PROOF-${momoRequests.size}` });
+    // The guest paid on Paystack's page: what Paystack answers when the app asks about the transaction.
+    const t = paystack.get(decodeURIComponent(p.split("/").pop()));
+    if (!t) return send(404, { status: false, message: "Transaction reference not found" });
+    const amount = t.amount - (shortPaid.has(t.reference) ? 100 : 0);
+    return send(200, { status: true, data: { id: paystack.size, status: "success", reference: t.reference, amount, currency: t.currency, channel: "mobile_money", paid_at: new Date().toISOString(), customer: { email: t.email }, metadata: t.metadata } });
   }
   if (host === "api.stripe.com") {
     const id = `cs_test_proof${sessions.length + 1}`;
@@ -120,6 +124,7 @@ const freePort = () =>
 // The app: built and started like a deploy, with dummy settings only.
 
 const WEBHOOK_SECRET = "whsec_price_proof";
+const PAYSTACK_SECRET_KEY = "sk_test_price_proof";
 const BOOKED_SECRET = "price-proof-booked-api-secret";
 const PAGE_TOKEN = "price-proof-booked-page-token";
 const baseEnv = { PATH: process.env.PATH, HOME: process.env.HOME, NEXT_TELEMETRY_DISABLED: "1", RESEND_API_KEY: "re_price_proof" };
@@ -131,10 +136,7 @@ const appEnv = {
   PROOF_ESCAPES: path.join(out, "refused-connections.txt"),
   STRIPE_SECRET_KEY: "sk_test_price_proof",
   STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
-  MOMO_ENVIRONMENT: "mtnghana", // the request MTN Ghana would get (GHS), not the sandbox's EUR
-  MOMO_COLLECTIONS_USER_ID: "price-proof",
-  MOMO_COLLECTIONS_API_KEY: "price-proof",
-  MOMO_COLLECTIONS_SUBSCRIPTION_KEY: "price-proof",
+  PAYSTACK_SECRET_KEY, // only the server holds it: the build has none, as on the site before Paystack is switched on
   GOOGLE_SERVICE_ACCOUNT_EMAIL: "price-proof@proof.invalid",
   // A throwaway key made for this run: the Google client needs one to sign its sign-in.
   GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }),
@@ -305,7 +307,39 @@ function bookingRecords(records, bookingId, total, term) {
   return [event];
 }
 
-/** One visitor, one room choice: a card booking, a Mobile Money (MTN) booking, and a Mobile Money request on WhatsApp. */
+/** Start a Mobile Money booking: the app's own request to Paystack. */
+async function startPaystack(v, body, records) {
+  const res = await app("/api/booking", { ...v, json: { ...body, ...stay(), method: "momo" } });
+  const answer = await res.json();
+  if (!answer.url) throw new Error(`HTTP ${res.status}: ${answer.error}`);
+  return sent(records(), "api.paystack.co", "/transaction/initialize")[0].body;
+}
+
+/** Paystack's part: the guest paid, Paystack calls the webhook, signed with the secret key; the app then asks Paystack itself. */
+async function paystackPaid(reference) {
+  const event = { event: "charge.success", data: { reference } };
+  const signature = createHmac("sha512", PAYSTACK_SECRET_KEY).update(JSON.stringify(event)).digest("hex");
+  const hook = await app("/api/paystack/webhook", { json: event, headers: { "x-paystack-signature": signature } });
+  if (hook.status !== 200) throw new Error(`the webhook answered ${hook.status}`);
+}
+
+/** Paystack reports GH₵1 less than the visitor was shown: the booking must stay unconfirmed and the owner told. */
+async function underpaid(who, v, nightly) {
+  const total = nightly * NIGHTS;
+  await run(`${who}, 1 Room, Paystack reports GH₵1 less than shown`, { nightlyGhs: nightly, nights: NIGHTS, totalGhs: total }, async (records) => {
+    const asked = await startPaystack(v, { ...guest, rooms: 1 }, records);
+    shortPaid.add(asked.reference);
+    await paystackPaid(asked.reference);
+    const event = eventOf(asked.reference);
+    const status = event?.extendedProperties?.private?.status;
+    check(status === "hold", "booking is not confirmed", status ?? "no event");
+    const alert = JSON.stringify(sent(records(), "hub.clntacq.com").map((r) => r.body));
+    check(alert.includes(`Expected GH₵${total};`), "owner alert (paid the wrong amount)", alert.includes("Expected") ? /Expected [^;]*/.exec(alert)[0] : "not sent");
+    return [event];
+  });
+}
+
+/** One visitor, one room choice: a card booking, a Mobile Money (Paystack) booking, and a Mobile Money request on WhatsApp. */
 async function visitor(who, v, rooms, label, nightly) {
   const total = nightly * NIGHTS;
   const expected = { nightlyGhs: nightly, nights: NIGHTS, totalGhs: total };
@@ -348,16 +382,23 @@ async function visitor(who, v, rooms, label, nightly) {
     return events;
   });
 
-  await run(`${who}, ${label}, Mobile Money (MTN)`, expected, async (records) => {
-    const res = await app("/api/booking", { ...v, json: { ...body, ...stay(), method: "momo", momoNumber: "024 123 4567" } });
-    const answer = await res.json();
-    if (!answer.momo) throw new Error(`HTTP ${res.status}: ${answer.error}`);
-    const asked = sent(records(), "proxy.momoapi.mtn.com", "/requesttopay")[0]?.body;
-    check(asked?.amount === String(total) && asked?.currency === "GHS", "Mobile Money request to MTN (amount)", asked ? `${asked.currency} ${Number(asked.amount).toLocaleString("en-US")}` : "not sent");
-    // The widget's poll: MTN says the guest approved, the booking is confirmed.
-    const status = await (await app(`/api/booking/status?b=${answer.momo.bookingId}&e=${answer.momo.eventId}`, v)).json();
-    if (status.status !== "confirmed") throw new Error(`the booking is ${status.status}`);
-    return bookingRecords(records(), answer.momo.bookingId, total, v.term);
+  await run(`${who}, ${label}, Mobile Money (Paystack)`, expected, async (records) => {
+    const asked = await startPaystack(v, body, records);
+    check(
+      asked.amount === total * 100 && asked.currency === "GHS" && asked.metadata.totalGhs === String(total),
+      "Mobile Money or Ghana card charge (Paystack amount)",
+      `${asked.currency} ${(asked.amount / 100).toLocaleString("en-US")}, metadata ${ghs(asked.metadata.totalGhs)}`
+    );
+    if (v.term) check(asked.metadata.utm_term === v.term, "booking's price tag (Paystack metadata utm_term)", asked.metadata.utm_term ?? "none");
+    await paystackPaid(asked.reference);
+
+    const events = bookingRecords(records(), asked.reference, total, v.term);
+    const report = sent(records(), "abeiku.com")[0]?.body;
+    check(report?.total_ghs === total && report?.amount_paid === total, "Abeiku referral report", report ? `total_ghs ${ghs(report.total_ghs)}, amount_paid ${ghs(report.amount_paid)}` : "not sent");
+    const purchase = sent(records(), "graph.facebook.com")[0]?.body.data[0];
+    check(purchase?.event_name === "Purchase" && purchase.custom_data.value === total && purchase.custom_data.currency === "GHS", "Meta Purchase value", purchase ? ghs(purchase.custom_data.value) : "not sent");
+    if (v.term) check(purchase?.custom_data.utm_term === v.term, "Meta Purchase price tag (utm_term)", purchase?.custom_data.utm_term ?? "none");
+    return events;
   });
 
   await run(`${who}, ${label}, Mobile Money request on WhatsApp`, expected, async (records) => {
@@ -491,6 +532,9 @@ try {
     await visitor(who, v, 2, "2 Rooms", TWO);
     await visitor(who, v, 3, "Entire House", HOUSE);
   }
+
+  await underpaid("arm test", test, TEST);
+  await underpaid("arm base", base, BASE);
 
   await oldAddress("arm test", test.cookie, `ab-couples-page.p${TEST}`);
   await oldAddress("arm base", base.cookie, `ab-couples-page.p${BASE}`);

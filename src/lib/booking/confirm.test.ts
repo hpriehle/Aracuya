@@ -283,6 +283,14 @@ describe("finalizePaystackTransaction", () => {
     });
   });
 
+  // Price test: the hold carries the arm's total (2 nights × GH₵800), and that is what must have been paid.
+  it("a test-arm booking paid in full: Purchase and the Abeiku report carry the arm's price", async () => {
+    getEvent.mockResolvedValue(hold({ totalGhs: "1600" }));
+    expect(await finalizePaystackTransaction(tx({ amount: 160000 }, { totalGhs: "1600" }))).toEqual(PROPS);
+    expect(sendMetaPurchase).toHaveBeenCalledWith(PROPS, { value: 1600, currency: "GHS", test: true });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ total_ghs: 1600, amount_paid: 1600 });
+  });
+
   it("no ref code and no exchange rate: ref_code and room_total_usd are null", async () => {
     await finalizePaystackTransaction(tx({}, { refCode: "", ghsPerUsd: "" }));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
@@ -330,6 +338,7 @@ describe("finalizePaystackTransaction", () => {
   it.each([
     ["paid less than the total", "wrong-amount", tx({ amount: 69900 }), hold()],
     ["paid in another currency", "wrong-amount", tx({ currency: "NGN" }), hold()],
+    ["a test-arm booking (GH₵1,600 held) paid at the base price", "wrong-amount", tx({ amount: 140000 }), hold({ totalGhs: "1600" })],
     ["paid after the hold expired", "late-pay", tx({ paid_at: "2027-01-01T10:31:00Z" }), hold()],
     ["the hold is gone (swept)", "no-hold", tx(), null],
     ["the hold belongs to another booking", "no-hold", tx(), hold({ bookingId: "ARC-FFFFFFFF" })],
