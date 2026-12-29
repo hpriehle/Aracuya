@@ -146,6 +146,3 @@ export function readSentRequest(path: string, storage?: Storage, now = Date.now(
     return null;
   }
 }
-
-/** The dates in a whatsappCardText message, or "" when it has none: for a second link on the page that follows the card's. */
-export const whatsappCardDates = (text: string) => / at Aracuya from (.+?)\. \(/.exec(text)?.[1] ?? "";

@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The Christmas page is over (removed 28 Dec 2026). Links already shared go to the booking page, query string kept.
+  // Not permanent: browsers would remember it, and the page may come back next season.
+  redirects: async () => [{ source: "/christmas", destination: "/reserve", permanent: false }],
   images: {
     formats: ["image/avif", "image/webp"],
     qualities: [75, 80, 85],

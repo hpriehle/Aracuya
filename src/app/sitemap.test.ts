@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vitest";
 import sitemap from "./sitemap";
-import { metadata } from "./christmas/page";
+import nextConfig from "../../next.config";
 
 describe("/christmas", () => {
-  it("is in the sitemap", () => {
-    expect(sitemap().map((e) => e.url)).toContain("https://aracuya.com/christmas");
-  });
-
-  it("has its own canonical and share card", () => {
-    expect(metadata.alternates?.canonical).toBe("/christmas");
-    expect(metadata.openGraph?.url).toBe("/christmas");
+  it("is over: out of the sitemap, and old links go to the booking page for now", async () => {
+    expect(sitemap().map((e) => e.url)).not.toContain("https://aracuya.com/christmas");
+    expect(await nextConfig.redirects?.()).toContainEqual({ source: "/christmas", destination: "/reserve", permanent: false });
   });
 });
 
@@ -23,7 +19,6 @@ describe("sitemap", () => {
       "https://aracuya.com/nzulezu",
       "https://aracuya.com/nzulezo",
       "https://aracuya.com/nzulenzu",
-      "https://aracuya.com/christmas",
       "https://aracuya.com/about",
       "https://aracuya.com/contact",
       "https://aracuya.com/rooms/suite",
