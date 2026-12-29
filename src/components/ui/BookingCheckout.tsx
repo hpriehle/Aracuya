@@ -121,6 +121,7 @@ export function WhatsAppReceived({ isDark, sent, onBack }: { isDark: boolean; se
         // Same tab where a new window goes nowhere (in-app browser, blocked new tab); a new tab elsewhere.
         target={sent.sameTab ? undefined : "_blank"}
         rel="noopener noreferrer"
+        data-whatsapp-booking // the /stay pages' other "Book on WhatsApp" button sends this link's message, dates included
         className={cn(
           "mt-6 inline-flex w-full items-center justify-center rounded px-8 py-3.5 text-small font-medium uppercase tracking-wide transition-all duration-300",
           isDark ? "bg-cream text-black hover:bg-white" : "bg-green text-white hover:bg-green-light"
