@@ -145,6 +145,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   // Coming back from Stripe without paying (see /api/booking/cancel).
   const [notice, setNotice] = useState("");
   const stayNights = checkIn && checkOut ? eachNight(checkIn, checkOut).length : 0;
+  const stayTotalGhs = tier.price * stayNights;
   const canReserve = stayNights > 0 && tierFits(tier.rooms);
 
   // Drop ?payment=cancelled so a refresh doesn't show the notice again.
@@ -195,7 +196,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       tier.label,
       formatPrice(tier.price),
       checkIn && checkOut ? `${formatDateFull(checkIn)} to ${formatDateFull(checkOut)}` : "",
-      adRef
+      adRef,
+      stayNights > 0 ? { nights: stayNights, totalGhs: stayTotalGhs } : undefined
     );
 
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
@@ -456,7 +458,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               {stayNights} night{stayNights === 1 ? "" : "s"} × {formatPrice(tier.price)}
             </span>
             <span className={isDark ? "text-cream" : "text-black"}>
-              {formatPrice(tier.price * stayNights)}
+              {formatPrice(stayTotalGhs)}
             </span>
           </p>
         )}

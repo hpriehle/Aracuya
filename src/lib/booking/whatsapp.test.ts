@@ -61,11 +61,11 @@ describe("whatsappCardText", () => {
       "Hello, I'd like to book Entire House at Aracuya. (GH₵2,000/night)\nMy dates: \nGuests: \nRef: meta-xmas"
     );
   });
-  it("with dates: carries them and asks only for the guests", () => {
+  it("with dates: carries them, the nights and the total, and asks only for the guests", () => {
     const dates = "Jan 8, 2027 to Jan 10, 2027";
-    expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "")).toBe(`Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: `);
-    expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "meta-xmas")).toBe(
-      `Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: \nRef: meta-xmas`
+    expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "", { nights: 2, totalGhs: 2700 })).toBe(`Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nNights: 2\nTotal: GH₵2,700\nGuests: `);
+    expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "meta-xmas", { nights: 2, totalGhs: 2700 })).toBe(
+      `Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nNights: 2\nTotal: GH₵2,700\nGuests: \nRef: meta-xmas`
     );
   });
 });
