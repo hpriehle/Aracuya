@@ -1,0 +1,18 @@
+/* The fallback metrics next/font/google generated; next/font/local's own differ by about 1%. */
+@font-face {
+  font-family: cormorant-fallback;
+  src: local("Times New Roman");
+  ascent-override: 95.27%;
+  descent-override: 29.59%;
+  line-gap-override: 0%;
+  size-adjust: 96.98%;
+}
+
+@font-face {
+  font-family: inter-fallback;
+  src: local(Arial);
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
