@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { WHATSAPP_NUMBER } from "@/data/rooms";
+import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 import { checkMomoBooking, finalizeStripeSession, paidLabel } from "@/lib/booking/confirm";
 import { getEvent } from "@/lib/booking/calendar";
 import { eachNight } from "@/lib/booking/availability";
@@ -40,6 +40,7 @@ async function loadMomoBooking(bookingId: string, eventId: string) {
       roomsLabel: p.roomsLabel,
       checkIn: p.checkIn,
       checkOut: p.checkOut,
+      guests: p.guests,
       nights: String(eachNight(p.checkIn, p.checkOut).length),
       totalGhs: Number(p.totalGhs),
       paid_label: p.paid ?? "MTN MoMo",
@@ -68,6 +69,7 @@ async function loadBooking(sessionId: string | undefined) {
       roomsLabel: m.roomsLabel,
       checkIn: m.checkIn,
       checkOut: m.checkOut,
+      guests: m.guests,
       nights: m.nights,
       totalGhs: Number(m.totalGhs),
       paid_label: paidLabel(session),
@@ -168,7 +170,7 @@ export default async function ConfirmedPage({
 
           <div className="mt-6 flex flex-col gap-3">
             <a
-              href={`https://wa.me/${WHATSAPP_NUMBER}`}
+              href={booking?.paid ? whatsappAskUrl(`${formatDate(booking.checkIn)} to ${formatDate(booking.checkOut)}`, booking.guests) : whatsappAskUrl()}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex w-full items-center justify-center rounded bg-cream px-8 py-3.5 font-body text-small font-medium uppercase tracking-wide text-black transition-all duration-300 hover:bg-white"
