@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latestAdCookie, stayLinks, stayRefScript } from "./links";
+import { latestAdCookie, stayLinks, stayRefScript, stayWhatsapp } from "./links";
 
 describe("stayLinks", () => {
   it("carries the room and the ad's UTMs into /reserve, and the Ref line into WhatsApp", () => {
@@ -32,6 +32,19 @@ describe("stayLinks", () => {
     const l = stayLinks(1, "1 Room", "", "");
     expect(l.book).toBe("/reserve?rooms=1");
     expect(decodeURIComponent(l.whatsapp.split("text=")[1])).toBe("Hello Aracuya, I'd like to book 1 Room.\nMy dates: \nGuests: ");
+  });
+});
+
+describe("stayWhatsapp", () => {
+  const text = (url: string) => decodeURIComponent(url.split("text=")[1]);
+  it("names the dates picked on the page's booking card in the My dates line", () => {
+    expect(text(stayWhatsapp("the Christmas stay", "", "Dec 24, 2026 to Dec 27, 2026"))).toBe(
+      "Hello Aracuya, I'd like to book the Christmas stay.\nMy dates: Dec 24, 2026 to Dec 27, 2026\nGuests: "
+    );
+    expect(text(stayWhatsapp("the Christmas stay", "meta-xmas", "Dec 24, 2026 to Dec 27, 2026"))).toBe(
+      "Hello Aracuya, I'd like to book the Christmas stay.\nMy dates: Dec 24, 2026 to Dec 27, 2026\nGuests: \nRef: meta-xmas"
+    );
+    expect(text(stayWhatsapp("the Christmas stay", ""))).toBe("Hello Aracuya, I'd like to book the Christmas stay.\nMy dates: \nGuests: ");
   });
 });
 
