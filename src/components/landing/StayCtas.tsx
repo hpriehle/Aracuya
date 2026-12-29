@@ -25,7 +25,7 @@ export function StayCtas({ offer }: { offer: string }) {
   const whatsappStyle = `${button} mt-3 border border-green text-green hover:bg-green hover:text-white`;
 
   return (
-    <div className="mx-auto w-full max-w-md">
+    <div data-stay-ctas className="mx-auto w-full max-w-md">
       <a href="#book" className={`${button} bg-green text-white hover:bg-green-light`}>
         Check dates and book
       </a>

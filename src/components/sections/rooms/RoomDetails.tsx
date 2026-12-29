@@ -47,7 +47,8 @@ export function RoomDetails({ room }: RoomDetailsProps) {
             </div>
           </FadeIn>
 
-          <FadeIn delay={0.3}>
+          {/* No slide: a tap while the card still moves would scroll its calendar to where it no longer is. */}
+          <FadeIn delay={0.3} direction="none">
             <div className="mt-10 flex justify-center">
               <BookingWidget />
             </div>

@@ -210,11 +210,13 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     if (!calendarOpen) return;
 
     function handleClickOutside(e: MouseEvent) {
-      // Taps inside the card are handled by openFromCard.
+      // Taps inside the card are handled by openFromCard. The buttons under the reviews use the card themselves, and
+      // closing the calendar would move them away from under the finger before the tap lands.
       if (
         calendarRef.current &&
         !calendarRef.current.contains(e.target as Node) &&
-        !cardRef.current?.contains(e.target as Node)
+        !cardRef.current?.contains(e.target as Node) &&
+        !(e.target as Element).closest?.("[data-stay-ctas]")
       ) {
         setCalendarOpen(false);
       }
@@ -471,7 +473,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
 
         {/* Calendar dropdown */}
         {calendarOpen && (
-          <div className="mt-2 cursor-default" onClick={(e) => e.stopPropagation()}>
+          <div className="mx-auto mt-2 max-w-md cursor-default" onClick={(e) => e.stopPropagation()}>
             <Calendar
               variant={variant}
               checkIn={checkIn}
@@ -533,7 +535,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         </button>
         )}
         {!noDates && whatsappButton}
-        <BookingHelp href={getWhatsAppUrl()} isDark={isDark} />
+        <BookingHelp href={noDates ? undefined : getWhatsAppUrl()} isDark={isDark} />
       </div>
     </div>
   );
