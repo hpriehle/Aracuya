@@ -114,6 +114,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     const stored = readSentRequest(window.location.pathname);
     if (stored && sameAsk(stored, window.location.search)) {
       take(stored.checkIn, stored.checkOut);
+      setSelectedTier(startingTier(stored.rooms)); // what was sent wins over ?rooms= in the address
       // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
       setSent(stored);
     } else if (take(urlIn, urlOut)) saveSentRequest(null);

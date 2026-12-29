@@ -96,6 +96,8 @@ export interface SentRequest {
   path: string;
   checkIn: string;
   checkOut: string;
+  /** Rooms of the option that was sent: the card opens on it again. */
+  rooms: number;
   /** urlStay() of the address it was sent from: that address, met again, is the old one and not a new ask. */
   urlStay: string;
   /** Date.now() when sent. */

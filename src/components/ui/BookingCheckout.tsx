@@ -276,6 +276,7 @@ export function BookingCheckout({
         path: window.location.pathname,
         checkIn,
         checkOut,
+        rooms: tier.rooms,
         urlStay: urlStay(window.location.search),
         at: Date.now(),
         stay: `${tier.label} · ${formatDate(checkIn)} – ${formatDate(checkOut)}`,
