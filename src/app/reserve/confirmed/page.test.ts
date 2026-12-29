@@ -23,13 +23,13 @@ it("a Paystack-paid booking shows as confirmed and its WhatsApp link carries the
     currency: "GHS",
     channel: "mobile_money",
     customer: { email: "guest@example.com" },
-    metadata: { bookingId: "ARC-1A2B3C4D", roomsLabel: "1 Room", checkIn: "2027-01-08", checkOut: "2027-01-10", nights: "2", totalGhs: "1400" },
+    metadata: { bookingId: "ARC-1A2B3C4D", roomsLabel: "1 Room", checkIn: "2027-01-08", checkOut: "2027-01-10", nights: "2", guests: "2", totalGhs: "1400" },
   });
   confirm.finalizePaystackTransaction.mockResolvedValue({});
   const page = await html({ reference: "ARC-1A2B3C4D" });
   expect(page).toContain("ARC-1A2B3C4D");
   expect(page).toContain("GH₵1,400 by mobile money");
-  expect(waText(page)).toBe("Hello Aracuya, I have a question.\nMy dates: Fri, January 8, 2027 to Sun, January 10, 2027\nGuests: ");
+  expect(waText(page)).toBe("Hello Aracuya, I have a question.\nMy dates: Fri, January 8, 2027 to Sun, January 10, 2027\nGuests: 2");
 });
 
 it("a Paystack payment still waiting says so, and the WhatsApp link asks for dates and guests", async () => {
