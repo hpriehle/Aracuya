@@ -5,6 +5,7 @@ import { CurrencyProvider } from "@/context/CurrencyContext";
 import { TiersProvider } from "@/components/price/tiers";
 import { rooms } from "@/data/rooms";
 import { tiersFor } from "@/lib/ab/price";
+import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 import type { PricingTier } from "@/types/room";
 import { BookingWidget } from "./BookingWidget";
 
@@ -39,11 +40,12 @@ it.each([
   for (const m of messages) expect(m.split("\n").slice(1)).toEqual([`Nights: ${nights}`, `Total: ${shown}`, "Guests: "]);
 });
 
-it.each([["", ""], ["2027-01-08", ""]])("without both dates (%s, %s) the message has no nights and no total", (checkIn, checkOut) => {
+it.each([["", ""], ["2027-01-08", ""]])("without both dates (%s, %s) the button's message has no nights and no total, and the help link asks a plain question", (checkIn, checkOut) => {
   const { shown, messages } = card(1, checkIn, checkOut);
   expect(shown).toBeUndefined();
   expect(messages).toHaveLength(2);
-  for (const m of messages) expect(m).toBe("Hello, I'd like to book 1 Room at Aracuya. (GH₵700/night)\nMy dates: \nGuests: ");
+  expect(messages[0]).toBe("Hello, I'd like to book 1 Room at Aracuya. (GH₵700/night)\nMy dates: \nGuests: ");
+  expect(messages[1]).toBe(decodeURIComponent(whatsappAskUrl().split("text=")[1]));
 });
 
 it.each([

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
+import { setAskDates } from "@/lib/booking/dates-first";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { usePriceTag, useTiers } from "@/components/price/tiers";
@@ -74,18 +75,25 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
+  // The last look at availability failed: "Book on WhatsApp" then opens WhatsApp without dates, so nobody is stuck.
+  const [calendarFailed, setCalendarFailed] = useState(false);
+  // Taps on "Book on WhatsApp" without dates; above 0 the card says to pick them first.
+  const [asked, setAsked] = useState(0);
   // Free rooms per night, reported by the calendar as it loads months.
   const [nights, setNights] = useState<Record<string, number>>({});
   const { formatPrice } = useCurrency();
   const calendarRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const askRef = useRef<HTMLParagraphElement>(null);
 
   const tiers = useTiers(); // same order as property.pricingTiers: only the 1 Room price can differ
   const tier = tiers[selectedTier];
 
   const handleAvailability = useCallback((loaded: Record<string, number>) => {
     setNights((prev) => ({ ...prev, ...loaded }));
+    setCalendarFailed(false);
   }, []);
+  const handleUnavailable = useCallback(() => setCalendarFailed(true), []);
 
   // Once dates are picked, an option is only offered if every night fits it.
   const tierFits = (rooms: number) =>
@@ -96,6 +104,29 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const [sent, setSent] = useState<SentRequest | null>(null);
   const priceTag = usePriceTag();
   const adRef = refWithPrice(useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => ""), priceTag);
+
+  const noDates = !checkIn || !checkOut;
+  if (asked && !noDates) setAsked(0);
+  // Before the page's JavaScript runs the button is a plain WhatsApp link.
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const datesFirst = hydrated && noDates && !calendarFailed;
+  const askDates = useCallback(() => {
+    setSent(null); // the calendar is in the card, not in the received state
+    setCalendarOpen(true);
+    setAsked((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    setAskDates(datesFirst ? askDates : null);
+    return () => setAskDates(null);
+  }, [datesFirst, askDates]);
+  // Known before the first tap: can the calendar load at all?
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
+    fetch(`/api/availability?start=${today}&end=${today}`)
+      .then((res) => res.json())
+      .then((data) => !data.nights && handleUnavailable())
+      .catch(handleUnavailable);
+  }, [handleUnavailable]);
 
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
   useEffect(() => {
@@ -169,8 +200,10 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     if (!calendarOpen || !field) return;
     // The "Select dates" field stays in view, just under the fixed header (taller when the weekends strip shows).
     field.style.scrollMarginTop = `${(document.querySelector("header")?.offsetHeight ?? 0) + 8}px`;
+    // Keyboard and screen reader users land on the line that says why, right before the calendar.
+    if (asked) askRef.current?.focus({ preventScroll: true });
     field.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [calendarOpen]);
+  }, [calendarOpen, asked]);
   useEffect(() => {
     if (step === "details") cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [step]);
@@ -180,11 +213,13 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     if (!calendarOpen) return;
 
     function handleClickOutside(e: MouseEvent) {
-      // Taps inside the card are handled by openFromCard.
+      // Taps inside the card are handled by openFromCard. The buttons under the reviews use the card themselves, and
+      // closing the calendar would move them away from under the finger before the tap lands.
       if (
         calendarRef.current &&
         !calendarRef.current.contains(e.target as Node) &&
-        !cardRef.current?.contains(e.target as Node)
+        !cardRef.current?.contains(e.target as Node) &&
+        !(e.target as Element).closest?.("[data-stay-ctas]")
       ) {
         setCalendarOpen(false);
       }
@@ -255,19 +290,24 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     if ((e.target as Element).closest("button, a, input, select, label")) return;
     setCalendarOpen((open) => !open);
   }
-  const noDates = !checkIn || !checkOut;
   // Ghana visitors would rather chat than fill a form: one tap, with the room and any chosen dates.
-  const whatsappButton = (
+  const whatsappStyle = cn(
+    "mt-3 flex w-full items-center justify-center rounded border px-5 py-3 font-body text-small font-medium uppercase tracking-wide transition-colors",
+    isDark ? "border-cream/40 text-cream hover:bg-white/10" : "border-green text-green hover:bg-green/5"
+  );
+  // Not a wa.me link while it asks for dates: the trackers count a tap on one as a WhatsApp opened.
+  const whatsappButton = datesFirst ? (
+    <button type="button" onClick={askDates} className={cn(whatsappStyle, "cursor-pointer")}>
+      Book on WhatsApp
+    </button>
+  ) : (
     <a
       href={getWhatsAppUrl()}
       data-whatsapp-booking
       suppressHydrationWarning
       target="_blank"
       rel="noopener noreferrer"
-      className={cn(
-        "mt-3 flex w-full items-center justify-center rounded border px-5 py-3 font-body text-small font-medium uppercase tracking-wide transition-colors",
-        isDark ? "border-cream/40 text-cream hover:bg-white/10" : "border-green text-green hover:bg-green/5"
-      )}
+      className={whatsappStyle}
     >
       Book on WhatsApp
     </a>
@@ -421,9 +461,22 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
           </svg>
         </button>
 
+        {asked > 0 && datesFirst && (
+          <p
+            ref={askRef}
+            tabIndex={-1}
+            className={cn(
+              "mt-2 rounded px-3 py-2 text-center font-body text-small outline-none",
+              isDark ? "bg-amber-200/15 text-amber-100" : "bg-amber-50 text-amber-800"
+            )}
+          >
+            Pick your dates first, then book on WhatsApp.
+          </p>
+        )}
+
         {/* Calendar dropdown */}
         {calendarOpen && (
-          <div className="mt-2 cursor-default" onClick={(e) => e.stopPropagation()}>
+          <div className="mx-auto mt-2 max-w-md cursor-default" onClick={(e) => e.stopPropagation()}>
             <Calendar
               variant={variant}
               checkIn={checkIn}
@@ -433,7 +486,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               onClose={() => setCalendarOpen(false)}
               roomsNeeded={tier.rooms}
               onAvailability={handleAvailability}
-              initialMonth={initialMonth}
+              onUnavailable={handleUnavailable}
+              initialMonth={checkIn && !checkOut ? checkIn.slice(0, 7) : initialMonth}
             />
           </div>
         )}
@@ -484,7 +538,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         </button>
         )}
         {!noDates && whatsappButton}
-        <BookingHelp href={getWhatsAppUrl()} isDark={isDark} />
+        <BookingHelp href={noDates ? undefined : getWhatsAppUrl()} isDark={isDark} />
       </div>
     </div>
   );
