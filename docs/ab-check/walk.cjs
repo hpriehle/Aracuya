@@ -27,10 +27,6 @@ const ADS = { couples: "couples-honeymoon", groups: "groups-families", weekend: 
         await page.waitForTimeout(1500);
         const title = (await page.title()).slice(0, 28);
         if (taps) {
-          if (arm === "page") {
-            await page.getByRole("link", { name: "Check dates and book" }).first().tap();
-            await page.waitForURL(/\/reserve\?/);
-          }
           // dates: 60 days out, through the URL the header's weekend buttons also use (the local calendar has no feed)
           const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
           await page.evaluate(([a, b]) => window.dispatchEvent(new CustomEvent("aracuya:stay", { detail: { checkIn: a, checkOut: b }, cancelable: true })), [day(60), day(62)]);
