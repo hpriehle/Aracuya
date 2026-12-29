@@ -80,10 +80,43 @@ export const isInAppBrowser = (userAgent: string) => /FBAN|FBAV|FB_IAB|Instagram
 /**
  * Opens a WhatsApp link from a tap: a new tab in a normal browser; the same tab in an in-app browser
  * or when the new tab is blocked, so the guest is never left where nothing happened.
+ * Returns true when it went the same-tab way.
  */
-export function openWhatsApp(url: string, win: Pick<Window, "open" | "location" | "navigator"> = window) {
+export function openWhatsApp(url: string, win: Pick<Window, "open" | "location" | "navigator"> = window): boolean {
   // No "noopener" feature: with it window.open returns null even when the tab opened, and a blocked one can't be told apart.
   const opened = isInAppBrowser(win.navigator.userAgent) ? null : win.open(url, "_blank");
   if (opened) opened.opener = null;
   else win.location.assign(url);
+  return !opened;
+}
+
+/** A Mobile Money request sent to WhatsApp, as the received state shows it. */
+export interface SentRequest {
+  /** The page it was sent from: it shows again only there. */
+  path: string;
+  stay: string;
+  total: string;
+  url: string;
+  /** WhatsApp opened in this tab (in-app browser or blocked new tab), so the link must too. */
+  sameTab: boolean;
+}
+
+const SENT_KEY = "aracuya_wa_sent";
+
+/** Keeps the sent request for this tab: Back from WhatsApp in an in-app browser reloads the page. null forgets it. */
+export function saveSentRequest(sent: SentRequest | null, storage?: Storage) {
+  try {
+    if (sent) (storage ?? sessionStorage).setItem(SENT_KEY, JSON.stringify(sent));
+    else (storage ?? sessionStorage).removeItem(SENT_KEY);
+  } catch {} // no storage: the received state just doesn't survive a reload
+}
+
+/** The request this tab sent from this page, or null. */
+export function readSentRequest(path: string, storage?: Storage): SentRequest | null {
+  try {
+    const sent = JSON.parse((storage ?? sessionStorage).getItem(SENT_KEY) ?? "null");
+    return sent?.path === path && String(sent.url).startsWith("https://wa.me/") ? sent : null;
+  } catch {
+    return null;
+  }
 }

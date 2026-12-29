@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { WHATSAPP_DISPLAY, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
@@ -8,7 +8,7 @@ import type { PricingTier } from "@/types/room";
 import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
-import { openWhatsApp, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { type SentRequest, openWhatsApp, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
 import { trackMeta } from "@/lib/meta/pixel";
 
 interface BookingCheckoutProps {
@@ -19,6 +19,8 @@ interface BookingCheckoutProps {
   nights: number;
   whatsappUrl: string;
   onBack: () => void;
+  /** A Mobile Money request went to WhatsApp: the widget shows the received state in the form's place. */
+  onWhatsAppSent: (sent: SentRequest) => void;
 }
 
 type Method = "card" | "momo";
@@ -61,9 +63,9 @@ function formatDate(dateStr: string): string {
 
 /**
  * A Mobile Money request by WhatsApp: tells the server (owner email, Meta CAPI) and the browser pixel once,
- * with one event_id so Meta counts the Lead once, then opens WhatsApp.
+ * with one event_id so Meta counts the Lead once, then opens WhatsApp. Returns true when WhatsApp took this tab.
  */
-export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: number, url: string) {
+export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: number, url: string): boolean {
   const eventId = `LEAD-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
   // Sent before WhatsApp opens, with keepalive: it reaches the server (Meta and the owner email) even as the page is left.
   fetch("/api/booking/lead", {
@@ -74,18 +76,26 @@ export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: num
   }).catch(() => {});
   trackMeta("Lead", { value: totalGhs, currency: "GHS" }, eventId);
   // Opened before any await, so browsers treat it as the guest's own tap.
-  openWhatsApp(url);
+  return openWhatsApp(url);
 }
 
 /** Shown in the form's place once a Mobile Money request is sent: what was asked for, and a plain link to WhatsApp. */
-export function WhatsAppReceived({ isDark, stay, total, url }: { isDark: boolean; stay: string; total: string; url: string }) {
+export function WhatsAppReceived({ isDark, sent, onBack }: { isDark: boolean; sent: SentRequest; onBack: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Once, when it first shows: the form was taller than this, bring the message into view.
+  useEffect(() => box.current?.scrollIntoView({ block: "center", behavior: "smooth" }), []);
   return (
-    <div
-      role="status"
-      // The form is taller than this screen; bring the message into view.
-      ref={(el) => el?.scrollIntoView({ block: "center", behavior: "smooth" })}
-      className={cn("font-body", isDark ? "text-cream" : "text-black")}
-    >
+    <div role="status" ref={box} className={cn("font-body", isDark ? "text-cream" : "text-black")}>
+      <button
+        type="button"
+        onClick={onBack}
+        className={cn(
+          "mb-4 block text-xs uppercase tracking-wide transition-colors",
+          isDark ? "text-cream/50 hover:text-cream" : "text-gray hover:text-black"
+        )}
+      >
+        ← Change dates or rooms
+      </button>
       <span
         className={cn(
           "block text-[10px] font-medium uppercase tracking-[0.2em]",
@@ -95,17 +105,18 @@ export function WhatsAppReceived({ isDark, stay, total, url }: { isDark: boolean
         Mobile Money
       </span>
       <h3 className="mt-3 font-heading text-h3 font-light">We received your request</h3>
-      <p className="mt-3 text-small font-medium">{stay}</p>
+      <p className="mt-3 text-small font-medium">{sent.stay}</p>
       <p className={cn("mt-1 text-small", isDark ? "text-cream/60" : "text-gray")}>
-        Total <span className={isDark ? "text-cream" : "text-black"}>{total}</span>
+        Total <span className={isDark ? "text-cream" : "text-black"}>{sent.total}</span>
       </p>
       <p className={cn("mt-4 text-small", isDark ? "text-cream/70" : "text-gray")}>
         Nothing is paid or held yet. Send us your request on WhatsApp and our team replies there to confirm your
         dates and send MoMo payment details.
       </p>
       <a
-        href={url}
-        target="_blank"
+        href={sent.url}
+        // Same tab where a new window goes nowhere (in-app browser, blocked new tab); a new tab elsewhere.
+        target={sent.sameTab ? undefined : "_blank"}
         rel="noopener noreferrer"
         className={cn(
           "mt-6 inline-flex w-full items-center justify-center rounded px-8 py-3.5 text-small font-medium uppercase tracking-wide transition-all duration-300",
@@ -116,7 +127,7 @@ export function WhatsAppReceived({ isDark, stay, total, url }: { isDark: boolean
       </a>
       <p className={cn("mt-3 text-center text-xs", isDark ? "text-cream/50" : "text-gray")}>
         WhatsApp didn&apos;t open? Write to us on WhatsApp at{" "}
-        <strong className={isDark ? "text-cream/80" : "text-black"}>{WHATSAPP_DISPLAY}</strong>.
+        <strong className={cn("whitespace-nowrap", isDark ? "text-cream/80" : "text-black")}>{WHATSAPP_DISPLAY}</strong>.
       </p>
     </div>
   );
@@ -130,6 +141,7 @@ export function BookingCheckout({
   nights,
   whatsappUrl,
   onBack,
+  onWhatsAppSent,
 }: BookingCheckoutProps) {
   const isDark = variant === "dark";
   const { formatPrice, rate, currency } = useCurrency();
@@ -152,7 +164,6 @@ export function BookingCheckout({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [momoWait, setMomoWait] = useState<MomoWait | null>(null);
-  const [whatsappSent, setWhatsappSent] = useState("");
 
   // InitiateCheckout when the guest form opens, once per stay selection. The browser pixel and the
   // server (CAPI) send the same event_id, so Meta counts it once; the submit sends no second one.
@@ -257,9 +268,14 @@ export function BookingCheckout({
       if (website) return;
       const lead = { rooms: tier.rooms, checkIn, checkOut, name, email, phone };
       const url = whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: whatsappAdRef(document.cookie) });
-      // Before WhatsApp opens: the guest sees the request went through even when WhatsApp doesn't open.
-      setWhatsappSent(url);
-      sendWhatsAppRequest({ ...lead, guests }, totalGhs, url);
+      const sameTab = sendWhatsAppRequest({ ...lead, guests }, totalGhs, url);
+      onWhatsAppSent({
+        path: window.location.pathname,
+        stay: `${tier.label} · ${formatDate(checkIn)} – ${formatDate(checkOut)}`,
+        total: formatGhs(totalGhs),
+        url,
+        sameTab,
+      });
       return;
     }
     setSubmitting(true);
@@ -374,17 +390,6 @@ export function BookingCheckout({
           <span className={isDark ? "text-cream/60" : "text-gray"}>Waiting for approval… keep this page open.</span>
         </div>
       </div>
-    );
-  }
-
-  if (whatsappSent) {
-    return (
-      <WhatsAppReceived
-        isDark={isDark}
-        stay={`${tier.label} · ${formatDate(checkIn)} – ${formatDate(checkOut)}`}
-        total={formatGhs(totalGhs)}
-        url={whatsappSent}
-      />
     );
   }
 

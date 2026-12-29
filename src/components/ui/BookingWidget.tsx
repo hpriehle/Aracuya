@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
-import { whatsappAdRef } from "@/lib/booking/whatsapp";
+import { type SentRequest, readSentRequest, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { Calendar } from "@/components/ui/Calendar";
@@ -23,6 +23,7 @@ interface BookingWidgetProps {
 
 // The guest form (and its phone-number library) loads when it is opened, not with the first screen.
 const BookingCheckout = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.BookingCheckout));
+const WhatsAppReceived = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.WhatsAppReceived));
 
 const noSubscribe = () => () => {};
 
@@ -89,6 +90,11 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     !checkIn || !checkOut || rangeFits(nights, checkIn, checkOut, rooms);
   const isDark = variant === "dark";
   const [step, setStep] = useState<"select" | "details">("select");
+  // A Mobile Money request sent to WhatsApp from this page. Read back after a reload: Back from WhatsApp
+  // in an in-app browser loads the page afresh, and the guest must still find what they sent.
+  const [sent, setSent] = useState<SentRequest | null>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
+  useEffect(() => setSent(readSentRequest(window.location.pathname)), []);
   const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
 
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
@@ -192,6 +198,22 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       : "border border-gray-light bg-white"
   );
 
+  if (sent) {
+    return (
+      <div ref={cardRef} className={shell}>
+        <WhatsAppReceived
+          isDark={isDark}
+          sent={sent}
+          onBack={() => {
+            saveSentRequest(null);
+            setSent(null);
+            setStep("select");
+          }}
+        />
+      </div>
+    );
+  }
+
   if (step === "details" && checkIn && checkOut) {
     return (
       <div ref={cardRef} className={shell}>
@@ -203,6 +225,10 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
           nights={stayNights}
           whatsappUrl={getWhatsAppUrl()}
           onBack={() => setStep("select")}
+          onWhatsAppSent={(request) => {
+            saveSentRequest(request);
+            setSent(request);
+          }}
         />
       </div>
     );

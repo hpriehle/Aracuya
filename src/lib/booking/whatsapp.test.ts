@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isInAppBrowser, openWhatsApp, whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
+import { isInAppBrowser, openWhatsApp, readSentRequest, saveSentRequest, whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
 import { internationalPhone } from "@/components/ui/PhoneInput";
 
 describe("whatsappBookingUrl", () => {
@@ -93,7 +93,7 @@ describe("openWhatsApp", () => {
   it("opens a new tab in a normal browser and stays on the page", () => {
     const tab = { opener: {} };
     const w = win(UA.chrome, tab);
-    run(w);
+    expect(run(w)).toBe(false);
     expect(w.open).toHaveBeenCalledWith("https://wa.me/1?text=hi", "_blank");
     expect(tab.opener).toBeNull();
     expect(w.location.assign).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe("openWhatsApp", () => {
 
   it("goes to WhatsApp in the same tab when the new tab is blocked (window.open returns null)", () => {
     const w = win(UA.chrome, null);
-    run(w);
+    expect(run(w)).toBe(true);
     expect(w.location.assign).toHaveBeenCalledWith("https://wa.me/1?text=hi");
   });
 
@@ -110,5 +110,36 @@ describe("openWhatsApp", () => {
     run(w);
     expect(w.open).not.toHaveBeenCalled();
     expect(w.location.assign).toHaveBeenCalledWith("https://wa.me/1?text=hi");
+  });
+});
+
+describe("the sent request, kept for a reload", () => {
+  const storage = () => {
+    const data = new Map<string, string>();
+    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) } as unknown as Storage;
+  };
+  const sent = { path: "/reserve", stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: "https://wa.me/233597957528?text=hi", sameTab: true };
+
+  it("comes back on the page it was sent from, and only there", () => {
+    const s = storage();
+    saveSentRequest(sent, s);
+    expect(readSentRequest("/reserve", s)).toEqual(sent);
+    expect(readSentRequest("/christmas", s)).toBeNull();
+  });
+
+  it("is gone after the guest goes back to the calendar", () => {
+    const s = storage();
+    saveSentRequest(sent, s);
+    saveSentRequest(null, s);
+    expect(readSentRequest("/reserve", s)).toBeNull();
+  });
+
+  it("is null without storage, for a broken value, or a link that isn't WhatsApp", () => {
+    expect(readSentRequest("/reserve", undefined)).toBeNull(); // node: no sessionStorage
+    const s = storage();
+    s.setItem("aracuya_wa_sent", "{oops");
+    expect(readSentRequest("/reserve", s)).toBeNull();
+    saveSentRequest({ ...sent, url: "https://evil.example/" }, s);
+    expect(readSentRequest("/reserve", s)).toBeNull();
   });
 });

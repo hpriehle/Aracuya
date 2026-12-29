@@ -50,7 +50,7 @@ describe("sendWhatsAppRequest", () => {
     vi.stubGlobal("window", { fbq, open, location: { assign }, navigator: { userAgent: "Chrome" } });
 
     const url = whatsappBookingUrl(booking);
-    sendWhatsAppRequest({ rooms: 1, name: "Ama Mensah", guests: 2 }, 1400, url);
+    expect(sendWhatsAppRequest({ rooms: 1, name: "Ama Mensah", guests: 2 }, 1400, url)).toBe(true);
 
     expect(calls).toEqual(["lead", "pixel", "leave"]);
     const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -65,14 +65,10 @@ describe("sendWhatsAppRequest", () => {
 });
 
 describe("WhatsAppReceived", () => {
-  const html = renderToStaticMarkup(
-    createElement(WhatsAppReceived, {
-      isDark: false,
-      stay: "1 Room · Fri, Jan 8 – Sun, Jan 10",
-      total: "GH₵1,400",
-      url: whatsappBookingUrl(booking),
-    })
-  );
+  const sent = { path: "/reserve", stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: whatsappBookingUrl(booking), sameTab: false };
+  const render = (sameTab: boolean) =>
+    renderToStaticMarkup(createElement(WhatsAppReceived, { isDark: false, sent: { ...sent, sameTab }, onBack: () => {} }));
+  const html = render(false);
 
   it("says what was received and that nothing is paid or held", () => {
     expect(html).toContain("We received your request");
@@ -80,6 +76,7 @@ describe("WhatsAppReceived", () => {
     expect(html).toContain("GH₵1,400");
     expect(html).toContain("Nothing is paid or held yet.");
     expect(html).toContain("+233 59 795 7528");
+    expect(html).toContain("Change dates or rooms");
   });
 
   it("has a real link to WhatsApp with the full message, the Ref line once, and no form to send again", () => {
@@ -89,6 +86,11 @@ describe("WhatsAppReceived", () => {
     expect(text).toBe(whatsappBookingText(booking));
     expect(text.match(/^Ref: meta-siteboard-rounds$/gm)).toHaveLength(1);
     expect(html).toContain(">Open WhatsApp</a>");
-    expect(html).not.toMatch(/<form|<button/);
+    expect(html).not.toMatch(/<form|type="submit"/);
+  });
+
+  it("opens the link in a new tab in a normal browser, in the same tab where WhatsApp took the tab", () => {
+    expect(html).toMatch(/<a href="[^"]+" target="_blank"/);
+    expect(render(true)).not.toContain("target=");
   });
 });
