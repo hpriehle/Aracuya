@@ -1,27 +1,35 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import { preconnect, preload } from "react-dom";
-import { Cormorant_Garamond, Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { MetaPageView, MetaWhatsAppContact } from "@/lib/meta/pixel";
+import "./fonts/fallback.css";
 import "./globals.css";
 
-const cormorant = Cormorant_Garamond({
+// Files in the repo, not next/font/google: a build must not depend on what Google answers (docs/fonts.md).
+const cormorant = localFont({
+  src: "./fonts/cormorant-garamond-latin.woff2",
   variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: "300 700",
+  style: "normal",
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["cormorant-fallback"],
 });
 
-const inter = Inter({
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
   variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
+  weight: "300 600",
+  style: "normal",
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["inter-fallback"],
 });
 
 export const metadata: Metadata = {
