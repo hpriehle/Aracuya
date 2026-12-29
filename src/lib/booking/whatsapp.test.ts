@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { isInAppBrowser, openWhatsApp, readSentRequest, sameAsk, saveSentRequest, whatsappBookingUrl, whatsappBookingText, whatsappCardDates, whatsappCardText } from "./whatsapp";
+import { readdirSync, readFileSync } from "node:fs";
+import { isInAppBrowser, openWhatsApp, readSentRequest, sameAsk, saveSentRequest, whatsappAskUrl, whatsappBookingUrl, whatsappBookingText, whatsappCardDates, whatsappCardText } from "./whatsapp";
 import { internationalPhone } from "@/components/ui/PhoneInput";
 
 describe("whatsappBookingUrl", () => {
@@ -172,5 +173,30 @@ describe("the sent request, kept for a reload", () => {
     expect(sameAsk({ ...sent, urlStay: "null|null" }, "")).toBe(true);
     // The weekends strip on another page, tapped afterwards.
     expect(sameAsk(sent, "?checkin=2027-02-19&checkout=2027-02-21")).toBe(false);
+  });
+});
+
+describe("whatsappAskUrl", () => {
+  const text = (url: string) => decodeURIComponent(url.split("?text=")[1]);
+
+  it("opens the booking number with open dates and guests lines", () => {
+    expect(whatsappAskUrl().startsWith("https://wa.me/233597957528?text=")).toBe(true);
+    expect(text(whatsappAskUrl())).toBe("Hello Aracuya, I have a question.\nMy dates: \nGuests: ");
+  });
+
+  it("carries the dates and guests when they are known", () => {
+    expect(text(whatsappAskUrl("Fri, January 8, 2027 to Sun, January 10, 2027", "3"))).toBe(
+      "Hello Aracuya, I have a question.\nMy dates: Fri, January 8, 2027 to Sun, January 10, 2027\nGuests: 3"
+    );
+  });
+
+  it("no wa.me link in src is built without a prefilled message", () => {
+    // A link to a number (digits or a ${...}) that does not go on with ?text=. Use whatsappAskUrl() instead.
+    const bare = /wa\.me\/(?:\d+|\$\{[^}]*\})(?!\d|\?text=)/;
+    const hits = readdirSync("src", { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile() && !/\.test\.tsx?$/.test(f.name))
+      .map((f) => `${f.parentPath}/${f.name}`)
+      .filter((p) => bare.test(readFileSync(p, "latin1")));
+    expect(hits).toEqual([]);
   });
 });

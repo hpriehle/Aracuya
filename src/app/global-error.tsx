@@ -3,7 +3,7 @@
 // Shown instead of Next's bare "Application error" if the page crashes in the browser
 // (seen once in an iPhone WhatsApp in-app browser): the guest can reload or message us.
 
-import { WHATSAPP_NUMBER } from "@/data/rooms";
+import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 
 export default function GlobalError() {
   const button = { display: "block", margin: "12px auto 0", padding: "12px 24px", borderRadius: 4, fontSize: 15 };
@@ -14,7 +14,7 @@ export default function GlobalError() {
         <button type="button" onClick={() => window.location.reload()} style={{ ...button, background: "#f4efe6", color: "#111", border: 0 }}>
           Reload the page
         </button>
-        <a href={`https://wa.me/${WHATSAPP_NUMBER}`} style={{ ...button, color: "#f4efe6", width: "fit-content" }}>
+        <a href={whatsappAskUrl()} style={{ ...button, color: "#f4efe6", width: "fit-content" }}>
           Or message us on WhatsApp
         </a>
       </body>

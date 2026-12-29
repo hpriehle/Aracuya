@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
-import { WHATSAPP_NUMBER } from "@/data/rooms";
+import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 import type { NzulezuPhoto } from "@/data/nzulezu";
 
 // Shared pieces of the three Nzulezu pages: /nzulezu (the visitor's guide),
@@ -180,7 +180,7 @@ export function VillaStay({
             <p className="mt-6 font-body text-small font-light text-cream/70">
               Planning a visit to {placeName}?{" "}
               <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                href={whatsappAskUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-cream underline underline-offset-4"
@@ -232,7 +232,7 @@ export function VillaTeaser({
                 See Aracuya
               </Button>
               <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                href={whatsappAskUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-body text-small font-light text-cream underline underline-offset-4"

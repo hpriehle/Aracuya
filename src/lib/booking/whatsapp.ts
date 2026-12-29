@@ -57,6 +57,10 @@ export function whatsappBookingText(b: WhatsAppBooking): string {
 export const whatsappBookingUrl = (b: WhatsAppBooking) =>
   `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappBookingText(b))}`;
 
+/** Every WhatsApp link that isn't a booking button: the "My dates:" and "Guests:" lines, filled when known, so no chat opens empty. */
+export const whatsappAskUrl = (dates = "", guests = "") =>
+  `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hello Aracuya, I have a question.\nMy dates: ${dates}\nGuests: ${guests}`)}`;
+
 /** "+233 24 123 4567" → "233241234567" for a wa.me link, or "" when it is not a full international number. */
 export function waDigits(phone: string): string {
   const digits = phone.replace(/\D/g, "");
