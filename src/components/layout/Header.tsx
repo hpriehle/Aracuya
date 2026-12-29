@@ -38,7 +38,7 @@ export function Header() {
   // coming twelve weeks with every room free on Friday and Saturday night. No open weekend, no strip.
   const router = useRouter();
   const [weekends, setWeekends] = useState<{ checkIn: string; checkOut: string }[]>([]);
-  const sellsStay = pathname === "/" || onReserve || pathname === "/christmas";
+  const sellsStay = pathname === "/" || onReserve;
   useEffect(() => {
     if (!sellsStay) return;
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
