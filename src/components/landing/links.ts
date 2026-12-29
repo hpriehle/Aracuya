@@ -15,15 +15,19 @@ export function latestAdCookie(search: string): string {
 }
 
 /**
- * Where a landing page's two buttons go. `search` is the landing URL's query (the ad's utm_*),
- * carried into /reserve; `cookies` is document.cookie, for the same "Ref:" line the checkout sends.
+ * The page's WhatsApp link before dates are picked. `search` is the landing URL's query (the ad's utm_*),
+ * `cookies` is document.cookie, for the same "Ref:" line the checkout sends.
  */
-export function stayLinks(rooms: number, offer: string, search: string, cookies: string) {
-  return {
-    book: `/reserve?rooms=${rooms}${search.length > 1 ? `&${search.slice(1)}` : ""}`,
-    whatsapp: stayWhatsapp(offer, whatsappAdRef(latestAdCookie(search) || cookies)),
-  };
-}
+export const stayLink = (offer: string, search: string, cookies: string) =>
+  stayWhatsapp(offer, whatsappAdRef(latestAdCookie(search) || cookies));
+
+/**
+ * Inline script for before the booking card: writes the page's room into its own URL, where the card (BookingWidget fromUrl)
+ * and the pre-paint scripts of src/app/reserve/prepaint.ts read it. A ?rooms= already there wins.
+ */
+export const presetRoomsScript = (rooms: number) =>
+  `(function(){var q=new URLSearchParams(location.search);if(q.has('rooms'))return;q.set('rooms','${rooms}');` +
+  `history.replaceState(history.state,'',location.pathname+'?'+q+location.hash)})()`;
 
 /** The WhatsApp link of a landing page: the offer, then the "My dates: " (open, or the `dates` picked on the page's booking card) and "Guests: " lines (and "Ref:") the guest completes. */
 export function stayWhatsapp(offer: string, adRef: string, dates = ""): string {
@@ -34,8 +38,8 @@ export function stayWhatsapp(offer: string, adRef: string, dates = ""): string {
 }
 
 /**
- * Inline script for after each pair of buttons: the page is prerendered, so its HTML has no "Ref:" line.
- * This adds an ad guest's line to the WhatsApp buttons (data-whatsapp-stay) while the page is parsed, as stayLinks
+ * Inline script for after the WhatsApp button: the page is prerendered, so its HTML has no "Ref:" line.
+ * This adds an ad guest's line to the WhatsApp buttons (data-whatsapp-stay) while the page is parsed, as stayLink
  * does after the page's JavaScript: the ad in the URL, else the aracuya_utm cookie. Same idea as src/app/reserve/prepaint.ts.
  */
 export const stayRefScript =
@@ -43,6 +47,6 @@ export const stayRefScript =
   `q=new URLSearchParams(location.search),m=/(?:^|; )${UTM_COOKIE}=([^;]*)/.exec(d.cookie),` +
   `k=['utm_source','utm_medium','utm_campaign','utm_content','fbclid'].some(function(n){return f(q,n)})?q:m&&new URLSearchParams(decodeURIComponent(m[1])),` +
   `x=k&&[f(k,'utm_source'),f(k,'utm_campaign')].filter(Boolean).join('-'),e=encodeURIComponent('\\nRef: ');` +
-  // The script runs after each pair: a button that already has its line is left alone.
+  // A button that already has its line is left alone.
   `if(x)[].forEach.call(d.querySelectorAll('[data-whatsapp-stay]'),function(a){var h=a.getAttribute('href');if(h.indexOf(e)<0)a.setAttribute('href',h+e+encodeURIComponent(x))})` +
   `}catch(z){}})()`;

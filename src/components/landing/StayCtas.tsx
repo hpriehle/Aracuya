@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
-import Link from "next/link";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { REF_MAX_AGE_SECONDS } from "@/lib/referral";
-import { latestAdCookie, stayLinks } from "./links";
+import { latestAdCookie, stayLink } from "./links";
 
 const never = () => () => {};
 
-/** The page's two buttons: the booking flow for this room, and WhatsApp with the offer named. */
-export function StayCtas({ rooms, offer }: { rooms: number; offer: string }) {
+/** The two buttons under the reviews: up to the page's booking card (#book), and WhatsApp with what the card shows. */
+export function StayCtas({ offer }: { offer: string }) {
   // The server render has no query or cookie; the browser fills them in on hydration.
   const search = useSyncExternalStore(never, () => window.location.search, () => "");
   const cookies = useSyncExternalStore(never, () => document.cookie, () => "");
-  const links = stayLinks(rooms, offer, search, cookies);
   // A visitor who lands on a second ad's page is attributed to that ad: overwrite the first-touch cookie.
-  useEffect(() => {
+  // A layout effect, so the booking card reads the new cookie for its own "Ref:" line.
+  useLayoutEffect(() => {
     const ad = latestAdCookie(window.location.search);
     if (ad) document.cookie = `${ad}; max-age=${REF_MAX_AGE_SECONDS}; path=/; samesite=lax${window.location.protocol === "https:" ? "; secure" : ""}`;
   }, []);
@@ -23,11 +22,16 @@ export function StayCtas({ rooms, offer }: { rooms: number; offer: string }) {
 
   return (
     <div className="mx-auto w-full max-w-md">
-      <Link href={links.book} className={`${button} bg-green text-white hover:bg-green-light`}>
+      <a href="#book" className={`${button} bg-green text-white hover:bg-green-light`}>
         Check dates and book
-      </Link>
+      </a>
       <a
-        href={links.whatsapp}
+        href={stayLink(offer, search, cookies)}
+        // The card's own link carries the room and dates picked there.
+        onClick={(e) => {
+          const card = document.querySelector<HTMLAnchorElement>("[data-whatsapp-booking]");
+          if (card) e.currentTarget.href = card.href;
+        }}
         data-whatsapp-stay
         target="_blank"
         rel="noopener noreferrer"
