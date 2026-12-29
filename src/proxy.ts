@@ -8,6 +8,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REF_COOKIE, REF_MAX_AGE_SECONDS, UTM_COOKIE, parseRefCode, parseUtm } from "@/lib/referral";
 import { AB_PATH, abCookie, abTerm, isBot, pickArm, splitOn } from "@/lib/ab/split";
+import { PRICE_COOKIE, nightly, testPrice, type PriceArm } from "@/lib/ab/price";
 
 const VISIT_URL =
   process.env.ABEIKU_VISIT_URL || "https://abeiku.com/api/public/referral/aracuya/visit";
@@ -17,25 +18,32 @@ export async function proxy(request: NextRequest) {
   const { pathname, searchParams, search, protocol } = request.nextUrl;
   const audience = AB_PATH.exec(pathname)?.[1];
   // In the test: a known audience page, the switch on, a browser, and not sent back by the cookie check (?ab=page).
-  const arm =
-    audience && splitOn() && searchParams.get("ab") !== "page" && !isBot(request.headers.get("user-agent"))
-      ? pickArm(request.cookies.get(abCookie(audience))?.value)
-      : null;
+  const inTest = audience && searchParams.get("ab") !== "page" && !isBot(request.headers.get("user-agent"));
+  // Price test (docs/price-test.md): one draw for the whole site, on its own coin, kept as it is once the cookie exists.
+  const priced = request.cookies.get(PRICE_COOKIE)?.value;
+  const price: PriceArm | null =
+    inTest && testPrice() ? (priced === undefined ? (Math.random() < 0.5 ? "base" : "test") : priced === "test" ? "test" : "base") : null;
+  // With the split switched off the price test goes on: everyone is in arm "page".
+  const arm = inTest ? (splitOn() ? pickArm(request.cookies.get(abCookie(audience))?.value) : price ? "page" : null) : null;
+  // A price drawn on this request reaches this request's page: the page reads the cookie.
+  if (price && priced === undefined) request.cookies.set(PRICE_COOKIE, price);
+  const forward = price && priced === undefined ? { request: { headers: request.headers } } : undefined;
   // The control arm gets /reserve under the landing URL: no redirect, no second round trip on a slow phone.
-  const response = arm === "control" ? NextResponse.rewrite(new URL(`/reserve${search}`, request.url)) : NextResponse.next();
+  const response = arm === "control" ? NextResponse.rewrite(new URL(`/reserve${search}`, request.url), forward) : NextResponse.next(forward);
   if (audience) {
     // The two arms share one URL: only the visitor's own browser may keep a copy, and it asks again each time.
     response.headers.set("Cache-Control", "private, max-age=0, must-revalidate");
   }
   if (arm && audience) {
     const cookie = { maxAge: REF_MAX_AGE_SECONDS, path: "/", sameSite: "lax" as const, secure: protocol === "https:" };
-    if (!request.cookies.has(abCookie(audience))) response.cookies.set(abCookie(audience), arm, cookie);
+    if (request.cookies.get(abCookie(audience))?.value !== arm) response.cookies.set(abCookie(audience), arm, cookie);
+    if (price && priced === undefined) response.cookies.set(PRICE_COOKIE, price, cookie);
     // The landing page's ad is the visit's ad (newest wins, as StayCtas does), with the arm as utm_term.
     // A URL without an ad (a return visit, or a reload that carries only our own utm_term) keeps the stored one.
     const ad = parseUtm(searchParams);
     delete ad.utm_term;
     const stored = parseUtm(new URLSearchParams(request.cookies.get(UTM_COOKIE)?.value ?? ""));
-    const utm = { ...(Object.keys(ad).length ? ad : stored), utm_term: abTerm(audience, arm) };
+    const utm = { ...(Object.keys(ad).length ? ad : stored), utm_term: abTerm(audience, arm, price ? nightly(price) : undefined) };
     response.cookies.set(UTM_COOKIE, new URLSearchParams(utm).toString(), cookie);
   }
   const code = parseRefCode(request.nextUrl.searchParams.get("ref"));

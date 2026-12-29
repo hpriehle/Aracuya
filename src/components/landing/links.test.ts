@@ -26,6 +26,12 @@ describe("stayLink", () => {
     expect(decodeURIComponent(l)).toContain("Ref: meta-feb");
   });
 
+  it("a visitor in the price test: the Ref line ends in their price, with or without an ad", () => {
+    const ref = (l: string) => decodeURIComponent(l.split("text=")[1]).split("\n").at(-1);
+    expect(ref(stayLink("1 Room", "?utm_source=meta&utm_campaign=jan", "", "p800"))).toBe("Ref: meta-jan.p800");
+    expect(ref(stayLink("1 Room", "", "", "p700"))).toBe("Ref: p700");
+  });
+
   it("works with no ad behind the visit", () => {
     const l = stayLink("1 Room", "", "");
     expect(decodeURIComponent(l.split("text=")[1])).toBe("Hello Aracuya, I'd like to book 1 Room.\nMy dates: \nGuests: ");
@@ -47,13 +53,13 @@ describe("stayWhatsapp", () => {
 
 describe("stayRefScript (the WhatsApp buttons before the page's JavaScript)", () => {
   /** The prerendered buttons (no query, no cookie), after the script ran twice. */
-  function run(search: string, cookie: string) {
+  function run(search: string, cookie: string, priceTag = "") {
     const links = [0, 1].map(() => {
-      let href = stayLink("the couples stay", "", "");
+      let href = stayLink("the couples stay", "", "", priceTag);
       return { getAttribute: () => href, setAttribute: (_: string, v: string) => void (href = v) };
     });
     const document = { cookie, querySelectorAll: (sel: string) => (sel === "[data-whatsapp-stay]" ? links : []) };
-    for (let i = 0; i < 2; i++) new Function("document", "location", stayRefScript)(document, { search });
+    for (let i = 0; i < 2; i++) new Function("document", "location", stayRefScript(priceTag))(document, { search });
     return links.map((l) => l.getAttribute());
   }
   const utm = (v: string) => `aracuya_ref=abc; aracuya_utm=${encodeURIComponent(v)}`;
@@ -71,8 +77,10 @@ describe("stayRefScript (the WhatsApp buttons before the page's JavaScript)", ()
       ["", "aracuya_utm=%E0%A4%A"], // malformed cookie
       ["", "aracuya_utm="],
     ]) {
-      const want = stayLink("the couples stay", search, cookie);
-      expect(run(search, cookie), `${search} | ${cookie}`).toEqual([want, want]);
+      for (const tag of ["", "p700", "p800"]) {
+        const want = stayLink("the couples stay", search, cookie, tag);
+        expect(run(search, cookie, tag), `${search} | ${cookie} | ${tag}`).toEqual([want, want]);
+      }
     }
     expect(decodeURIComponent(run("?utm_source=meta&utm_campaign=test", "")[0].split("text=")[1])).toBe(
       "Hello Aracuya, I'd like to book the couples stay.\nMy dates: \nGuests: \nRef: meta-test"

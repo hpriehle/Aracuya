@@ -144,6 +144,7 @@ export async function sendBookedAlert(p: BookingProps) {
       `Guest: ${p.guestName}`,
       `Phone: ${p.guestPhone}`,
       ...(utmSourceLabel(p) ? [`Source: ${utmSourceLabel(p)}`] : []),
+      ...(p.utm_term ? [`Price test: ${p.utm_term}`] : []),
       "",
       "The dates are blocked on the Aracuya Villas Google Calendar.",
     ].join("\n"),

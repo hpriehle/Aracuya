@@ -7,7 +7,7 @@ import { latestAdCookie, stayLink } from "./links";
 const never = () => () => {};
 
 /** The two buttons under the reviews: up to the page's booking card (#book), and WhatsApp with what the card shows. */
-export function StayCtas({ offer }: { offer: string }) {
+export function StayCtas({ offer, priceTag = "" }: { offer: string; priceTag?: string }) {
   // The server render has no query or cookie; the browser fills them in on hydration.
   const search = useSyncExternalStore(never, () => window.location.search, () => "");
   const cookies = useSyncExternalStore(never, () => document.cookie, () => "");
@@ -26,7 +26,7 @@ export function StayCtas({ offer }: { offer: string }) {
         Check dates and book
       </a>
       <a
-        href={stayLink(offer, search, cookies)}
+        href={stayLink(offer, search, cookies, priceTag)}
         // The card's own link carries the room and dates picked there.
         onClick={(e) => {
           const card = document.querySelector<HTMLAnchorElement>("[data-whatsapp-booking]");

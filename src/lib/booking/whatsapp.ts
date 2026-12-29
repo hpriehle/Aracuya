@@ -28,6 +28,9 @@ export function whatsappAdRef(cookies: string): string {
   return [utm.utm_source, utm.utm_campaign].filter(Boolean).join("-");
 }
 
+/** The Ref line's value: the ad, then the price-test tag of the visitor (docs/price-test.md): "meta-jan.p800", "p800", "meta-jan" or "". */
+export const refWithPrice = (adRef: string, priceTag: string) => [adRef, priceTag].filter(Boolean).join(".");
+
 const day = (d: string) =>
   new Date(d + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "short",

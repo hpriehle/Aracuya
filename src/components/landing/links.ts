@@ -1,6 +1,6 @@
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { UTM_COOKIE, parseUtm } from "@/lib/referral";
-import { whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
+import { refWithPrice, whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
 
 /**
  * "aracuya_utm=<value>" for a landing URL that carries an ad's utm_* or fbclid, or "" without one.
@@ -16,10 +16,11 @@ export function latestAdCookie(search: string): string {
 
 /**
  * The page's WhatsApp link before dates are picked. `search` is the landing URL's query (the ad's utm_*),
- * `cookies` is document.cookie, for the same "Ref:" line the checkout sends.
+ * `cookies` is document.cookie, for the same "Ref:" line the checkout sends;
+ * `priceTag` is the visitor's price-test tag ("p800", or "" outside the test).
  */
-export const stayLink = (offer: string, search: string, cookies: string) =>
-  stayWhatsapp(offer, whatsappAdRef(latestAdCookie(search) || cookies));
+export const stayLink = (offer: string, search: string, cookies: string, priceTag = "") =>
+  stayWhatsapp(offer, refWithPrice(whatsappAdRef(latestAdCookie(search) || cookies), priceTag));
 
 /**
  * Inline script for before the booking card: writes the page's room into its own URL, where the card (BookingWidget fromUrl)
@@ -41,12 +42,15 @@ export function stayWhatsapp(offer: string, adRef: string, dates = ""): string {
  * Inline script for after the WhatsApp button: the page is prerendered, so its HTML has no "Ref:" line.
  * This adds an ad guest's line to the WhatsApp buttons (data-whatsapp-stay) while the page is parsed, as stayLink
  * does after the page's JavaScript: the ad in the URL, else the aracuya_utm cookie. Same idea as src/app/reserve/prepaint.ts.
+ * `priceTag`: the server already wrote "Ref: p800" for a visitor in the price test; the ad goes in front of it.
  */
-export const stayRefScript =
+export const stayRefScript = (priceTag = "") =>
   `(function(){try{var d=document,f=function(k,n){return(k.get(n)||'').replace(/[\\x00-\\x1f\\x7f]/g,'').trim().slice(0,100)},` +
   `q=new URLSearchParams(location.search),m=/(?:^|; )${UTM_COOKIE}=([^;]*)/.exec(d.cookie),` +
   `k=['utm_source','utm_medium','utm_campaign','utm_content','fbclid'].some(function(n){return f(q,n)})?q:m&&new URLSearchParams(decodeURIComponent(m[1])),` +
   `x=k&&[f(k,'utm_source'),f(k,'utm_campaign')].filter(Boolean).join('-'),e=encodeURIComponent('\\nRef: ');` +
   // A button that already has its line is left alone.
-  `if(x)[].forEach.call(d.querySelectorAll('[data-whatsapp-stay]'),function(a){var h=a.getAttribute('href');if(h.indexOf(e)<0)a.setAttribute('href',h+e+encodeURIComponent(x))})` +
+  `if(x)[].forEach.call(d.querySelectorAll('[data-whatsapp-stay]'),function(a){var h=a.getAttribute('href')` +
+  (priceTag ? `.replace(new RegExp(e+'${priceTag}$'),'')` : "") +
+  `;if(h.indexOf(e)<0)a.setAttribute('href',h+e+encodeURIComponent(x${priceTag && `+'.${priceTag}'`}))})` +
   `}catch(z){}})()`;
