@@ -16,7 +16,7 @@ describe("whatsappBookingUrl", () => {
       phone: "+233 24 123 4567",
       totalGhs: 2700,
     });
-    expect(url.startsWith("https://wa.me/233597957528?text=")).toBe(true);
+    expect(url.startsWith("https://wa.me/233241030643?text=")).toBe(true);
     expect(decodeURIComponent(url.split("?text=")[1])).toBe(
       [
         "Hello Aracuya, I'd like to book and pay by Mobile Money.",
@@ -119,7 +119,7 @@ describe("the sent request, kept for a reload", () => {
     const data = new Map<string, string>();
     return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) } as unknown as Storage;
   };
-  const sent = { path: "/reserve", checkIn: "2027-01-08", checkOut: "2027-01-10", rooms: 3, urlStay: "2027-02-05|2027-02-07", at: Date.now(), stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: "https://wa.me/233597957528?text=hi", sameTab: true };
+  const sent = { path: "/reserve", checkIn: "2027-01-08", checkOut: "2027-01-10", rooms: 3, urlStay: "2027-02-05|2027-02-07", at: Date.now(), stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: "https://wa.me/233241030643?text=hi", sameTab: true };
 
   it("comes back on the page it was sent from, and only there", () => {
     const s = storage();
@@ -175,7 +175,7 @@ describe("whatsappAskUrl", () => {
   const text = (url: string) => decodeURIComponent(url.split("?text=")[1]);
 
   it("opens the booking number with open dates and guests lines", () => {
-    expect(whatsappAskUrl().startsWith("https://wa.me/233597957528?text=")).toBe(true);
+    expect(whatsappAskUrl().startsWith("https://wa.me/233241030643?text=")).toBe(true);
     expect(text(whatsappAskUrl())).toBe("Hello Aracuya, I have a question.\nMy dates: \nGuests: ");
   });
 

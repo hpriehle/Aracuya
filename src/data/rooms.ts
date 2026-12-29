@@ -1,7 +1,7 @@
 import { Room } from "@/types/room";
 
-export const WHATSAPP_NUMBER = "233597957528";
-// The printed form: "+233 59 795 7528".
+export const WHATSAPP_NUMBER = "233241030643";
+// The printed form: "+233 24 103 0643".
 export const WHATSAPP_DISPLAY = WHATSAPP_NUMBER.replace(/^(\d{3})(\d{2})(\d{3})(\d{4})$/, "+$1 $2 $3 $4");
 
 export const rooms: Room[] = [

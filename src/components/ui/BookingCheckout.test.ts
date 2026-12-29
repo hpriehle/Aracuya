@@ -75,13 +75,13 @@ describe("WhatsAppReceived", () => {
     expect(html).toContain("1 Room · Fri, Jan 8 – Sun, Jan 10");
     expect(html).toContain("GH₵1,400");
     expect(html).toContain("Nothing is paid or held yet.");
-    expect(html).toContain("+233 59 795 7528");
+    expect(html).toContain("+233 24 103 0643");
     expect(html).toContain("Change dates or rooms");
   });
 
   it("has a real link to WhatsApp with the full message, the Ref line once, and no form to send again", () => {
     const href = html.match(/<a href="([^"]+)"/)![1].replace(/&amp;/g, "&").replace(/&#x27;/g, "'");
-    expect(href.startsWith("https://wa.me/233597957528?text=")).toBe(true);
+    expect(href.startsWith("https://wa.me/233241030643?text=")).toBe(true);
     const text = decodeURIComponent(href.split("?text=")[1]);
     expect(text).toBe(whatsappBookingText(booking));
     expect(text.match(/^Ref: meta-siteboard-rounds$/gm)).toHaveLength(1);
