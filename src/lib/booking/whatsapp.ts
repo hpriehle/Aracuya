@@ -68,12 +68,14 @@ export function waDigits(phone: string): string {
 }
 
 /**
- * The prefilled message of the booking card's WhatsApp links. `dates`: "Jan 8, 2027 to Jan 10, 2027", or "" before both are picked.
+ * The prefilled message of the booking card's WhatsApp links. `dates`: "Jan 8, 2027 to Jan 10, 2027", or "" before both are picked;
+ * `stay`: the nights and total the card shows for them.
  * It ends on open lines the guest completes before sending, so the first message already says when and how many.
  */
-export function whatsappCardText(label: string, price: string, dates: string, adRef: string): string {
+export function whatsappCardText(label: string, price: string, dates: string, adRef: string, stay?: { nights: number; totalGhs: number }): string {
   return (
     `Hello, I'd like to book ${label} at Aracuya${dates ? ` from ${dates}` : ""}. (${price}/night)` +
+    (stay ? `\nNights: ${stay.nights}\nTotal: GH₵${stay.totalGhs.toLocaleString("en-US")}` : "") +
     `${dates ? "" : "\nMy dates: "}\nGuests: ${adRef ? `\nRef: ${adRef}` : ""}`
   );
 }
