@@ -17,7 +17,7 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 2026-12-28 18:30 UTC: the time Meta shows all 9 round 2 ads were pointed at their `/stay` page. Read results from then on.
 
-**The page arm changed on ____ (date and time UTC, filled in at go-live):** the booking card is on the audience page itself (docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
+**The page arm changed on 2026-12-29 at 06:15:30 UTC (PR #49 went live):** the booking card is on the audience page itself (docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
 
 ## The switch
 
@@ -58,7 +58,7 @@ join sites on sites.id = s.site_id
 where sites.slug = 'aracuya'            -- the site's hub slug (RR_SLUG)
   and s.utm_term like 'ab-%'
   and not s.is_bot
-  and s.started_at >= '2026-12-28 18:30+00'  -- the start (above)
+  and s.started_at >= '2026-12-29 06:15:30+00'  -- when the page arm got its booking card (above)
 group by 1
 order by 1;
 ```
