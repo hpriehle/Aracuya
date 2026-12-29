@@ -20,7 +20,7 @@ vi.mock("react", async (original) => {
 function card(roomCount: number, checkIn: string, checkOut: string, prices?: { value: PricingTier[]; tag: string }) {
   picked = ["GHS", 11.6, null, rooms[0].pricingTiers.findIndex((t) => t.rooms === roomCount), checkIn, checkOut];
   const widget = createElement(BookingWidget);
-  const html = renderToStaticMarkup(createElement(CurrencyProvider, null, prices ? createElement(TiersProvider, { ...prices, children: widget }) : widget));
+  const html = renderToStaticMarkup(createElement(CurrencyProvider, null, prices ? TiersProvider({ ...prices, children: widget }) : widget));
   return {
     shown: /nights? × GH₵[\d,]+<\/span><span[^>]*>(GH₵[\d,]+)</.exec(html)?.[1],
     messages: [...html.matchAll(/href="https:\/\/wa\.me\/\d+\?text=([^"]*)"/g)].map((m) => decodeURIComponent(m[1].replaceAll("&#x27;", "'"))),
