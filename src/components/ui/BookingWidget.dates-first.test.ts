@@ -33,15 +33,35 @@ function bookOnWhatsApp(html: string) {
   if (tag === "button") return attrs.includes("wa.me") ? "broken" : "asks";
   return decodeURIComponent(/text=([^"]*)/.exec(attrs)![1]);
 }
-function card(checkIn: string, checkOut: string, { failed = false, asked = 0 } = {}) {
-  picked = ["GHS", 11.6, null, null, checkIn, checkOut, false, failed, asked];
+function card(checkIn: string, checkOut: string, { open = false, failed = false, asked = 0 } = {}) {
+  picked = ["GHS", 11.6, null, null, checkIn, checkOut, open, failed, asked];
   return renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(BookingWidget) as ReactElement));
 }
 
-it.each([["no dates", ""], ["only a check-in", "2027-01-08"]])("%s: the button asks for dates, with the line after a tap", (_, checkIn) => {
-  expect(bookOnWhatsApp(card(checkIn, ""))).toBe("asks");
-  expect(card(checkIn, "")).not.toContain(LINE);
-  expect(card(checkIn, "", { asked: 1 })).toContain(LINE);
+it("no dates: the button asks for dates, with the line after a tap", () => {
+  expect(bookOnWhatsApp(card("", ""))).toBe("asks");
+  expect(card("", "")).not.toContain(LINE);
+  expect(card("", "", { asked: 1 })).toContain(LINE);
+});
+
+it("only the arrival day: the line names it and asks for the leaving day", () => {
+  expect(bookOnWhatsApp(card("2027-01-08", ""))).toBe("asks");
+  expect(card("2027-01-08", "")).not.toContain("Arriving");
+  const html = card("2027-01-08", "", { asked: 1 });
+  expect(html).toContain("Arriving 8 Jan. Now tap the day you leave.");
+  expect(html).not.toContain(LINE);
+});
+
+it("the open calendar asks for the leaving day as soon as the arrival is picked", () => {
+  expect(card("", "", { open: true })).toContain("Select check-in date");
+  expect(card("2027-01-08", "", { open: true })).toContain(">Now tap the day you leave<");
+});
+
+it("a new arrival day after both dates: asks again, and names the new day", () => {
+  expect(card("2027-01-08", "2027-01-10", { asked: 1 })).not.toContain("Arriving");
+  expect(bookOnWhatsApp(card("2027-01-20", ""))).toBe("asks");
+  expect(card("2027-01-20", "")).not.toContain("Arriving");
+  expect(card("2027-01-20", "", { asked: 1 })).toContain("Arriving 20 Jan.");
 });
 
 it("both dates: the button opens WhatsApp with dates, nights and total, and the line is gone", () => {

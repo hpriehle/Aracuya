@@ -32,6 +32,11 @@
   --text-body: 1rem;
   --text-small: 0.875rem;
   --text-xs: 0.75rem;
+
+  --animate-ask: ask 0.4s ease-in-out 2;
+  @keyframes ask {
+    50% { opacity: 0.25; }
+  }
 }
 
 @layer base {

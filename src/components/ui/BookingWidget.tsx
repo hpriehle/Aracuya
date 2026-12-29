@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
+import { STAY_EVENT, dayMonth, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
 import { setAskDates } from "@/lib/booking/dates-first";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
@@ -463,14 +463,15 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
 
         {asked > 0 && datesFirst && (
           <p
+            key={asked} // a new element per tap, so the blink plays again: a repeated tap never looks dead
             ref={askRef}
             tabIndex={-1}
             className={cn(
-              "mt-2 rounded px-3 py-2 text-center font-body text-small outline-none",
+              "mt-2 animate-ask rounded px-3 py-2 text-center font-body text-small outline-none motion-reduce:animate-none",
               isDark ? "bg-amber-200/15 text-amber-100" : "bg-amber-50 text-amber-800"
             )}
           >
-            Pick your dates first, then book on WhatsApp.
+            {checkIn ? `Arriving ${dayMonth(checkIn)}. Now tap the day you leave.` : "Pick your dates first, then book on WhatsApp."}
           </p>
         )}
 
@@ -487,6 +488,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               roomsNeeded={tier.rooms}
               onAvailability={handleAvailability}
               onUnavailable={handleUnavailable}
+              asked={asked}
               initialMonth={checkIn && !checkOut ? checkIn.slice(0, 7) : initialMonth}
             />
           </div>
