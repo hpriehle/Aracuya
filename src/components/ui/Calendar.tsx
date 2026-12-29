@@ -15,6 +15,8 @@ interface CalendarProps {
   roomsNeeded?: number;
   /** Called with free-room counts per night as months load. */
   onAvailability?: (nights: Record<string, number>) => void;
+  /** Called when a month's counts could not be loaded. */
+  onUnavailable?: () => void;
   /** Month to open on, as "YYYY-MM"; ignored once it is in the past. */
   initialMonth?: string;
 }
@@ -84,6 +86,7 @@ export function Calendar({
   onClose,
   roomsNeeded = 1,
   onAvailability,
+  onUnavailable,
   initialMonth,
 }: CalendarProps) {
   const today = useMemo(() => {
@@ -95,7 +98,7 @@ export function Calendar({
   const [month, setMonth] = useState(() => startMonth(initialMonth).month);
   // Free rooms per night, merged across every month fetched so far.
   const [nights, setNights] = useState<Record<string, number>>({});
-  const [selectingCheckOut, setSelectingCheckOut] = useState(false);
+  const [selectingCheckOut, setSelectingCheckOut] = useState(!!checkIn && !checkOut); // reopened half-way: go on with the check-out
   const [blocked, setBlocked] = useState("");
 
   const isDark = variant === "dark";
@@ -114,12 +117,13 @@ export function Calendar({
         if (data.nights) {
           setNights((prev) => ({ ...prev, ...data.nights }));
           onAvailability?.(data.nights);
-        }
+        } else onUnavailable?.();
       })
       .catch(() => {
-        // Silently fail — all dates appear available
+        // All dates appear available
+        onUnavailable?.();
       });
-    // onAvailability is a callback prop; refetching on its identity is pointless
+    // onAvailability and onUnavailable are callback props; refetching on their identity is pointless
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, month]);
 

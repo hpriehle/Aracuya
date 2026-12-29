@@ -19,6 +19,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **The page arm changed on ____ (date and time UTC, filled in at go-live):** the booking card is on the audience page itself (docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
 
+**Both arms changed on ____ (date and time UTC, filled in at go-live):** "Book on WhatsApp" without both dates picked no longer opens WhatsApp; it opens the calendar and asks for the dates first. It is a WhatsApp link again once both dates are picked, or when the calendar cannot load. A tap that only opens the calendar is not a WhatsApp tap: the tracker stores no `outbound_click` for it and Meta gets no `Contact`. So `whatsapp_taps` can drop in both arms from that moment without fewer bookings behind it: compare the arms over the same days, never across this moment.
+
 ## The switch
 
 `AB_SPLIT=off` in the Netlify site's environment variables, then a new deploy: every visitor gets the audience page, also one who holds a `control` cookie. Unset or any other value: the split is on (so it is on in deploy previews). After switching off, read results only up to that moment.
