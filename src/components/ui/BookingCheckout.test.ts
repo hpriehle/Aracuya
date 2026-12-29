@@ -65,7 +65,7 @@ describe("sendWhatsAppRequest", () => {
 });
 
 describe("WhatsAppReceived", () => {
-  const sent = { path: "/reserve", stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: whatsappBookingUrl(booking), sameTab: false };
+  const sent = { path: "/reserve", checkIn: "2027-01-08", checkOut: "2027-01-10", stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: whatsappBookingUrl(booking), sameTab: false };
   const render = (sameTab: boolean) =>
     renderToStaticMarkup(createElement(WhatsAppReceived, { isDark: false, sent: { ...sent, sameTab }, onBack: () => {} }));
   const html = render(false);

@@ -83,7 +83,10 @@ export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: num
 export function WhatsAppReceived({ isDark, sent, onBack }: { isDark: boolean; sent: SentRequest; onBack: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   // Once, when it first shows: the form was taller than this, bring the message into view.
-  useEffect(() => box.current?.scrollIntoView({ block: "center", behavior: "smooth" }), []);
+  // Braces: scrollIntoView can return a Promise, and React would call a returned value as the cleanup.
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, []);
   return (
     <div role="status" ref={box} className={cn("font-body", isDark ? "text-cream" : "text-black")}>
       <button
@@ -271,6 +274,8 @@ export function BookingCheckout({
       const sameTab = sendWhatsAppRequest({ ...lead, guests }, totalGhs, url);
       onWhatsAppSent({
         path: window.location.pathname,
+        checkIn,
+        checkOut,
         stay: `${tier.label} · ${formatDate(checkIn)} – ${formatDate(checkOut)}`,
         total: formatGhs(totalGhs),
         url,

@@ -118,7 +118,7 @@ describe("the sent request, kept for a reload", () => {
     const data = new Map<string, string>();
     return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) } as unknown as Storage;
   };
-  const sent = { path: "/reserve", stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: "https://wa.me/233597957528?text=hi", sameTab: true };
+  const sent = { path: "/reserve", checkIn: "2027-01-08", checkOut: "2027-01-10", stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: "https://wa.me/233597957528?text=hi", sameTab: true };
 
   it("comes back on the page it was sent from, and only there", () => {
     const s = storage();

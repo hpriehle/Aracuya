@@ -94,6 +94,8 @@ export function openWhatsApp(url: string, win: Pick<Window, "open" | "location" 
 export interface SentRequest {
   /** The page it was sent from: it shows again only there. */
   path: string;
+  checkIn: string;
+  checkOut: string;
   stay: string;
   total: string;
   url: string;
