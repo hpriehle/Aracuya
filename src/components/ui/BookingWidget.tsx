@@ -1,27 +1,29 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
-import { whatsappAdRef } from "@/lib/booking/whatsapp";
+import { type SentRequest, readSentRequest, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { Calendar } from "@/components/ui/Calendar";
 import { BookingHelp } from "@/components/ui/BookingHelp";
+import { whatsappCardText } from "@/lib/booking/whatsapp";
 
 interface BookingWidgetProps {
   variant?: "light" | "dark";
-  /** The guest just came back from Stripe without paying. */
-  paymentCancelled?: boolean;
+  /** /reserve: ?rooms=N picks the option the page opens on (pricingTiers[].rooms; anything else: the cheapest),
+   *  and ?payment=cancelled says the guest just came back from Stripe without paying. Read in the browser,
+   *  so the page itself can be a static one. */
+  fromUrl?: boolean;
   /** Month the calendar opens on, as "YYYY-MM". Defaults to the current month. */
   initialMonth?: string;
-  /** Option the page opens on, as its room count (pricingTiers[].rooms). Anything else: the cheapest. */
-  initialRooms?: number;
 }
 
 // The guest form (and its phone-number library) loads when it is opened, not with the first screen.
 const BookingCheckout = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.BookingCheckout));
+const WhatsAppReceived = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.WhatsAppReceived));
 
 const noSubscribe = () => () => {};
 
@@ -52,8 +54,22 @@ function formatDateFull(dateStr: string): string {
   });
 }
 
-export function BookingWidget({ variant = "light", paymentCancelled = false, initialMonth, initialRooms }: BookingWidgetProps) {
-  const [selectedTier, setSelectedTier] = useState(() => startingTier(initialRooms));
+const PAYMENT_CANCELLED =
+  "Payment wasn't completed, so nothing was charged and your dates were released. If you have any issues, send us a message on WhatsApp.";
+
+const urlParam = (key: string) => new URLSearchParams(window.location.search).get(key);
+
+export function BookingWidget({ variant = "light", fromUrl = false, initialMonth }: BookingWidgetProps) {
+  // Read before the paint but after the render: coming from a landing page's button (a client navigation)
+  // the address still holds the old page while this renders, and the card would show 1 Room for a moment.
+  const [urlRooms, setUrlRooms] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the static page can't know the URL
+    if (fromUrl) setUrlRooms(urlParam("rooms"));
+  }, [fromUrl]);
+  // The guest's own tap wins over the URL.
+  const [pickedTier, setSelectedTier] = useState<number | null>(null);
+  const selectedTier = pickedTier ?? startingTier(Number(urlRooms));
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -74,6 +90,8 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
     !checkIn || !checkOut || rangeFits(nights, checkIn, checkOut, rooms);
   const isDark = variant === "dark";
   const [step, setStep] = useState<"select" | "details">("select");
+  // A Mobile Money request sent to WhatsApp from this page, shown in the form's place.
+  const [sent, setSent] = useState<SentRequest | null>(null);
   const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
 
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
@@ -84,19 +102,32 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
       setCheckOut(checkOut);
       setCalendarOpen(false);
       setStep("select");
+      setSent(null); // a newly asked stay is shown, not the request sent before
       cardRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
       return true;
     }
     const params = new URLSearchParams(window.location.search);
-    take(params.get("checkin"), params.get("checkout"));
+    const urlIn = params.get("checkin");
+    const urlOut = params.get("checkout");
+    // Back from WhatsApp in an in-app browser loads the page afresh: the guest still finds what they sent,
+    // unless the address now asks for another stay. The dates the page was first opened with are not another stay.
+    const stored = readSentRequest(window.location.pathname);
+    if (stored && sameAsk(stored, window.location.search)) {
+      take(stored.checkIn, stored.checkOut);
+      setSelectedTier(startingTier(stored.rooms)); // what was sent wins over ?rooms= in the address
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
+      setSent(stored);
+    } else if (take(urlIn, urlOut)) saveSentRequest(null);
+    else setSent(stored);
     // A tap on "Select dates" before this code arrived (slow phones; see the script on /reserve) still opens it.
     const early = window as { __openCalendar?: boolean };
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't know about the tap
     if (early.__openCalendar) setCalendarOpen(true);
     delete early.__openCalendar;
     function onStay(e: Event) {
       const { checkIn, checkOut } = (e as CustomEvent).detail ?? {};
-      if (take(checkIn, checkOut)) e.preventDefault();
+      if (!take(checkIn, checkOut)) return;
+      saveSentRequest(null);
+      e.preventDefault();
     }
     window.addEventListener(STAY_EVENT, onStay);
     return () => window.removeEventListener(STAY_EVENT, onStay);
@@ -112,22 +143,20 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   }, [checkIn, checkOut, nights]);
 
   // Coming back from Stripe without paying (see /api/booking/cancel).
-  const [notice, setNotice] = useState(
-    paymentCancelled
-      ? "Payment wasn't completed, so nothing was charged and your dates were released. If you have any issues, send us a message on WhatsApp."
-      : ""
-  );
+  const [notice, setNotice] = useState("");
   const stayNights = checkIn && checkOut ? eachNight(checkIn, checkOut).length : 0;
   const canReserve = stayNights > 0 && tierFits(tier.rooms);
 
   // Drop ?payment=cancelled so a refresh doesn't show the notice again.
   useEffect(() => {
-    if (!paymentCancelled) return;
+    if (!fromUrl || urlParam("payment") !== "cancelled") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the static page can't know the URL
+    setNotice(PAYMENT_CANCELLED);
     const params = new URLSearchParams(window.location.search);
     params.delete("payment");
     const query = params.toString();
     window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
-  }, [paymentCancelled]);
+  }, [fromUrl]);
 
   // The calendar and the guest form open below the fold on a phone: visitors tapped "Select dates"
   // again and again, or left the form after seeing only its middle. Bring each to the top.
@@ -162,14 +191,12 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   }, [calendarOpen]);
 
   function getWhatsAppUrl() {
-    let message = `Hello, I'd like to book ${tier.label} at Aracuya`;
-
-    if (checkIn && checkOut) {
-      message += ` from ${formatDateFull(checkIn)} to ${formatDateFull(checkOut)}`;
-    }
-
-    message += `. (${formatPrice(tier.price)}/night)`;
-    if (adRef) message += `\nRef: ${adRef}`;
+    const message = whatsappCardText(
+      tier.label,
+      formatPrice(tier.price),
+      checkIn && checkOut ? `${formatDateFull(checkIn)} to ${formatDateFull(checkOut)}` : "",
+      adRef
+    );
 
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   }
@@ -180,6 +207,22 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
       ? "border border-white/10 bg-white/5 backdrop-blur-xl"
       : "border border-gray-light bg-white"
   );
+
+  if (sent) {
+    return (
+      <div ref={cardRef} className={shell}>
+        <WhatsAppReceived
+          isDark={isDark}
+          sent={sent}
+          onBack={() => {
+            saveSentRequest(null);
+            setSent(null);
+            setStep("select");
+          }}
+        />
+      </div>
+    );
+  }
 
   if (step === "details" && checkIn && checkOut) {
     return (
@@ -192,6 +235,10 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
           nights={stayNights}
           whatsappUrl={getWhatsAppUrl()}
           onBack={() => setStep("select")}
+          onWhatsAppSent={(request) => {
+            saveSentRequest(request);
+            setSent(request);
+          }}
         />
       </div>
     );
@@ -208,6 +255,8 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
   const whatsappButton = (
     <a
       href={getWhatsAppUrl()}
+      data-whatsapp-booking
+      suppressHydrationWarning
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
@@ -221,15 +270,19 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
   return (
     <div ref={cardRef} className={cn(shell, "cursor-pointer")} onClick={openFromCard}>
-      {notice && (
+      {/* fromUrl: the cancelled-payment notice is in the HTML, hidden, for the pre-paint script of /reserve (prepaint.ts). */}
+      {(notice || fromUrl) && (
         <p
           role="status"
+          data-payment-notice
+          hidden={!notice}
+          suppressHydrationWarning
           className={cn(
             "mb-6 rounded border px-3 py-2 font-body text-xs",
             isDark ? "border-white/15 text-cream/80" : "border-gray-light text-gray"
           )}
         >
-          {notice}
+          {notice || PAYMENT_CANCELLED}
         </p>
       )}
 
@@ -250,6 +303,10 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
             return (
             <button
               key={t.rooms}
+              // For the pre-paint script of /reserve (prepaint.ts), which may have set the option before React.
+              data-tier-rooms={t.rooms}
+              data-tier-selected={selectedTier === i || undefined}
+              suppressHydrationWarning
               onClick={() => setSelectedTier(i)}
               disabled={!fits}
               title={fits ? undefined : "Not available for these dates"}
@@ -276,6 +333,8 @@ export function BookingWidget({ variant = "light", paymentCancelled = false, ini
 
         <p className="mt-3">
           <span
+            data-tier-price
+            suppressHydrationWarning
             className={cn(
               "font-heading text-h3 font-light",
               isDark ? "text-cream" : "text-green"

@@ -1,0 +1,85 @@
+# A/B split: audience page vs /reserve (LP3)
+
+A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put in one of two arms, half and half:
+
+| arm | what they see | URL in the browser |
+| --- | --- | --- |
+| `page` | the audience page | `/stay/<audience>` |
+| `control` | today's `/reserve`, served under the landing URL (a rewrite in `src/proxy.ts`, no redirect, no second round trip) | `/stay/<audience>` |
+
+- **Remembered** in a first-party cookie per audience, `aracuya_ab_<audience>` = `page` or `control`, 30 days from the first visit. Same visitor, same audience, same arm. Each audience is drawn on its own.
+- **Not in the test** (they get the audience page, no cookie): crawlers and link previews (by user agent), `/stay/<audience>?ab=page`, and visitors whose browser refuses cookies (the control arm's first screen checks for the cookie and, without it, goes to `?ab=page`; every query parameter is kept).
+- **`/reserve` opened directly** is untouched.
+- **Caching:** the proxy runs in front of Netlify's cache on every request, and both arms answer `Cache-Control: private, max-age=0, must-revalidate`, so no shared cache keeps a copy and a browser asks again each time.
+- Code: `src/lib/ab/split.ts` (assignment, switch, the tagging script), `src/proxy.ts` (the split), tests in `src/lib/ab/split.test.ts` and `src/proxy.test.ts`.
+
+## Started
+
+2026-12-28 18:30 UTC: the time Meta shows all 9 round 2 ads were pointed at their `/stay` page. Read results from then on.
+
+## The switch
+
+`AB_SPLIT=off` in the Netlify site's environment variables, then a new deploy: every visitor gets the audience page, also one who holds a `control` cookie. Unset or any other value: the split is on (so it is on in deploy previews). After switching off, read results only up to that moment.
+
+To look at one arm yourself: set the cookie `aracuya_ab_couples=control` (or `page`) and open `/stay/couples`.
+
+## Where the arm shows up
+
+The arm travels as **`utm_term = ab-<audience>-<arm>`**, for example `ab-couples-control`. The ads' own `utm_term` is overwritten by the split (this is fine); their `utm_source`, `utm_campaign`, `utm_content` and `fbclid` are kept as they are. `public/rr.js` is unchanged.
+
+1. **Siteboard tracker (the hub).** Before `rr.js` runs, an inline script on the first screen of each arm writes `utm_term` into the URL (no reload). The tracker's pageview then carries it, and the hub stores it on the session: `visit_sessions.utm_term`. `visit_sessions.entry_path` is `/stay/<audience>` in both arms. The hub drops the tracker's custom events, so there is none.
+2. **The `aracuya_utm` cookie.** The proxy writes the landing's ad parameters plus `utm_term` into it (the newest ad wins; a landing URL without ad parameters keeps the stored ad and only replaces `utm_term`). Everything that already reads this cookie carries the arm with no further change:
+   - Meta pixel `Contact` (every WhatsApp tap): event parameter `utm_term`.
+   - Meta Conversions API `InitiateCheckout`, `Contact`, `Lead`, `Purchase`: `custom_data.utm_term`.
+   - A card or Mobile Money booking: `utm_term` is stored on the booking with the other `utm_*`.
+   - Not carried: the `source` line of a WhatsApp lead in the Siteboard inbox and the `Ref:` line of the WhatsApp message show source, campaign and ad set only. The ad set (`utm_content`) names the audience; the arm is not there.
+
+A visitor is counted in the tracker only when the cookie was accepted. Visitors outside the test have no `ab-…` term.
+
+## The result: views, InitiateCheckout, WhatsApp taps per audience and arm
+
+On the hub's database (not run against it from this repo: check the site filter and one row by hand first):
+
+```sql
+select s.utm_term                                   as audience_arm,   -- ab-couples-page, ab-couples-control, …
+       count(*)                                     as views,
+       count(*) filter (where exists (
+         select 1 from visit_events e
+         where e.session_id = s.id and e.name = 'cta_click' and e.element_text = 'Reserve'
+       ))                                           as initiate_checkout,
+       count(*) filter (where exists (
+         select 1 from visit_events e
+         where e.session_id = s.id and e.name = 'outbound_click' and e.href like 'https://wa.me/%'
+       ))                                           as whatsapp_taps
+from visit_sessions s
+join sites on sites.id = s.site_id
+where sites.slug = 'aracuya'            -- the site's hub slug (RR_SLUG)
+  and s.utm_term like 'ab-%'
+  and not s.is_bot
+  and s.started_at >= '2026-12-28 18:30+00'  -- the start (above)
+group by 1
+order by 1;
+```
+
+- **views** = visits (tracker sessions) that landed in the arm.
+- **initiate_checkout** = visits with a tap on the widget's "Reserve" button. That tap opens the guest form, which is the moment the site sends Meta's `InitiateCheckout`.
+- **whatsapp_taps** = visits with a tap on any WhatsApp link, the same taps Meta gets as `Contact`.
+- The measure LP3 names: `(initiate_checkout + whatsapp_taps) / views` per arm, read after 2 weeks or 300 views per arm, whichever is later.
+
+Meta is a cross-check only, not the read for `InitiateCheckout`: the browser pixel's `InitiateCheckout` carries value and currency but no `utm_term`; only the Conversions API copy does, and the two share one event id, so Meta may keep the copy without it. A custom conversion on `utm_term` can therefore miss checkouts. `Contact` (WhatsApp taps) carries `utm_term` in both copies. Use the hub query above for the result.
+
+## Check it locally
+
+`docs/ab-check/run.sh` runs the whole path on this box with nothing live: the site's production build on `http://localhost:4330`, the tracker's beacons stored by the hub's own `collect()` (read from `~/dev/local-website-engine/apps/hub`) in a throwaway Postgres built from the hub's migrations, and the Conversions API posts written to a log instead of reaching Meta.
+
+```sh
+docs/ab-check/run.sh start   # build and start (about 2 minutes)
+docs/ab-check/run.sh walk    # a 390x844 Facebook in-app browser: each audience, each arm, taps through
+docs/ab-check/run.sh query   # the result query above, on the stored visits
+docs/ab-check/run.sh meta    # the Conversions API events, with custom_data.utm_term
+docs/ab-check/run.sh stop
+```
+
+The walk makes, per audience: page arm 3 visits (2 open the guest form, 1 of them taps WhatsApp), control arm 2 visits (1 opens the form and taps WhatsApp). So the query must answer `3 / 2 / 1` for each `ab-<audience>-page` and `2 / 1 / 1` for each `ab-<audience>-control`. Open `http://localhost:4330/stay/couples` yourself and your visit is counted too (a headless browser's default user agent is treated as a crawler: give it a phone's).
+
+What stands in for the real thing: the site row is `slug = 'aracuya'`, `domain = 'localhost'`; the walk answers the availability calendar itself (no calendar credentials here); no payment is made. The arm on a card booking and on each Conversions API event is covered by `src/lib/ab/carry.test.ts`, which sends the proxy's own cookie to the real routes: `npx vitest run src/lib/ab`.

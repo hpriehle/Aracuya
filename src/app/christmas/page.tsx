@@ -5,7 +5,9 @@ import { Container } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { ContactCTA } from "@/components/sections/home/ContactCTA";
-import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER, rooms } from "@/data/rooms";
+import { WHATSAPP_DISPLAY, rooms } from "@/data/rooms";
+import { whatsappAskUrl } from "@/lib/booking/whatsapp";
+import { CardDatesWhatsapp } from "@/components/landing/CardDatesWhatsapp";
 
 const TITLE = "Christmas & New Year at Aracuya | Over-Water Villa, Ghana";
 const DESCRIPTION =
@@ -115,14 +117,10 @@ export default function ChristmasPage() {
                 <Button href="/reserve" variant="dark" size="sm">
                   Book by card
                 </Button>
-                <a
-                  href={`https://wa.me/${WHATSAPP_NUMBER}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <CardDatesWhatsapp
+                  offer="the Christmas stay"
                   className="font-body text-small font-light text-cream underline underline-offset-4"
-                >
-                  Book on WhatsApp
-                </a>
+                />
               </div>
             </div>
           </div>
@@ -164,7 +162,7 @@ export default function ChristmasPage() {
             <p className="mt-12 font-body text-small font-light text-gray">
               Questions before you book? Message us on WhatsApp at{" "}
               <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                href={whatsappAskUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-green underline underline-offset-4"

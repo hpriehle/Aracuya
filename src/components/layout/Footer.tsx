@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER } from "@/data/rooms";
+import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 
 export function Footer() {
   return (
@@ -81,7 +82,7 @@ export function Footer() {
                   {WHATSAPP_DISPLAY}
                 </a>
                 <a
-                  href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                  href={whatsappAskUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Chat on WhatsApp"

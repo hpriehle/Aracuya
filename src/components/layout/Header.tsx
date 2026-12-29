@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { navigationLinks } from "@/data/navigation";
@@ -18,6 +18,8 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [menuLoaded, setMenuLoaded] = useState(false);
   const { scrollDirection, scrollY } = useScrollDirection();
+  // The A/B control arm serves the reserve page under /stay/<audience> (docs/ab-split.md): the header treats it as /reserve.
+  const onReserve = useSelectedLayoutSegments().join("/") === "reserve";
   const pathname = usePathname();
 
   // Pages with full-screen dark hero images — header can be transparent
@@ -27,7 +29,7 @@ export function Header() {
     pathname === "/nzulezu" ||
     pathname === "/nzulezo" ||
     pathname === "/nzulenzu" ||
-    pathname === "/reserve" ||
+    onReserve ||
     (pathname.startsWith("/rooms/") && pathname !== "/rooms");
 
   const isScrolled = scrollY > 50 || !hasDarkHero;
@@ -36,7 +38,7 @@ export function Header() {
   // coming twelve weeks with every room free on Friday and Saturday night. No open weekend, no strip.
   const router = useRouter();
   const [weekends, setWeekends] = useState<{ checkIn: string; checkOut: string }[]>([]);
-  const sellsStay = pathname === "/" || pathname === "/reserve" || pathname === "/christmas";
+  const sellsStay = pathname === "/" || onReserve || pathname === "/christmas";
   useEffect(() => {
     if (!sellsStay) return;
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
