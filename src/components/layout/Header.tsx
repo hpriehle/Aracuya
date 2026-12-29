@@ -8,11 +8,15 @@ import { cn } from "@/lib/utils";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { navigationLinks } from "@/data/navigation";
 import { STAY_EVENT, addDays, openWeekends, span } from "@/lib/booking/availability";
+import { AB_PATH } from "@/lib/ab/split";
 import { Button } from "@/components/ui/Button";
 import { CurrencyToggle } from "@/components/ui/CurrencyToggle";
 
 // The menu brings the animation library (44 kB): fetched at the first tap on the menu button, not with the page.
 const MobileMenu = dynamic(() => import("./MobileMenu").then((m) => m.MobileMenu), { ssr: false });
+
+/** Pages with the open-weekends strip. The audience pages have it because their A/B control, the reserve page, does. */
+export const sellsStayOn = (pathname: string, onReserve: boolean) => pathname === "/" || onReserve || AB_PATH.test(pathname);
 
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -38,7 +42,8 @@ export function Header() {
   // coming twelve weeks with every room free on Friday and Saturday night. No open weekend, no strip.
   const router = useRouter();
   const [weekends, setWeekends] = useState<{ checkIn: string; checkOut: string }[]>([]);
-  const sellsStay = pathname === "/" || onReserve;
+  const sellsStay = sellsStayOn(pathname, onReserve);
+  const audiencePage = AB_PATH.test(pathname) && !onReserve;
   useEffect(() => {
     if (!sellsStay) return;
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
@@ -153,6 +158,11 @@ export function Header() {
           </button>
         </div>
       </header>
+
+      {/* The audience pages' photo is short on phones: it starts lower by the strip's height, or the strip pushes the
+          menu row over the headline. There from the start, so nothing jumps when the strip arrives. The links to the
+          booking card (#book) stop below the taller header. */}
+      {audiencePage && <div className="h-[76px] md:h-0 [&~main_#book]:scroll-mt-[140px]" />}
 
       {menuLoaded && (
         <MobileMenu
