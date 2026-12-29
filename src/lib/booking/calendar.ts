@@ -199,10 +199,11 @@ let lastSweep = 0;
 
 /**
  * Delete unpaid holds past their expiry, on any date, so they never linger on
- * the calendar. Runs with availability reads, at most every 5 min per instance.
+ * the calendar. Runs with availability reads, at most every 5 min per instance,
+ * and every 5 min from netlify/functions/hold-sweep.mts (force: its own timer).
  */
-export async function sweepExpiredHolds(now: number = Date.now()): Promise<void> {
-  if (isMockCalendar() || now - lastSweep < SWEEP_EVERY_MS) return;
+export async function sweepExpiredHolds(now: number = Date.now(), force = false): Promise<void> {
+  if (isMockCalendar() || (!force && now - lastSweep < SWEEP_EVERY_MS)) return;
   lastSweep = now;
   const { calendar, calendarId } = getClient();
   const res = await calendar.events.list({
