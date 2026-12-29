@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { useAskDates } from "@/lib/booking/dates-first";
+import { useCardWhatsApp } from "@/lib/booking/dates-first";
 import { REF_MAX_AGE_SECONDS } from "@/lib/referral";
 import { latestAdCookie, stayLink } from "./links";
 
@@ -18,7 +18,7 @@ export function StayCtas({ offer, priceTag = "" }: { offer: string; priceTag?: s
     const ad = latestAdCookie(window.location.search);
     if (ad) document.cookie = `${ad}; max-age=${REF_MAX_AGE_SECONDS}; path=/; samesite=lax${window.location.protocol === "https:" ? "; secure" : ""}`;
   }, []);
-  const askDates = useAskDates();
+  const card = useCardWhatsApp();
   const button =
     "flex w-full items-center justify-center rounded px-8 py-4 font-body text-small font-medium uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green";
 
@@ -29,18 +29,14 @@ export function StayCtas({ offer, priceTag = "" }: { offer: string; priceTag?: s
       <a href="#book" className={`${button} bg-green text-white hover:bg-green-light`}>
         Check dates and book
       </a>
-      {askDates ? (
-      <button type="button" onClick={askDates} className={`${whatsappStyle} cursor-pointer`}>
+      {typeof card === "function" ? (
+      <button type="button" onClick={card} className={`${whatsappStyle} cursor-pointer`}>
         Book on WhatsApp
       </button>
       ) : (
       <a
-        href={stayLink(offer, search, cookies, priceTag)}
-        // The card's own link carries the room and dates picked there.
-        onClick={(e) => {
-          const card = document.querySelector<HTMLAnchorElement>("[data-whatsapp-booking]");
-          if (card) e.currentTarget.href = card.href;
-        }}
+        // The card's own link carries the room and dates picked there. In the href, not on click: a long press or a middle click opens it too.
+        href={card ?? stayLink(offer, search, cookies, priceTag)}
         data-whatsapp-stay
         target="_blank"
         rel="noopener noreferrer"

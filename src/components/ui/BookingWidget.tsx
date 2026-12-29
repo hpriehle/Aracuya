@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, dayMonth, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
-import { setAskDates } from "@/lib/booking/dates-first";
+import { setCardWhatsApp } from "@/lib/booking/dates-first";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { usePriceTag, useTiers } from "@/components/price/tiers";
@@ -115,10 +115,6 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     setCalendarOpen(true);
     setAsked((n) => n + 1);
   }, []);
-  useEffect(() => {
-    setAskDates(datesFirst ? askDates : null);
-    return () => setAskDates(null);
-  }, [datesFirst, askDates]);
   // Known before the first tap: can the calendar load at all?
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
@@ -181,6 +177,12 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const stayNights = checkIn && checkOut ? eachNight(checkIn, checkOut).length : 0;
   const stayTotalGhs = tier.price * stayNights;
   const canReserve = stayNights > 0 && tierFits(tier.rooms);
+  // The /stay pages' other "Book on WhatsApp" does what the card's does: asks for dates, or opens the same message.
+  const cardWhatsApp = datesFirst ? askDates : (sent?.url ?? getWhatsAppUrl());
+  useEffect(() => {
+    setCardWhatsApp(cardWhatsApp);
+    return () => setCardWhatsApp(null);
+  }, [cardWhatsApp]);
 
   // Drop ?payment=cancelled so a refresh doesn't show the notice again.
   useEffect(() => {
