@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isInAppBrowser, openWhatsApp, readSentRequest, saveSentRequest, whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
+import { isInAppBrowser, openWhatsApp, readSentRequest, sameAsk, saveSentRequest, whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
 import { internationalPhone } from "@/components/ui/PhoneInput";
 
 describe("whatsappBookingUrl", () => {
@@ -118,7 +118,7 @@ describe("the sent request, kept for a reload", () => {
     const data = new Map<string, string>();
     return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) } as unknown as Storage;
   };
-  const sent = { path: "/reserve", checkIn: "2027-01-08", checkOut: "2027-01-10", stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: "https://wa.me/233597957528?text=hi", sameTab: true };
+  const sent = { path: "/reserve", checkIn: "2027-01-08", checkOut: "2027-01-10", urlStay: "2027-02-05|2027-02-07", at: Date.now(), stay: "1 Room · Fri, Jan 8 – Sun, Jan 10", total: "GH₵1,400", url: "https://wa.me/233597957528?text=hi", sameTab: true };
 
   it("comes back on the page it was sent from, and only there", () => {
     const s = storage();
@@ -141,5 +141,31 @@ describe("the sent request, kept for a reload", () => {
     expect(readSentRequest("/reserve", s)).toBeNull();
     saveSentRequest({ ...sent, url: "https://evil.example/" }, s);
     expect(readSentRequest("/reserve", s)).toBeNull();
+  });
+
+  it("is forgotten after 30 minutes", () => {
+    const s = storage();
+    saveSentRequest(sent, s);
+    expect(readSentRequest("/reserve", s, sent.at + 29 * 60_000)).toEqual(sent);
+    expect(readSentRequest("/reserve", s, sent.at + 30 * 60_000)).toBeNull();
+  });
+
+  it("survives a storage that throws: nothing kept, nothing broken", () => {
+    const boom = () => {
+      throw new Error("SecurityError");
+    };
+    const s = { getItem: boom, setItem: boom, removeItem: boom } as unknown as Storage;
+    expect(() => saveSentRequest(sent, s)).not.toThrow();
+    expect(() => saveSentRequest(null, s)).not.toThrow();
+    expect(readSentRequest("/reserve", s)).toBeNull();
+  });
+
+  it("wins over the dates the page was opened with, and over none, but not over a newly asked stay", () => {
+    // Opened with ?checkin=2027-02-05&checkout=2027-02-07, changed to Jan 8-10, sent, then Back or reload.
+    expect(sameAsk(sent, "?checkin=2027-02-05&checkout=2027-02-07&utm_term=ab-x-b")).toBe(true);
+    expect(sameAsk(sent, "?checkin=2027-01-08&checkout=2027-01-10")).toBe(true);
+    expect(sameAsk({ ...sent, urlStay: "null|null" }, "")).toBe(true);
+    // The weekends strip on another page, tapped afterwards.
+    expect(sameAsk(sent, "?checkin=2027-02-19&checkout=2027-02-21")).toBe(false);
   });
 });

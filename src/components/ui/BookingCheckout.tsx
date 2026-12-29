@@ -8,7 +8,7 @@ import type { PricingTier } from "@/types/room";
 import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
-import { type SentRequest, openWhatsApp, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { type SentRequest, openWhatsApp, urlStay, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
 import { trackMeta } from "@/lib/meta/pixel";
 
 interface BookingCheckoutProps {
@@ -276,6 +276,8 @@ export function BookingCheckout({
         path: window.location.pathname,
         checkIn,
         checkOut,
+        urlStay: urlStay(window.location.search),
+        at: Date.now(),
         stay: `${tier.label} · ${formatDate(checkIn)} – ${formatDate(checkOut)}`,
         total: formatGhs(totalGhs),
         url,

@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
-import { type SentRequest, readSentRequest, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
+import { type SentRequest, readSentRequest, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { Calendar } from "@/components/ui/Calendar";
@@ -110,10 +110,13 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     const urlIn = params.get("checkin");
     const urlOut = params.get("checkout");
     // Back from WhatsApp in an in-app browser loads the page afresh: the guest still finds what they sent,
-    // unless the address now asks for another stay.
+    // unless the address now asks for another stay. The dates the page was first opened with are not another stay.
     const stored = readSentRequest(window.location.pathname);
-    if (take(urlIn, urlOut) && !(stored?.checkIn === urlIn && stored?.checkOut === urlOut)) saveSentRequest(null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
+    if (stored && sameAsk(stored, window.location.search)) {
+      take(stored.checkIn, stored.checkOut);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
+      setSent(stored);
+    } else if (take(urlIn, urlOut)) saveSentRequest(null);
     else setSent(stored);
     // A tap on "Select dates" before this code arrived (slow phones; see the script on /reserve) still opens it.
     const early = window as { __openCalendar?: boolean };

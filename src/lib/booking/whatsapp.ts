@@ -96,6 +96,10 @@ export interface SentRequest {
   path: string;
   checkIn: string;
   checkOut: string;
+  /** urlStay() of the address it was sent from: that address, met again, is the old one and not a new ask. */
+  urlStay: string;
+  /** Date.now() when sent. */
+  at: number;
   stay: string;
   total: string;
   url: string;
@@ -104,6 +108,19 @@ export interface SentRequest {
 }
 
 const SENT_KEY = "aracuya_wa_sent";
+const SENT_TTL_MS = 30 * 60_000;
+
+/** The stay an address asks for (?checkin=&checkout=), as one string to compare. */
+export function urlStay(search: string): string {
+  const params = new URLSearchParams(search);
+  return `${params.get("checkin")}|${params.get("checkout")}`;
+}
+
+/** The address asks for nothing new: it is the one the request was sent from, or it names the stay that was sent. */
+export function sameAsk(sent: SentRequest, search: string): boolean {
+  const stay = urlStay(search);
+  return stay === sent.urlStay || stay === `${sent.checkIn}|${sent.checkOut}`;
+}
 
 /** Keeps the sent request for this tab: Back from WhatsApp in an in-app browser reloads the page. null forgets it. */
 export function saveSentRequest(sent: SentRequest | null, storage?: Storage) {
@@ -113,11 +130,12 @@ export function saveSentRequest(sent: SentRequest | null, storage?: Storage) {
   } catch {} // no storage: the received state just doesn't survive a reload
 }
 
-/** The request this tab sent from this page, or null. */
-export function readSentRequest(path: string, storage?: Storage): SentRequest | null {
+/** The request this tab sent from this page in the last 30 minutes, or null. */
+export function readSentRequest(path: string, storage?: Storage, now = Date.now()): SentRequest | null {
   try {
     const sent = JSON.parse((storage ?? sessionStorage).getItem(SENT_KEY) ?? "null");
-    return sent?.path === path && String(sent.url).startsWith("https://wa.me/") ? sent : null;
+    const age = now - sent?.at;
+    return sent?.path === path && age >= 0 && age < SENT_TTL_MS && String(sent.url).startsWith("https://wa.me/") ? sent : null;
   } catch {
     return null;
   }
