@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { afterCard, beforeCard } from "./prepaint";
 
 // Its own import line, below the others: other open branches change the lines above.
-import { whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
+import { refWithPrice, whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
 
 const today = { 1: "GH₵700", 2: "GH₵1,350", 3: "GH₵2,000" };
 
@@ -19,7 +19,7 @@ function run(search: string, cookie = "", prices = today, priceTag = "") {
     3: { className: "off", textContent: "Entire House" },
   };
   const link = () => {
-    let href = wa("1 Room", prices[1], priceTag);
+    let href = wa("1 Room", prices[1], refWithPrice("", priceTag));
     return { getAttribute: () => href, setAttribute: (_: string, v: string) => void (href = v) };
   };
   const links = [link(), link()];
@@ -58,8 +58,9 @@ describe("/reserve before the first paint", () => {
   it("adds an ad guest's Ref line, as whatsappAdRef reads the cookie", () => {
     const cookie = `aracuya_ref=abc; aracuya_utm=${encodeURIComponent("utm_source=meta&utm_campaign=Couples+Jan&fbclid=x")}`;
     expect(whatsappAdRef(cookie)).toBe("meta-Couples Jan");
-    expect(run("", cookie).href).toBe(wa("1 Room", "GH₵700", "meta-Couples Jan"));
-    expect(run("?rooms=3", cookie)).toMatchObject({ on: "3", href: wa("Entire House", "GH₵2,000", "meta-Couples Jan"), stillHidden: false });
+    expect(run("", cookie).href).toBe(wa("1 Room", "GH₵700", "199"));
+    expect(run("?rooms=3", cookie)).toMatchObject({ on: "3", href: wa("Entire House", "GH₵2,000", "199"), stillHidden: false });
+    expect(run("", "aracuya_utm=" + encodeURIComponent("utm_source=meta&utm_campaign=siteboard-rounds")).href).toBe(wa("1 Room", "GH₵700", "101"));
     for (const bad of ["aracuya_utm=%E0%A4%A", "aracuya_utm=fbclid%3Dx", "aracuya_utm="])
       expect(run("?rooms=2", bad)).toMatchObject({ on: "2", href: wa("2 Rooms", "GH₵1,350", whatsappAdRef(bad)), stillHidden: false });
   });
@@ -67,12 +68,12 @@ describe("/reserve before the first paint", () => {
     expect(run("?payment=cancelled&rooms=2")).toMatchObject({ on: "2", notice: true, stillHidden: false });
     expect(run("?payment=done").notice).toBe(false);
   });
-  it("price test: the visitor's 1 Room price, and one Ref line with the ad before the price", () => {
-    const ad = "aracuya_utm=" + encodeURIComponent("utm_source=meta&utm_campaign=jan");
+  it("price test: the visitor's 1 Room price, and one Ref line with the ad’s code before the price", () => {
+    const ad = "aracuya_utm=" + encodeURIComponent("utm_source=meta&utm_campaign=siteboard-rounds");
     const test = { ...today, 1: "GH₵800" };
-    expect(run("?rooms=1", "", test, "p800")).toMatchObject({ on: "1", price: "GH₵800", href: wa("1 Room", "GH₵800", "p800") });
-    expect(run("?rooms=1", ad, test, "p800").href).toBe(wa("1 Room", "GH₵800", "meta-jan.p800"));
-    expect(run("?rooms=3", ad, test, "p800")).toMatchObject({ on: "3", price: "GH₵2,000", href: wa("Entire House", "GH₵2,000", "meta-jan.p800") });
-    expect(run("", ad, today, "p700").href).toBe(wa("1 Room", "GH₵700", "meta-jan.p700"));
+    expect(run("?rooms=1", "", test, "p800")).toMatchObject({ on: "1", price: "GH₵800", href: wa("1 Room", "GH₵800", "000800") });
+    expect(run("?rooms=1", ad, test, "p800").href).toBe(wa("1 Room", "GH₵800", "101800"));
+    expect(run("?rooms=3", ad, test, "p800")).toMatchObject({ on: "3", price: "GH₵2,000", href: wa("Entire House", "GH₵2,000", "101800") });
+    expect(run("", ad, today, "p700").href).toBe(wa("1 Room", "GH₵700", "101700"));
   });
 });

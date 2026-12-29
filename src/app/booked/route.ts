@@ -15,6 +15,7 @@ import { PRICE_REF_LINE, testPrice } from "@/lib/ab/price";
 import { addDays, nightlyFreeRooms } from "@/lib/booking/availability";
 import { BOOKED_PAST_DAYS, markBooked, secretMatches } from "@/lib/booking/booked";
 import { TOTAL_ROOMS, listBlocks, undoBooked } from "@/lib/booking/calendar";
+import { REF_MEANINGS } from "@/lib/booking/ref-code";
 import { siteOrigin } from "@/lib/booking/origin";
 import { todayInGhana } from "@/lib/booking/pricing";
 
@@ -62,6 +63,7 @@ export async function GET(request: NextRequest) {
     taken,
     prices: Object.fromEntries(rooms[0].pricingTiers.map((t) => [t.rooms, t.price])),
     undoMinutes: UNDO_MINUTES,
+    refs: REF_MEANINGS,
     // Price test on (docs/price-test.md): the 1 Room price the other arm sees.
     ...(testPrice() ? { test: testPrice() } : {}),
   };
@@ -91,7 +93,7 @@ export async function POST(request: NextRequest) {
         );
   }
 
-  // The site puts "Ref: meta-campaign" in the guest's WhatsApp message: that is the ad they came from.
+  // The site puts "Ref: 101" (before the codes "Ref: meta-campaign") in the guest's WhatsApp message: that is the ad they came from.
   const message = typeof body.message === "string" ? body.message : "";
   const line = /^\s*Ref:\s*(\S.*)$/im.exec(message)?.[1].trim();
   // A long campaign name is cut, never the price-test tag at its end (docs/price-test.md).
@@ -199,7 +201,8 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
   </fieldset>
 
   <div class="f"><label for="message">Guest's WhatsApp message (optional)</label>
-    <textarea id="message" placeholder="Paste it here. Its Ref: line tells us which advert the guest came from."></textarea></div>
+    <textarea id="message" placeholder="Paste it here. Its Ref: line tells us which advert the guest came from."></textarea>
+    <p class="hint" id="ref" aria-live="polite"></p></div>
 
   <p class="bad" id="error" role="alert" hidden></p>
   <button type="submit" id="go">Mark as booked</button>
@@ -240,7 +243,7 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
     clash = hit.length > 0;
     $("clash").hidden = !clash;
     if (clash) $("clash").textContent = "Already booked: " + hit.slice(0, 4).map(nice).join(", ") + (hit.length > 4 ? " and more" : "") + ". Choose other dates.";
-    // Price test: the pasted message's Ref line ends in the 1 Room price the guest saw (p800).
+    // Price test: the pasted message's Ref line ends in the 1 Room price the guest saw (101800, or p800 before the codes).
     var m = ${PRICE_REF_LINE}.exec($("message").value), seen = m ? Number(m[1]) : 0, one = D.prices[1];
     if (room() !== 1 || seen < one / 2 || seen >= D.prices[2]) seen = 0;
     var normal = n.length ? (seen || D.prices[room()]) * n.length : 0, count = n.length + (n.length === 1 ? " night" : " nights");
@@ -252,11 +255,16 @@ button.plain{background:#fff;color:#1E3329;margin-top:10px}
     if (!amountTyped) amount.value = normal ? String(normal) : "";
     go.disabled = busy || clash;
   }
+  // What the Ref code of the pasted message means: "101 = Meta ad, Siteboard rounds".
+  function showRef() {
+    var m = /^\\s*Ref:\\s*(\\d{3})(\\d{3,4})?\\s*$/im.exec($("message").value), means = m && D.refs[m[1]];
+    $("ref").textContent = means ? m[1] + (m[2] || "") + " = " + means + (m[2] ? ", saw " + money(m[2]) + " a night for 1 Room" : "") : "";
+  }
   ci.min = D.min;
   ci.addEventListener("change", update); co.addEventListener("change", update);
   Array.prototype.forEach.call(form.elements.room, function (r) { r.addEventListener("change", update); });
   amount.addEventListener("input", function () { amountTyped = amount.value !== ""; });
-  $("message").addEventListener("input", update);
+  $("message").addEventListener("input", update); $("message").addEventListener("input", showRef);
   // An error goes away as soon as the manager changes a field.
   function clearError(e) { $("error").hidden = true; if (e.target.classList) e.target.classList.remove("err"); }
   form.addEventListener("input", clearError); form.addEventListener("change", clearError);

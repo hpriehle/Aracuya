@@ -24,10 +24,31 @@ Content-Type: application/json
 | `guests` | no | Whole number, 1 to 20. |
 | `amount` | yes | What the guest paid. A number above 0, not a string. |
 | `currency` | yes | 3 capital letters, e.g. `GHS`. |
-| `site_ref` | no | The text after `Ref:` in the guest's WhatsApp message, e.g. `meta-siteboard-rounds`. Up to the first `-` is the UTM source, the rest the UTM campaign. 100 characters at most. |
+| `site_ref` | no | The text after `Ref:` in the guest's WhatsApp message, as it is, e.g. `101` ([Ref codes](#ref-codes)). A message from before the codes carries words, `meta-siteboard-rounds`: up to the first `-` is the UTM source, the rest the UTM campaign. Both give the same booking. 100 characters at most. |
 | `booked_at` | no | ISO date and time of the sale, not in the future. Default: now. |
 | `paid_by` | no | `momo`, `cash` or `other`. |
 | `test` | no | `true`: validates and checks the dates, writes nothing, sends no alert, and sends Meta a test event only (when `META_TEST_EVENT_CODE` is set; otherwise nothing). |
+
+## Ref codes
+
+The last line of a guest's WhatsApp message is `Ref: ` and digits only. The table is
+`src/lib/booking/ref-code.ts`.
+
+| Digits | What | Values |
+| --- | --- | --- |
+| 1st | source | `0` none (price test only), `1` meta, `2` ig, `3` google, `4` tiktok, `5` chatgpt.com, `9` any other |
+| 2nd and 3rd | campaign | `00` none, `01` siteboard-rounds, `02` siteboard-loop, `99` one that is not in the table |
+| the rest, only in the [price test](price-test.md) | the 1 Room price the guest saw | 3 or 4 digits |
+
+`101` = meta, siteboard-rounds. `200` = ig, no campaign. `101800` = `101` and GH₵800 a
+night. `000700` = no ad, GH₵700. A guest with no ad and outside the price test has no
+`Ref:` line.
+
+`9` and `99` are read back as `other`: the message cannot say which source or campaign it
+was. So **give a new campaign its code before its ads start**: one line in `CAMPAIGNS`
+(the next free number, the `utm_campaign`, what it means) in `src/lib/booking/ref-code.ts`
+AND the same line in Abeiku's copy of the table. Never change or reuse a code: guests have
+already sent it.
 
 ## Responses
 
@@ -89,7 +110,7 @@ curl -X POST https://aracuya.com/api/booked \
     "guests": 4,
     "amount": 3800,
     "currency": "GHS",
-    "site_ref": "meta-siteboard-rounds",
+    "site_ref": "101",
     "booked_at": "2027-01-02T14:05:00Z",
     "test": true
   }'
@@ -100,7 +121,7 @@ curl -X POST https://aracuya.com/api/booked \
 One `Purchase` per booking: `event_id` and `order_id` = `booking_ref`, `value` and
 `currency` as sent, `event_time` = `booked_at` (now, when it is older than 7 days),
 the SHA-256 of the phone number, first and last name and country, and
-`utm_source` / `utm_campaign` from `site_ref`. The phone number itself is never sent.
+`utm_source` / `utm_campaign` from `site_ref`, in words (`101` is sent as `meta` / `siteboard-rounds`). The phone number itself is never sent.
 
 `action_source` is `chat`, not `website`: the sale was closed on WhatsApp, and Meta
 requires the guest's browser user agent on `website` events, which a booking
@@ -119,6 +140,7 @@ as text) when the currency is `GHS`.
 `https://aracuya.com/booked?k=<BOOKED_PAGE_TOKEN>` has been opened once on that phone;
 the token then sits in an httpOnly cookie for a year. Bookings from the page get a
 `MB-…` ref, currency `GHS`, and `site_ref` from the `Ref:` line of the pasted message.
+Under the pasted message the page says what its code means: "101 = Meta ad, Siteboard rounds".
 The check-in date opens 14 days back, and the booked nights shown start there too.
 Past nights are checked against the Google calendar; an Airbnb, VRBO or Booking.com feed
 that drops stays once they have started is not seen for those nights.

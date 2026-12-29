@@ -298,7 +298,31 @@ describe("/booked, the manager's page", () => {
     expect(seen("Hello\r\nRef: meta-Couples Jan.p700  \r\nThanks")).toBe("700");
     expect(seen("Hello\nRef: p800")).toBe("800");
     expect(seen("Hello\nref: meta-abtest.p800")).toBe("800");
-    for (const none of ["Hello\nRef: meta-Couples Jan", "Hello\nRef: meta-shop800", "Hello\nRef: meta-jan.p80000", "p800", "Hello (GH₵800/night)"]) expect(seen(none)).toBeUndefined();
+    expect(seen("Hello\nRef: 101800")).toBe("800");
+    expect(seen("Hello\nRef: 0001200")).toBe("1200");
+    for (const none of ["Hello\nRef: 101", "Hello\nRef: 10180", "Hello\nRef: meta-Couples Jan", "Hello\nRef: meta-shop800", "Hello\nRef: meta-jan.p80000", "p800", "Hello (GH₵800/night)"]) expect(seen(none)).toBeUndefined();
+  });
+
+  it("a Ref code gives the booking and the Purchase what the old text gave", async () => {
+    const book = async (n: number, line: string) => {
+      const res = await pagePOST(page({
+        cookie: TOKEN,
+        json: { booking_ref: `MB-EEEEEEEEEE${n}`, guest_name: "Esi", phone: "0240000000", check_in: day(n), check_out: day(n + 1), room: 1, amount: 800, paid_by: "momo", message: `Hello\nRef: ${line}` },
+      }));
+      expect(await res.json()).toMatchObject({ ok: true });
+      const { utm_source, utm_campaign, utm_term } = purchases().at(-1).data[0].custom_data;
+      return { utm_source, utm_campaign, utm_term };
+    };
+    const ad = { utm_source: "meta", utm_campaign: "siteboard-rounds" };
+    expect(await book(60, "101")).toEqual(ad);
+    expect(await book(61, "meta-siteboard-rounds")).toEqual(ad);
+    expect(await book(62, "101800")).toEqual({ ...ad, utm_term: "whatsapp.p800" });
+    expect(await book(63, "meta-siteboard-rounds.p800")).toEqual({ ...ad, utm_term: "whatsapp.p800" });
+    expect(await book(64, "000700")).toEqual({ utm_term: "whatsapp.p700" });
+    expect(await book(65, "p700")).toEqual({ utm_term: "whatsapp.p700" });
+    const api101 = await markBooked(body({ booking_ref: "ABK-1101", site_ref: "101", check_in: day(66), check_out: day(67) }));
+    expect(api101.status).toBe(200);
+    expect(purchases().at(-1).data[0].custom_data).toMatchObject(ad);
   });
 
   it("price test: a spaced or very long campaign name keeps the price on the saved booking", async () => {

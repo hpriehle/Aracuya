@@ -3,6 +3,8 @@
 // a visitor to /reserve?rooms=3 never sees the 1 Room price or gets its WhatsApp message, and ?payment=cancelled shows its notice at once.
 // BookingWidget (fromUrl) then takes over with the same values.
 
+import { encodeRef, encodeRefScript } from "@/lib/booking/ref-code";
+
 /** While the class is on <html> the options and the price are not painted (their space is kept). */
 export const pendingStyle = `.url-pending [data-tier-rooms],.url-pending [data-tier-price]{visibility:hidden}`;
 
@@ -14,7 +16,7 @@ export const beforeCard = `if(/[?&]rooms=/.test(location.search))document.docume
 
 /**
  * Goes right after the card. `prices`: the price text of each option by its room count, as the server renders it.
- * `priceTag`: the server already wrote "Ref: p800" for a visitor in the price test (docs/price-test.md); the ad goes in front of it.
+ * `priceTag`: the server already wrote "Ref: 000800" for a visitor in the price test (docs/price-test.md); the ad's code replaces it.
  */
 export const afterCard = (prices: Record<string, string>, priceTag = "") =>
   `(function(){var d=document,q=new URLSearchParams(location.search),p=${JSON.stringify(prices)},r=q.get('rooms');try{` +
@@ -25,6 +27,6 @@ export const afterCard = (prices: Record<string, string>, priceTag = "") =>
   // An ad guest's Ref line (whatsappAdRef, from the cookie src/proxy.ts sets), so a tap before the page's JavaScript is credited too.
   `try{var m=/(?:^|; )aracuya_utm=([^;]*)/.exec(d.cookie),k=m&&new URLSearchParams(decodeURIComponent(m[1])),f=function(n){return(k.get(n)||'').replace(/[\\x00-\\x1f\\x7f]/g,'').trim().slice(0,100)},` +
   `x=k&&[f('utm_source'),f('utm_campaign')].filter(Boolean).join('-');` +
-  `if(x)[].forEach.call(d.querySelectorAll('[data-whatsapp-booking]'),function(a){a.setAttribute('href',a.getAttribute('href')${priceTag && `.replace(encodeURIComponent('\\nRef: ${priceTag}'),'')`}+encodeURIComponent('\\nRef: '+x${priceTag && `+'.${priceTag}'`}))})}catch(z){}` +
+  `if(x)[].forEach.call(d.querySelectorAll('[data-whatsapp-booking]'),function(a){a.setAttribute('href',a.getAttribute('href')${priceTag && `.replace(encodeURIComponent('\\nRef: ${encodeRef("", priceTag)}'),'')`}+encodeURIComponent('\\nRef: '+${encodeRefScript(priceTag)}(x)))})}catch(z){}` +
   `var n=d.querySelector('[data-payment-notice]');if(n&&q.get('payment')=='cancelled')n.hidden=!1` +
   `}finally{d.documentElement.classList.remove('url-pending')}})()`;
