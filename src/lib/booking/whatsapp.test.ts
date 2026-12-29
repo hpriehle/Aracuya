@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { whatsappBookingUrl, whatsappBookingText, whatsappCardText } from "./whatsapp";
+import { whatsappBookingUrl, whatsappBookingText, whatsappCardDates, whatsappCardText } from "./whatsapp";
 import { internationalPhone } from "@/components/ui/PhoneInput";
 
 describe("whatsappBookingUrl", () => {
@@ -66,5 +66,10 @@ describe("whatsappCardText", () => {
     expect(whatsappCardText("2 Rooms", "GH₵1,350", dates, "meta-xmas")).toBe(
       `Hello, I'd like to book 2 Rooms at Aracuya from ${dates}. (GH₵1,350/night)\nGuests: \nRef: meta-xmas`
     );
+  });
+  it("whatsappCardDates reads the dates back out of the message", () => {
+    const dates = "Jan 8, 2027 to Jan 10, 2027";
+    expect(whatsappCardDates(whatsappCardText("2 Rooms", "$112.50", dates, "meta-xmas"))).toBe(dates);
+    expect(whatsappCardDates(whatsappCardText("2 Rooms", "$112.50", "", "meta-xmas"))).toBe("");
   });
 });

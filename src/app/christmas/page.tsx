@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { ContactCTA } from "@/components/sections/home/ContactCTA";
 import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER, rooms } from "@/data/rooms";
-import { stayWhatsapp } from "@/components/landing/links";
+import { CardDatesWhatsapp } from "@/components/landing/CardDatesWhatsapp";
 
 const TITLE = "Christmas & New Year at Aracuya | Over-Water Villa, Ghana";
 const DESCRIPTION =
@@ -116,14 +116,10 @@ export default function ChristmasPage() {
                 <Button href="/reserve" variant="dark" size="sm">
                   Book by card
                 </Button>
-                <a
-                  href={stayWhatsapp("the Christmas stay", "")}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <CardDatesWhatsapp
+                  offer="the Christmas stay"
                   className="font-body text-small font-light text-cream underline underline-offset-4"
-                >
-                  Book on WhatsApp
-                </a>
+                />
               </div>
             </div>
           </div>

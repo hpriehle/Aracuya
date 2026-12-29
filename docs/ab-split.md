@@ -13,6 +13,10 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 - **Caching:** the proxy runs in front of Netlify's cache on every request, and both arms answer `Cache-Control: private, max-age=0, must-revalidate`, so no shared cache keeps a copy and a browser asks again each time.
 - Code: `src/lib/ab/split.ts` (assignment, switch, the tagging script), `src/proxy.ts` (the split), tests in `src/lib/ab/split.test.ts` and `src/proxy.test.ts`.
 
+## Started
+
+2026-12-28 18:30 UTC: the time Meta shows all 9 round 2 ads were pointed at their `/stay` page. Read results from then on.
+
 ## The switch
 
 `AB_SPLIT=off` in the Netlify site's environment variables, then a new deploy: every visitor gets the audience page, also one who holds a `control` cookie. Unset or any other value: the split is on (so it is on in deploy previews). After switching off, read results only up to that moment.
@@ -21,7 +25,7 @@ To look at one arm yourself: set the cookie `aracuya_ab_couples=control` (or `pa
 
 ## Where the arm shows up
 
-The arm travels as **`utm_term = ab-<audience>-<arm>`**, for example `ab-couples-control`. The ads do not use `utm_term`; their `utm_source`, `utm_campaign`, `utm_content` and `fbclid` are kept as they are. `public/rr.js` is unchanged.
+The arm travels as **`utm_term = ab-<audience>-<arm>`**, for example `ab-couples-control`. The ads' own `utm_term` is overwritten by the split (this is fine); their `utm_source`, `utm_campaign`, `utm_content` and `fbclid` are kept as they are. `public/rr.js` is unchanged.
 
 1. **Siteboard tracker (the hub).** Before `rr.js` runs, an inline script on the first screen of each arm writes `utm_term` into the URL (no reload). The tracker's pageview then carries it, and the hub stores it on the session: `visit_sessions.utm_term`. `visit_sessions.entry_path` is `/stay/<audience>` in both arms. The hub drops the tracker's custom events, so there is none.
 2. **The `aracuya_utm` cookie.** The proxy writes the landing's ad parameters plus `utm_term` into it (the newest ad wins; a landing URL without ad parameters keeps the stored ad and only replaces `utm_term`). Everything that already reads this cookie carries the arm with no further change:
@@ -52,7 +56,7 @@ join sites on sites.id = s.site_id
 where sites.slug = 'aracuya'            -- the site's hub slug (RR_SLUG)
   and s.utm_term like 'ab-%'
   and not s.is_bot
-  and s.started_at >= '2027-01-01'      -- the day the ads were pointed at the pages
+  and s.started_at >= '2026-12-28 18:30+00'  -- the start (above)
 group by 1
 order by 1;
 ```
