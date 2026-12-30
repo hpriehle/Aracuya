@@ -3,9 +3,9 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
-import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
+import { STAY_EVENT, dayMonth, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
-import { setAskDates } from "@/lib/booking/dates-first";
+import { setCardWhatsApp } from "@/lib/booking/dates-first";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { usePriceTag, useTiers } from "@/components/price/tiers";
@@ -115,10 +115,6 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     setCalendarOpen(true);
     setAsked((n) => n + 1);
   }, []);
-  useEffect(() => {
-    setAskDates(datesFirst ? askDates : null);
-    return () => setAskDates(null);
-  }, [datesFirst, askDates]);
   // Known before the first tap: can the calendar load at all?
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
@@ -181,6 +177,12 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const stayNights = checkIn && checkOut ? eachNight(checkIn, checkOut).length : 0;
   const stayTotalGhs = tier.price * stayNights;
   const canReserve = stayNights > 0 && tierFits(tier.rooms);
+  // The /stay pages' other "Book on WhatsApp" does what the card's does: asks for dates, or opens the same message.
+  const cardWhatsApp = datesFirst ? askDates : (sent?.url ?? getWhatsAppUrl());
+  useEffect(() => {
+    setCardWhatsApp(cardWhatsApp);
+    return () => setCardWhatsApp(null);
+  }, [cardWhatsApp]);
 
   // Drop ?payment=cancelled so a refresh doesn't show the notice again.
   useEffect(() => {
@@ -463,14 +465,15 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
 
         {asked > 0 && datesFirst && (
           <p
+            key={asked} // a new element per tap, so the blink plays again: a repeated tap never looks dead
             ref={askRef}
             tabIndex={-1}
             className={cn(
-              "mt-2 rounded px-3 py-2 text-center font-body text-small outline-none",
+              "mt-2 animate-ask rounded px-3 py-2 text-center font-body text-small outline-none motion-reduce:animate-none",
               isDark ? "bg-amber-200/15 text-amber-100" : "bg-amber-50 text-amber-800"
             )}
           >
-            Pick your dates first, then book on WhatsApp.
+            {checkIn ? `Arriving ${dayMonth(checkIn)}. Now tap the day you leave.` : "Pick your dates first, then book on WhatsApp."}
           </p>
         )}
 
@@ -487,6 +490,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               roomsNeeded={tier.rooms}
               onAvailability={handleAvailability}
               onUnavailable={handleUnavailable}
+              asked={asked}
               initialMonth={checkIn && !checkOut ? checkIn.slice(0, 7) : initialMonth}
             />
           </div>

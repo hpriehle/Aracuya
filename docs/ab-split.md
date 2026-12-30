@@ -22,6 +22,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-29 14:55:12 UTC:** "Book on WhatsApp" without both dates picked no longer opens WhatsApp; it opens the calendar and asks for the dates first. It is a WhatsApp link again once both dates are picked, or when the calendar cannot load. A tap that only opens the calendar is not a WhatsApp tap: the tracker stores no `outbound_click` for it and Meta gets no `Contact`. So `whatsapp_taps` can drop in both arms from that moment without fewer bookings behind it: compare the arms over the same days, never across this moment.
 
+**Both arms changed on ____ UTC:** with only the arrival day picked, "Book on WhatsApp" names that day and asks for the leaving day, and the calendar asks for it right after the arrival tap. Compare the arms over the same days, never across this moment.
+
 ## The switch
 
 `AB_SPLIT=off` in the Netlify site's environment variables, then a new deploy: every visitor gets the audience page, also one who holds a `control` cookie. Unset or any other value: the split is on (so it is on in deploy previews). After switching off, read results only up to that moment.

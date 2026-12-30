@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StayCtas } from "@/components/landing/StayCtas";
 import { CurrencyProvider } from "@/context/CurrencyContext";
-import { setAskDates } from "@/lib/booking/dates-first";
+import { setCardWhatsApp } from "@/lib/booking/dates-first";
 import { BookingWidget } from "./BookingWidget";
 
 // No DOM here: the browser's snapshots instead of the server's, and the first states in render order (the provider's
@@ -14,6 +14,8 @@ vi.mock("react", async (original) => {
   return {
     ...react,
     useState: (initial: unknown) => react.useState(picked.length ? picked.shift() : initial),
+    // Only the effect that shares the card's WhatsApp link with the page's other button.
+    useEffect: (effect: () => void, deps?: unknown[]) => void (deps?.some((d) => String(d).startsWith("https://wa.me/")) && effect()),
     useSyncExternalStore: (_: unknown, browser: () => unknown) => browser(),
   };
 });
@@ -22,7 +24,7 @@ beforeEach(() => {
   vi.stubGlobal("window", { location: { search: "" } });
 });
 afterEach(() => {
-  setAskDates(null);
+  setCardWhatsApp(null);
   vi.unstubAllGlobals();
 });
 
@@ -33,15 +35,35 @@ function bookOnWhatsApp(html: string) {
   if (tag === "button") return attrs.includes("wa.me") ? "broken" : "asks";
   return decodeURIComponent(/text=([^"]*)/.exec(attrs)![1]);
 }
-function card(checkIn: string, checkOut: string, { failed = false, asked = 0 } = {}) {
-  picked = ["GHS", 11.6, null, null, checkIn, checkOut, false, failed, asked];
+function card(checkIn: string, checkOut: string, { open = false, failed = false, asked = 0, tier = null as number | null, currency = "GHS" } = {}) {
+  picked = [currency, 11.6, null, tier, checkIn, checkOut, open, failed, asked];
   return renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(BookingWidget) as ReactElement));
 }
 
-it.each([["no dates", ""], ["only a check-in", "2027-01-08"]])("%s: the button asks for dates, with the line after a tap", (_, checkIn) => {
-  expect(bookOnWhatsApp(card(checkIn, ""))).toBe("asks");
-  expect(card(checkIn, "")).not.toContain(LINE);
-  expect(card(checkIn, "", { asked: 1 })).toContain(LINE);
+it("no dates: the button asks for dates, with the line after a tap", () => {
+  expect(bookOnWhatsApp(card("", ""))).toBe("asks");
+  expect(card("", "")).not.toContain(LINE);
+  expect(card("", "", { asked: 1 })).toContain(LINE);
+});
+
+it("only the arrival day: the line names it and asks for the leaving day", () => {
+  expect(bookOnWhatsApp(card("2027-01-08", ""))).toBe("asks");
+  expect(card("2027-01-08", "")).not.toContain("Arriving");
+  const html = card("2027-01-08", "", { asked: 1 });
+  expect(html).toContain("Arriving 8 Jan. Now tap the day you leave.");
+  expect(html).not.toContain(LINE);
+});
+
+it("the open calendar asks for the leaving day as soon as the arrival is picked", () => {
+  expect(card("", "", { open: true })).toContain("Select check-in date");
+  expect(card("2027-01-08", "", { open: true })).toContain(">Now tap the day you leave<");
+});
+
+it("a new arrival day after both dates: asks again, and names the new day", () => {
+  expect(card("2027-01-08", "2027-01-10", { asked: 1 })).not.toContain("Arriving");
+  expect(bookOnWhatsApp(card("2027-01-20", ""))).toBe("asks");
+  expect(card("2027-01-20", "")).not.toContain("Arriving");
+  expect(card("2027-01-20", "", { asked: 1 })).toContain("Arriving 20 Jan.");
 });
 
 it("both dates: the button opens WhatsApp with dates, nights and total, and the line is gone", () => {
@@ -59,6 +81,26 @@ it("calendar failed: the button opens WhatsApp without dates, as before", () => 
 it("the /stay pages' second button asks while the card does, and is a WhatsApp link otherwise", () => {
   const ctas = () => bookOnWhatsApp(renderToStaticMarkup(createElement(StayCtas, { offer: "1 Room" })));
   expect(ctas()).toContain("like to book 1 Room.\nMy dates: ");
-  setAskDates(() => {});
+  setCardWhatsApp(() => {});
   expect(ctas()).toBe("asks");
+});
+
+it("the /stay pages' second button has the card's own link in its href, before any click, and follows the card", () => {
+  const href = (html: string) => /<a href="([^"]*)"[^>]*>Book on WhatsApp</.exec(html)?.[1];
+  const ctas = () => href(renderToStaticMarkup(createElement(StayCtas, { offer: "1 Room, 2 nights" })));
+  const stays: [string, string, Parameters<typeof card>[2]][] = [
+    ["2027-01-08", "2027-01-10", {}],
+    ["2027-01-20", "2027-01-23", {}], // other dates
+    ["2027-01-20", "2027-01-23", { tier: 1 }], // another room
+    ["2027-01-20", "2027-01-23", { tier: 1, currency: "USD" }],
+    ["", "", { failed: true }], // no calendar: the card's message without dates, as before
+  ];
+  const links = stays.map(([checkIn, checkOut, options]) => {
+    const own = href(card(checkIn, checkOut, options));
+    expect(own).toContain("https://wa.me/");
+    expect(ctas()).toBe(own);
+    return own;
+  });
+  expect(new Set(links).size).toBe(stays.length);
+  expect(decodeURIComponent(links[0]!)).toContain("from Jan 8, 2027 to Jan 10, 2027. (GH₵700/night)\nNights: 2\nTotal: GH₵1,400");
 });

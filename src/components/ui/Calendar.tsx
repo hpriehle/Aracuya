@@ -17,6 +17,8 @@ interface CalendarProps {
   onAvailability?: (nights: Record<string, number>) => void;
   /** Called when a month's counts could not be loaded. */
   onUnavailable?: () => void;
+  /** Goes up each time the guest is asked for the missing dates: the month with the days to tap comes back. */
+  asked?: number;
   /** Month to open on, as "YYYY-MM"; ignored once it is in the past. */
   initialMonth?: string;
 }
@@ -87,6 +89,7 @@ export function Calendar({
   roomsNeeded = 1,
   onAvailability,
   onUnavailable,
+  asked,
   initialMonth,
 }: CalendarProps) {
   const today = useMemo(() => {
@@ -126,6 +129,17 @@ export function Calendar({
     // onAvailability and onUnavailable are callback props; refetching on their identity is pointless
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, month]);
+
+  // The days to leave on are in view: an arrival on the last day of a month has them all in the next one.
+  useEffect(() => {
+    if (!checkIn || checkOut) return;
+    const leave = startMonth(addDays(checkIn, 1).slice(0, 7));
+    if (year * 12 + month >= leave.year * 12 + leave.month) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only on a new arrival day or a new ask, not on every month turned
+    setYear(leave.year);
+    setMonth(leave.month);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkIn, checkOut, asked]);
 
   const prevMonth = useCallback(() => {
     if (month === 0) {
@@ -275,13 +289,16 @@ export function Calendar({
 
       {/* Selecting hint */}
       <p
+        role="status"
         className={cn(
-          "mt-2 text-center font-body text-xs uppercase tracking-[0.2em]",
-          isDark ? "text-cream/80" : "text-gray"
+          "mt-2 text-center font-body",
+          selectingCheckOut && checkIn
+            ? cn("text-small font-medium", isDark ? "text-cream" : "text-green")
+            : cn("text-xs uppercase tracking-[0.2em]", isDark ? "text-cream/80" : "text-gray")
         )}
       >
         {selectingCheckOut && checkIn
-          ? "Select check-out date"
+          ? "Now tap the day you leave"
           : "Select check-in date"}
       </p>
 
