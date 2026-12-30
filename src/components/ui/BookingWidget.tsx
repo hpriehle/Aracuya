@@ -15,7 +15,7 @@ import { whatsappCardText } from "@/lib/booking/whatsapp";
 
 interface BookingWidgetProps {
   variant?: "light" | "dark";
-  /** /reserve: ?rooms=N picks the option the page opens on (pricingTiers[].rooms; anything else: the cheapest),
+  /** /reserve: ?rooms=N picks the option the page opens on (pricingTiers[].rooms; anything else: the Entire House),
    *  and ?payment=cancelled says the guest just came back from Stripe without paying. Read in the browser,
    *  so the page itself can be a static one. */
   fromUrl?: boolean;
@@ -30,12 +30,12 @@ const WhatsAppReceived = dynamic(() => import("@/components/ui/BookingCheckout")
 const noSubscribe = () => () => {};
 
 const property = rooms[0];
-// The page opens on the cheapest option, the one the "from GH₵700" headline is about.
-const cheapestTier = property.pricingTiers.reduce((best, t, i, all) => (t.price < all[best].price ? i : best), 0);
+// The page opens on the Entire House (Harrison, 2026-12-30). A link with ?rooms= and the ad pages that sell one room pick their own.
+const defaultTier = property.pricingTiers.findIndex((t) => t.rooms === property.totalRooms);
 
 export function startingTier(initialRooms?: number): number {
   const i = property.pricingTiers.findIndex((t) => t.rooms === initialRooms);
-  return i === -1 ? cheapestTier : i;
+  return i === -1 ? defaultTier : i;
 }
 
 function formatDateDisplay(dateStr: string): string {

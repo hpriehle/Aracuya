@@ -26,7 +26,7 @@ for (const page of Object.keys(pages) as (keyof typeof pages)[]) {
     vi.stubEnv("PRICE_TEST_GHS", "800");
     cookie = arm;
     const out = await html(page);
-    expect(out).toContain(`(GH₵${mine}/night)`);
+    expect(out).toContain("(GH₵2,000/night)"); // the card opens on the Entire House
     expect(out).toContain(`{"1":"GH₵${mine}","2":"GH₵1,350","3":"GH₵2,000"}`);
     expect(out).toContain(`Ref: 000${mine}`);
     expect(out).not.toContain(`GH₵${other}`);
@@ -41,7 +41,8 @@ for (const page of Object.keys(pages) as (keyof typeof pages)[]) {
     cookie = "test";
     expect(await html(page)).toBe(plain);
     expect(asked).not.toHaveBeenCalled();
-    expect(plain).toContain("(GH₵700/night)");
+    expect(plain).toContain("(GH₵2,000/night)");
+    expect(plain).toContain(`{"1":"GH₵700",`);
     expect(plain).not.toMatch(/GH₵800|\.p\d{3}|Ref: \d/);
   });
 }

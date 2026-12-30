@@ -103,7 +103,7 @@ it("a new arrival day after both dates: asks again, and names the new day", () =
 
 it("both dates: the button opens WhatsApp with dates, nights and total, and the line is gone", () => {
   const html = card("2027-01-08", "2027-01-10", { asked: 1 });
-  expect(bookOnWhatsApp(html)).toContain("from Jan 8, 2027 to Jan 10, 2027. (GH₵700/night)\nNights: 2\nTotal: GH₵1,400");
+  expect(bookOnWhatsApp(html)).toContain("from Jan 8, 2027 to Jan 10, 2027. (GH₵2,000/night)\nNights: 2\nTotal: GH₵4,000");
   expect(html).not.toContain(LINE);
 });
 
@@ -137,5 +137,5 @@ it("the /stay pages' second button has the card's own link in its href, before a
     return own;
   });
   expect(new Set(links).size).toBe(stays.length);
-  expect(decodeURIComponent(links[0]!)).toContain("from Jan 8, 2027 to Jan 10, 2027. (GH₵700/night)\nNights: 2\nTotal: GH₵1,400");
+  expect(decodeURIComponent(links[0]!)).toContain("from Jan 8, 2027 to Jan 10, 2027. (GH₵2,000/night)\nNights: 2\nTotal: GH₵4,000");
 });
