@@ -20,6 +20,7 @@ import {
 } from "./calendar";
 import { sendBookedAlert } from "./email";
 import { QuoteError, quote } from "./pricing";
+import { decodeRef } from "./ref-code";
 
 export type BookedResult = { status: number; body: Record<string, unknown> };
 
@@ -40,10 +41,10 @@ const invalid = (field: string, error: string): BookedResult => ({
   body: { error, code: "invalid", field },
 });
 
-/** "meta-siteboard-rounds" (the Ref line the site puts in the WhatsApp message) → utm_source "meta", utm_campaign "siteboard-rounds". */
-/** A Ref that ends in the price-test tag (".p800", docs/price-test.md) also gives utm_term "whatsapp.p800": the price the guest saw. */
+/** "101", or "meta-siteboard-rounds" from before the codes (the Ref line the site puts in the WhatsApp message) → utm_source "meta", utm_campaign "siteboard-rounds". */
+/** A Ref that ends in the price-test tag ("101800" or ".p800", docs/price-test.md) also gives utm_term "whatsapp.p800": the price the guest saw. */
 function utmFromSiteRef(siteRef: string): BookingProps {
-  const { ad, ghs } = splitPriceRef(siteRef);
+  const { ad, ghs } = splitPriceRef(decodeRef(siteRef));
   const [source, ...campaign] = ad.split("-");
   return {
     ...(source ? { utm_source: source } : {}),

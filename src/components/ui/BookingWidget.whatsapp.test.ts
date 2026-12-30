@@ -60,6 +60,6 @@ it.each([
   expect(messages).toHaveLength(2);
   for (const m of messages) {
     expect(m).toContain(`(${ghs(nightly)}/night)`);
-    expect(m.split("\n").slice(1)).toEqual(["Nights: 2", `Total: ${ghs(2 * nightly)}`, "Guests: ", `Ref: ${tag}`]);
+    expect(m.split("\n").slice(1)).toEqual(["Nights: 2", `Total: ${ghs(2 * nightly)}`, "Guests: ", `Ref: 000${tag.slice(1)}`]);
   }
 });

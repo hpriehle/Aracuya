@@ -1,5 +1,6 @@
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { UTM_COOKIE, parseUtm } from "@/lib/referral";
+import { encodeRef, encodeRefScript } from "@/lib/booking/ref-code";
 import { refWithPrice, whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
 
 /**
@@ -42,7 +43,7 @@ export function stayWhatsapp(offer: string, adRef: string, dates = ""): string {
  * Inline script for after the WhatsApp button: the page is prerendered, so its HTML has no "Ref:" line.
  * This adds an ad guest's line to the WhatsApp buttons (data-whatsapp-stay) while the page is parsed, as stayLink
  * does after the page's JavaScript: the ad in the URL, else the aracuya_utm cookie. Same idea as src/app/reserve/prepaint.ts.
- * `priceTag`: the server already wrote "Ref: p800" for a visitor in the price test; the ad goes in front of it.
+ * `priceTag`: the server already wrote "Ref: 000800" for a visitor in the price test; the ad's code replaces it.
  */
 export const stayRefScript = (priceTag = "") =>
   `(function(){try{var d=document,f=function(k,n){return(k.get(n)||'').replace(/[\\x00-\\x1f\\x7f]/g,'').trim().slice(0,100)},` +
@@ -51,6 +52,6 @@ export const stayRefScript = (priceTag = "") =>
   `x=k&&[f(k,'utm_source'),f(k,'utm_campaign')].filter(Boolean).join('-'),e=encodeURIComponent('\\nRef: ');` +
   // A button that already has its line is left alone.
   `if(x)[].forEach.call(d.querySelectorAll('[data-whatsapp-stay]'),function(a){var h=a.getAttribute('href')` +
-  (priceTag ? `.replace(new RegExp(e+'${priceTag}$'),'')` : "") +
-  `;if(h.indexOf(e)<0)a.setAttribute('href',h+e+encodeURIComponent(x${priceTag && `+'.${priceTag}'`}))})` +
+  (priceTag ? `.replace(new RegExp(e+'${encodeRef("", priceTag)}$'),'')` : "") +
+  `;if(h.indexOf(e)<0)a.setAttribute('href',h+e+${encodeRefScript(priceTag)}(x))})` +
   `}catch(z){}})()`;

@@ -36,7 +36,7 @@ const booking = {
   email: "",
   phone: "+233 24 123 4567",
   totalGhs: 1400,
-  adRef: "meta-siteboard-rounds",
+  adRef: "101",
 };
 
 describe("sendWhatsAppRequest", () => {
@@ -84,7 +84,7 @@ describe("WhatsAppReceived", () => {
     expect(href.startsWith("https://wa.me/233597957528?text=")).toBe(true);
     const text = decodeURIComponent(href.split("?text=")[1]);
     expect(text).toBe(whatsappBookingText(booking));
-    expect(text.match(/^Ref: meta-siteboard-rounds$/gm)).toHaveLength(1);
+    expect(text.match(/^Ref: 101$/gm)).toHaveLength(1);
     expect(html).toContain(">Open WhatsApp</a>");
     expect(html).not.toMatch(/<form|type="submit"/);
   });

@@ -28,9 +28,9 @@ for (const page of Object.keys(pages) as (keyof typeof pages)[]) {
     const out = await html(page);
     expect(out).toContain(`(GH₵${mine}/night)`);
     expect(out).toContain(`{"1":"GH₵${mine}","2":"GH₵1,350","3":"GH₵2,000"}`);
-    expect(out).toContain(`Ref: p${mine}`);
+    expect(out).toContain(`Ref: 000${mine}`);
     expect(out).not.toContain(`GH₵${other}`);
-    expect(out).not.toContain(`Ref: p${other}`);
+    expect(out).not.toContain(`Ref: 000${other}`);
   });
 
   it(`${page}, test off: the test cookie changes nothing and the request is not read (a static page)`, async () => {
@@ -42,6 +42,6 @@ for (const page of Object.keys(pages) as (keyof typeof pages)[]) {
     expect(await html(page)).toBe(plain);
     expect(asked).not.toHaveBeenCalled();
     expect(plain).toContain("(GH₵700/night)");
-    expect(plain).not.toMatch(/GH₵800|\.p\d{3}|Ref: p/);
+    expect(plain).not.toMatch(/GH₵800|\.p\d{3}|Ref: \d/);
   });
 }

@@ -1,5 +1,6 @@
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { UTM_COOKIE, parseUtm } from "@/lib/referral";
+import { encodeRef } from "./ref-code";
 
 export interface WhatsAppBooking {
   room: string;
@@ -11,7 +12,7 @@ export interface WhatsAppBooking {
   email: string;
   phone: string;
   totalGhs: number;
-  /** Short ad reference, e.g. "meta-siteboard-rounds" (whatsappAdRef). */
+  /** The Ref line's code, e.g. "101" (refWithPrice). */
   adRef?: string;
 }
 
@@ -28,8 +29,8 @@ export function whatsappAdRef(cookies: string): string {
   return [utm.utm_source, utm.utm_campaign].filter(Boolean).join("-");
 }
 
-/** The Ref line's value: the ad, then the price-test tag of the visitor (docs/price-test.md): "meta-jan.p800", "p800", "meta-jan" or "". */
-export const refWithPrice = (adRef: string, priceTag: string) => [adRef, priceTag].filter(Boolean).join(".");
+/** The Ref line's value: the ad (whatsappAdRef) and the price-test tag of the visitor (docs/price-test.md) as a code: "101800", "000800", "101" or "". */
+export const refWithPrice = encodeRef;
 
 const day = (d: string) =>
   new Date(d + "T12:00:00").toLocaleDateString("en-US", {
