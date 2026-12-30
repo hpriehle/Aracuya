@@ -47,14 +47,15 @@ export default async function ReservePage() {
   const tiers = tiersFor(arm);
 
   return (
-    <section className="relative min-h-dvh w-full bg-black">
+    <section className="relative min-h-dvh w-full bg-black lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(28rem,38rem)]">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
       {/* Does nothing on /reserve itself: only when this page is the control arm of /stay/<audience>. */}
       <script dangerouslySetInnerHTML={{ __html: abTagScript("control", priceTag(arm)) }} />
 
       {/* Cold ad clicks land here: show the villa on the water first, then the price and the card.
-          Short on phones so "Select dates" is on screen in an in-app browser without scrolling. */}
-      <div className="relative h-[40vh] min-h-[260px] w-full md:h-[75vh]">
+          Short on phones so "Select dates" is on screen in an in-app browser without scrolling.
+          On a computer the photo stays on the left and the card is beside it, on the first screen. */}
+      <div className="relative h-[40vh] min-h-[260px] w-full lg:sticky lg:top-0 lg:h-dvh">
         <Image
           src="/images/reserve/aracuya-villa-on-water.jpg"
           alt="Aracuya: a thatched floating villa on stilts over lily-covered water in Beyin, Ghana"
@@ -62,7 +63,7 @@ export default async function ReservePage() {
           priority
           quality={75}
           // A phone shows this 40vh tall: half the screen's pixel width is enough, and a third of the bytes.
-          sizes="(max-width: 767px) 50vw, 100vw"
+          sizes="(max-width: 767px) 50vw, (max-width: 1023px) 100vw, 65vw"
           className="object-cover object-[50%_60%]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black" />
@@ -83,7 +84,7 @@ export default async function ReservePage() {
           __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
         }}
       />
-      <div className="relative flex justify-center px-5 pb-24">
+      <div className="relative flex justify-center px-5 pb-24 lg:px-10 lg:pt-28">
         <div className="w-full max-w-md">
           <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
           <noscript>
