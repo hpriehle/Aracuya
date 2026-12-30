@@ -446,9 +446,7 @@ export function BookingCheckout({
       <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
         {method === "momo" && MOMO_VIA_WHATSAPP
           ? "Our team gets your details and replies on WhatsApp to confirm your dates and send MoMo payment details."
-          : method === "momo"
-          ? "You'll pay on Paystack's secure page. Your dates are held for 30 minutes."
-          : "You'll pay on Stripe's secure page. Your dates are held for 30 minutes."}
+          : "Your dates are held for 30 minutes."}
       </p>
       {method === "momo" && PAYSTACK_ON && (
         <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
