@@ -75,7 +75,49 @@
   }
 }
 
+/* The phone menu (MobileMenu.tsx), in CSS so the tap does not wait for the animation library. Closed, it is
+   visibility: hidden: no taps, no tab stops. */
+.mobile-menu {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.3s cubic-bezier(0.33, 0, 0.67, 0), visibility 0s 0.3s;
+}
+
+.mobile-menu[data-open] {
+  visibility: visible;
+  opacity: 1;
+  transition: none;
+  animation: menu-fade 0.4s cubic-bezier(0.33, 1, 0.67, 1);
+}
+
+.mobile-menu[data-open] .mobile-menu-links > * {
+  animation: menu-rise 0.6s cubic-bezier(0.25, 1, 0.5, 1) calc(0.12s + var(--nth) * 0.08s) backwards;
+}
+
+.mobile-menu-links > :nth-child(1) { --nth: 1; }
+.mobile-menu-links > :nth-child(2) { --nth: 2; }
+.mobile-menu-links > :nth-child(3) { --nth: 3; }
+.mobile-menu-links > :nth-child(4) { --nth: 4; }
+.mobile-menu-links > :nth-child(5) { --nth: 5; }
+.mobile-menu-links > :nth-child(6) { --nth: 6; }
+.mobile-menu-links > :nth-child(7) { --nth: 7; }
+
+@keyframes menu-fade {
+  from { opacity: 0; }
+}
+
+@keyframes menu-rise {
+  from { opacity: 0; transform: translateY(40px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .mobile-menu,
+  .mobile-menu[data-open],
+  .mobile-menu[data-open] .mobile-menu-links > * {
+    animation: none;
+    transition: none;
+  }
+
   .opacity-0 {
     opacity: 1 !important;
   }

@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -11,16 +10,16 @@ import { STAY_EVENT, addDays, openWeekends, span } from "@/lib/booking/availabil
 import { AB_PATH } from "@/lib/ab/split";
 import { Button } from "@/components/ui/Button";
 import { CurrencyToggle } from "@/components/ui/CurrencyToggle";
-
-// The menu brings the animation library (44 kB): fetched at the first tap on the menu button, not with the page.
-const MobileMenu = dynamic(() => import("./MobileMenu").then((m) => m.MobileMenu), { ssr: false });
+import { MobileMenu } from "./MobileMenu";
 
 /** Pages with the open-weekends strip. The audience pages have it because their A/B control, the reserve page, does. */
 export const sellsStayOn = (pathname: string, onReserve: boolean) => pathname === "/" || onReserve || AB_PATH.test(pathname);
 
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [menuLoaded, setMenuLoaded] = useState(false);
+  // Rendered from the first tap on: before it, the menu's links would make every page prefetch the pages they lead to.
+  const [menuRendered, setMenuRendered] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { scrollDirection, scrollY } = useScrollDirection();
   // The A/B control arm serves the reserve page under /stay/<audience> (docs/ab-split.md): the header treats it as /reserve.
   const onReserve = useSelectedLayoutSegments().join("/") === "reserve";
@@ -135,8 +134,9 @@ export function Header() {
           </div>
 
           <button
+            ref={menuButtonRef}
             onClick={() => {
-              setMenuLoaded(true);
+              setMenuRendered(true);
               setMobileMenuOpen(true);
             }}
             className="flex flex-col gap-1.5 p-2 md:hidden"
@@ -164,10 +164,13 @@ export function Header() {
           booking card (#book) stop below the taller header. */}
       {audiencePage && <div className="h-[76px] md:h-0 [&~main_#book]:scroll-mt-[140px]" />}
 
-      {menuLoaded && (
+      {menuRendered && (
         <MobileMenu
           isOpen={mobileMenuOpen}
-          onClose={() => setMobileMenuOpen(false)}
+          onClose={() => {
+            setMobileMenuOpen(false);
+            menuButtonRef.current?.focus({ preventScroll: true });
+          }}
         />
       )}
     </>
