@@ -468,6 +468,11 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
             key={asked} // a new element per tap, so the blink plays again: a repeated tap never looks dead
             ref={askRef}
             tabIndex={-1}
+            // Asks for dates, so a tap on it must never close the calendar (openFromCard would).
+            onClick={(e) => {
+              e.stopPropagation();
+              setCalendarOpen(true);
+            }}
             className={cn(
               "mt-2 animate-ask rounded px-3 py-2 text-center font-body text-small outline-none motion-reduce:animate-none",
               isDark ? "bg-amber-200/15 text-amber-100" : "bg-amber-50 text-amber-800"
