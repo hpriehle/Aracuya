@@ -3,7 +3,9 @@ import { Metadata } from "next";
 import Image from "next/image";
 import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 import { BookingWidget } from "@/components/ui/BookingWidget";
-import { rooms } from "@/data/rooms";
+import { TiersProvider } from "@/components/price/tiers";
+import { visitorArm, visitorPriceTag } from "@/components/price/VisitorPrices";
+import { priceTag, tiersFor } from "@/lib/ab/price";
 import { abTagScript } from "@/lib/ab/split";
 
 export const metadata: Metadata = {
@@ -35,15 +37,20 @@ export const metadata: Metadata = {
   },
 };
 
-// Nothing of the request (its query, its cookies) is read here, so this page is built once and served from the CDN.
+// With the price test off, nothing of the request (its query, its cookies) is read here, so this page is built once and served from the CDN.
 // Reading the query sent every visit to the server function, which takes about 5 s to start after a few quiet minutes.
 // The booking card reads ?rooms= and ?payment= in the browser instead; ./prepaint.ts shows them before the first paint.
-export default function ReservePage() {
+// With the test on, visitorArm() reads the price cookie and the page is rendered per visit (docs/price-test.md).
+export default async function ReservePage() {
+  const arm = await visitorArm();
+  const tag = await visitorPriceTag();
+  const tiers = tiersFor(arm);
+
   return (
     <section className="relative min-h-dvh w-full bg-black">
       <MetaEvent name="ViewContent" params={{ content_name: "Reserve", content_type: "hotel" }} />
       {/* Does nothing on /reserve itself: only when this page is the control arm of /stay/<audience>. */}
-      <script dangerouslySetInnerHTML={{ __html: abTagScript("control") }} />
+      <script dangerouslySetInnerHTML={{ __html: abTagScript("control", priceTag(arm)) }} />
 
       {/* Cold ad clicks land here: show the villa on the water first, then the price and the card.
           Short on phones so "Select dates" is on screen in an in-app browser without scrolling. */}
@@ -64,7 +71,7 @@ export default function ReservePage() {
           <p className="mt-1 font-body text-small text-cream/80">
             Beyin, near Nzulezu · from{" "}
             <strong className="font-medium text-cream">
-              GH₵{Math.min(...rooms[0].pricingTiers.map((t) => t.price)).toLocaleString("en-US")} a night
+              GH₵{Math.min(...tiers.map((t) => t.price)).toLocaleString("en-US")} a night
             </strong>
           </p>
         </div>
@@ -83,10 +90,12 @@ export default function ReservePage() {
             <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
           </noscript>
           <script dangerouslySetInnerHTML={{ __html: beforeCard }} />
-          <BookingWidget variant="dark" fromUrl />
+          <TiersProvider value={tiers} tag={tag}>
+            <BookingWidget variant="dark" fromUrl />
+          </TiersProvider>
           <script
             dangerouslySetInnerHTML={{
-              __html: afterCard(Object.fromEntries(rooms[0].pricingTiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`]))),
+              __html: afterCard(Object.fromEntries(tiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`])), tag),
             }}
           />
         </div>

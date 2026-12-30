@@ -9,6 +9,9 @@ import { presetRoomsScript, stayRefScript } from "@/components/landing/links";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "@/app/reserve/prepaint";
 import { rooms } from "@/data/rooms";
+import { TiersProvider } from "@/components/price/tiers";
+import { visitorArm, visitorPriceTag } from "@/components/price/VisitorPrices";
+import { priceTag, tiersFor } from "@/lib/ab/price";
 import { abTagScript } from "@/lib/ab/split";
 
 // One page per Meta ad set (the ad's utm_content): /stay/couples, /stay/groups, /stay/weekend.
@@ -139,12 +142,15 @@ export default async function StayPage({ params }: Props) {
   const { audience } = await params;
   const a = audiences[audience];
   if (!a) notFound();
+  const arm = await visitorArm();
+  const tag = await visitorPriceTag();
+  const tiers = tiersFor(arm);
   const label = "font-body text-xs font-medium uppercase tracking-[0.2em] text-green";
 
   return (
     <>
       <MetaEvent name="ViewContent" params={{ content_name: `Stay ${audience}`, content_type: "hotel" }} />
-      <script dangerouslySetInnerHTML={{ __html: abTagScript("page") }} />
+      <script dangerouslySetInnerHTML={{ __html: abTagScript("page", priceTag(arm)) }} />
       <script dangerouslySetInnerHTML={{ __html: presetRoomsScript(a.rooms) }} />
 
       {/* Cold ad clicks land here: short on phones so the card's "Select dates" is on the first screen of an in-app browser. */}
@@ -179,10 +185,12 @@ export default async function StayPage({ params }: Props) {
             <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
           </noscript>
           <script dangerouslySetInnerHTML={{ __html: beforeCard }} />
-          <BookingWidget fromUrl />
+          <TiersProvider value={tiers} tag={tag}>
+            <BookingWidget fromUrl />
+          </TiersProvider>
           <script
             dangerouslySetInnerHTML={{
-              __html: afterCard(Object.fromEntries(property.pricingTiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`]))),
+              __html: afterCard(Object.fromEntries(tiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`])), tag),
             }}
           />
           {audience === "weekend" && <WeekendPreset />}
@@ -217,8 +225,8 @@ export default async function StayPage({ params }: Props) {
             ))}
           </div>
           <div className="mt-12">
-            <StayCtas offer={a.offer} />
-            <script dangerouslySetInnerHTML={{ __html: stayRefScript }} />
+            <StayCtas offer={a.offer} priceTag={tag} />
+            <script dangerouslySetInnerHTML={{ __html: stayRefScript(tag) }} />
           </div>
         </div>
       </section>

@@ -11,6 +11,7 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 - **Not in the test** (they get the audience page, no cookie): crawlers and link previews (by user agent), `/stay/<audience>?ab=page`, and visitors whose browser refuses cookies (the control arm's first screen checks for the cookie and, without it, goes to `?ab=page`; every query parameter is kept).
 - **`/reserve` opened directly** is untouched.
 - **Caching:** the proxy runs in front of Netlify's cache on every request, and both arms answer `Cache-Control: private, max-age=0, must-revalidate`, so no shared cache keeps a copy and a browser asks again each time.
+- **Price test** ([price-test.md](price-test.md)): while `PRICE_TEST_GHS` is set, `utm_term` ends in the visitor's 1 Room price (`ab-couples-page.p800`). For this split's result, group the query below by `split_part(s.utm_term, '.', 1)`.
 - Code: `src/lib/ab/split.ts` (assignment, switch, the tagging script), `src/proxy.ts` (the split), tests in `src/lib/ab/split.test.ts` and `src/proxy.test.ts`.
 
 ## Started
@@ -19,7 +20,7 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **The page arm changed on 2026-12-29 at 06:15:30 UTC (PR #49 went live):** the booking card is on the audience page itself (docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
 
-**Both arms changed on ____ (date and time UTC, filled in at go-live):** "Book on WhatsApp" without both dates picked no longer opens WhatsApp; it opens the calendar and asks for the dates first. It is a WhatsApp link again once both dates are picked, or when the calendar cannot load. A tap that only opens the calendar is not a WhatsApp tap: the tracker stores no `outbound_click` for it and Meta gets no `Contact`. So `whatsapp_taps` can drop in both arms from that moment without fewer bookings behind it: compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-29 14:55:12 UTC:** "Book on WhatsApp" without both dates picked no longer opens WhatsApp; it opens the calendar and asks for the dates first. It is a WhatsApp link again once both dates are picked, or when the calendar cannot load. A tap that only opens the calendar is not a WhatsApp tap: the tracker stores no `outbound_click` for it and Meta gets no `Contact`. So `whatsapp_taps` can drop in both arms from that moment without fewer bookings behind it: compare the arms over the same days, never across this moment.
 
 ## The switch
 

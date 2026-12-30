@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Metadata } from "next";
 import { getRoomBySlug, rooms } from "@/data/rooms";
 import { RoomHero } from "@/components/sections/rooms/RoomHero";
+import { VisitorPrices } from "@/components/price/VisitorPrices";
 import { RoomDetails } from "@/components/sections/rooms/RoomDetails";
 import { RoomGallery } from "@/components/sections/rooms/RoomGallery";
 import { RoomAmenities } from "@/components/sections/rooms/RoomAmenities";
@@ -138,7 +139,9 @@ export default async function RoomPage({ params }: RoomPageProps) {
       />
       <MetaEvent name="ViewContent" params={{ content_name: room.name, content_type: "hotel" }} />
       <RoomHero room={room} />
-      <RoomDetails room={room} />
+      <VisitorPrices>
+        <RoomDetails room={room} />
+      </VisitorPrices>
       <RoomGallery room={room} />
       <RoomAmenities room={room} />
       <ContactCTA />

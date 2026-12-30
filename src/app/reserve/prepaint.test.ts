@@ -4,14 +4,14 @@ import { afterCard, beforeCard } from "./prepaint";
 // Its own import line, below the others: other open branches change the lines above.
 import { whatsappAdRef, whatsappCardText } from "@/lib/booking/whatsapp";
 
-const prices = { 1: "GH₵700", 2: "GH₵1,350", 3: "GH₵2,000" };
+const today = { 1: "GH₵700", 2: "GH₵1,350", 3: "GH₵2,000" };
 
 /** The card's WhatsApp link as BookingWidget builds it (getWhatsAppUrl, no dates, no ad). */
 const wa = (label: string, price: string, ref = "") =>
   `https://wa.me/233000?text=${encodeURIComponent(whatsappCardText(label, price, "", ref))}`;
 
 /** Runs both scripts on a card whose HTML shows 1 Room, as the static page does. */
-function run(search: string, cookie = "") {
+function run(search: string, cookie = "", prices = today, priceTag = "") {
   const pending = new Set<string>();
   const tabs: Record<string, { className: string; textContent: string }> = {
     1: { className: "on", textContent: "1 Room" },
@@ -19,7 +19,7 @@ function run(search: string, cookie = "") {
     3: { className: "off", textContent: "Entire House" },
   };
   const link = () => {
-    let href = wa("1 Room", prices[1]);
+    let href = wa("1 Room", prices[1], priceTag);
     return { getAttribute: () => href, setAttribute: (_: string, v: string) => void (href = v) };
   };
   const links = [link(), link()];
@@ -40,7 +40,7 @@ function run(search: string, cookie = "") {
   };
   new Function("document", "location", beforeCard)(document, { search });
   const hiddenMeanwhile = pending.has("url-pending");
-  new Function("document", "location", afterCard(prices))(document, { search });
+  new Function("document", "location", afterCard(prices, priceTag))(document, { search });
   const on = Object.keys(tabs).filter((k) => tabs[k].className === "on").join();
   const hrefs = [...new Set(links.map((l) => l.getAttribute()))];
   return { on, price: price.textContent, href: hrefs.length === 1 ? hrefs[0] : hrefs, notice: !notice.hidden, hiddenMeanwhile, stillHidden: pending.size > 0 };
@@ -66,5 +66,13 @@ describe("/reserve before the first paint", () => {
   it("shows the notice for ?payment=cancelled", () => {
     expect(run("?payment=cancelled&rooms=2")).toMatchObject({ on: "2", notice: true, stillHidden: false });
     expect(run("?payment=done").notice).toBe(false);
+  });
+  it("price test: the visitor's 1 Room price, and one Ref line with the ad before the price", () => {
+    const ad = "aracuya_utm=" + encodeURIComponent("utm_source=meta&utm_campaign=jan");
+    const test = { ...today, 1: "GH₵800" };
+    expect(run("?rooms=1", "", test, "p800")).toMatchObject({ on: "1", price: "GH₵800", href: wa("1 Room", "GH₵800", "p800") });
+    expect(run("?rooms=1", ad, test, "p800").href).toBe(wa("1 Room", "GH₵800", "meta-jan.p800"));
+    expect(run("?rooms=3", ad, test, "p800")).toMatchObject({ on: "3", price: "GH₵2,000", href: wa("Entire House", "GH₵2,000", "meta-jan.p800") });
+    expect(run("", ad, today, "p700").href).toBe(wa("1 Room", "GH₵700", "meta-jan.p700"));
   });
 });

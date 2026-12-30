@@ -4,10 +4,11 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
-import { type SentRequest, readSentRequest, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
+import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
 import { setAskDates } from "@/lib/booking/dates-first";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
+import { usePriceTag, useTiers } from "@/components/price/tiers";
 import { Calendar } from "@/components/ui/Calendar";
 import { BookingHelp } from "@/components/ui/BookingHelp";
 import { whatsappCardText } from "@/lib/booking/whatsapp";
@@ -85,7 +86,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const cardRef = useRef<HTMLDivElement>(null);
   const askRef = useRef<HTMLParagraphElement>(null);
 
-  const tier = property.pricingTiers[selectedTier];
+  const tiers = useTiers(); // same order as property.pricingTiers: only the 1 Room price can differ
+  const tier = tiers[selectedTier];
 
   const handleAvailability = useCallback((loaded: Record<string, number>) => {
     setNights((prev) => ({ ...prev, ...loaded }));
@@ -100,7 +102,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const [step, setStep] = useState<"select" | "details">("select");
   // A Mobile Money request sent to WhatsApp from this page, shown in the form's place.
   const [sent, setSent] = useState<SentRequest | null>(null);
-  const adRef = useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => "");
+  const priceTag = usePriceTag();
+  const adRef = refWithPrice(useSyncExternalStore(noSubscribe, () => whatsappAdRef(document.cookie), () => ""), priceTag);
 
   const noDates = !checkIn || !checkOut;
   if (asked && !noDates) setAsked(0);
@@ -340,7 +343,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         </span>
 
         <div className="mt-3 flex gap-4 sm:gap-6">
-          {property.pricingTiers.map((t, i) => {
+          {tiers.map((t, i) => {
             const fits = tierFits(t.rooms);
             return (
             <button

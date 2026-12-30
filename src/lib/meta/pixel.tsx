@@ -45,6 +45,8 @@ export function MetaWhatsAppContact() {
       try {
         utm = raw ? parseUtm(new URLSearchParams(decodeURIComponent(raw))) : {};
       } catch {} // malformed cookie: send without UTMs
+      // The cookie's price is the landing's and may be stale (docs/price-test.md): the server twin of this event carries today's.
+      if (utm.utm_term) utm.utm_term = String(utm.utm_term).replace(/^(ab-.*)\.p\d+$/, "$1");
       trackMeta("Contact", utm, eventId);
       fetch("/api/meta/contact", {
         method: "POST",

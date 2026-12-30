@@ -6,6 +6,7 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
+import { splitPriceRef } from "@/lib/ab/price";
 import { sendMetaPurchase } from "@/lib/meta/capi";
 import { rangeFits } from "./availability";
 import {
@@ -40,11 +41,14 @@ const invalid = (field: string, error: string): BookedResult => ({
 });
 
 /** "meta-siteboard-rounds" (the Ref line the site puts in the WhatsApp message) → utm_source "meta", utm_campaign "siteboard-rounds". */
+/** A Ref that ends in the price-test tag (".p800", docs/price-test.md) also gives utm_term "whatsapp.p800": the price the guest saw. */
 function utmFromSiteRef(siteRef: string): BookingProps {
-  const [source, ...campaign] = siteRef.split("-");
+  const { ad, ghs } = splitPriceRef(siteRef);
+  const [source, ...campaign] = ad.split("-");
   return {
     ...(source ? { utm_source: source } : {}),
     ...(campaign.length ? { utm_campaign: campaign.join("-") } : {}),
+    ...(ghs ? { utm_term: `whatsapp.p${ghs}` } : {}),
   };
 }
 
@@ -85,7 +89,7 @@ export async function markBooked(body: Record<string, unknown>): Promise<BookedR
 
   let q;
   try {
-    q = quote(body.room, body.check_in, body.check_out, BOOKED_PAST_DAYS);
+    q = quote(body.room, body.check_in, body.check_out, "base", BOOKED_PAST_DAYS);
   } catch (err) {
     if (!(err instanceof QuoteError)) throw err;
     const field = /room|house/.test(err.message) ? "room" : /out/.test(err.message) ? "check_out" : "check_in";
@@ -167,6 +171,7 @@ export async function markBooked(body: Record<string, unknown>): Promise<BookedR
         `Rooms: ${q.tier.label}`,
         `Paid: ${props.paid}`,
         ...(siteRef ? [`Ref: ${siteRef}`] : []),
+        ...(props.utm_term ? [`Price test: ${props.utm_term}`] : []),
       ].join("\n")
     );
     if (!created) {

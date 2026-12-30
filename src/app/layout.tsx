@@ -8,6 +8,7 @@ import { Footer } from "@/components/layout/Footer";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { MetaPageView, MetaWhatsAppContact } from "@/lib/meta/pixel";
+import { termScript } from "@/lib/ab/price";
 import "./fonts/fallback.css";
 import "./globals.css";
 
@@ -166,6 +167,8 @@ export default function RootLayout({
             <Footer />
           </SmoothScroll>
         </CurrencyProvider>
+        {/* Price test: an old .pNNN in the address is corrected before the tracker reads it (docs/price-test.md). */}
+        <script dangerouslySetInnerHTML={{ __html: termScript() }} />
         {/* Siteboard tracker. Keep it a plain tag (not next/script) and keep
             public/rr.js byte-identical to the engine's ops/tracker/rr.min.js:
             the engine's checks match this exact tag and compare the file's sha. */}

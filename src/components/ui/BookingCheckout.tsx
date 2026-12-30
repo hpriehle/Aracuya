@@ -8,7 +8,8 @@ import type { PricingTier } from "@/types/room";
 import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
-import { type SentRequest, openWhatsApp, urlStay, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { type SentRequest, openWhatsApp, refWithPrice, urlStay, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { usePriceTag } from "@/components/price/tiers";
 import { trackMeta } from "@/lib/meta/pixel";
 
 interface BookingCheckoutProps {
@@ -139,6 +140,7 @@ export function BookingCheckout({
 }: BookingCheckoutProps) {
   const isDark = variant === "dark";
   const { formatPrice, rate, currency } = useCurrency();
+  const priceTag = usePriceTag();
   const maxGuests = property.occupancy * tier.rooms;
   const totalGhs = tier.price * nights;
   const approxUsd = Math.ceil(totalGhs / rate);
@@ -215,7 +217,7 @@ export function BookingCheckout({
     if (onWhatsApp) {
       if (website) return;
       const lead = { rooms: tier.rooms, checkIn, checkOut, name, email, phone };
-      const url = whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: whatsappAdRef(document.cookie) });
+      const url = whatsappBookingUrl({ ...lead, room: tier.label, nights, guests, totalGhs, adRef: refWithPrice(whatsappAdRef(document.cookie), priceTag) });
       const sameTab = sendWhatsAppRequest({ ...lead, guests }, totalGhs, url);
       onWhatsAppSent({
         path: window.location.pathname,

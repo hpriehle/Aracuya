@@ -1,7 +1,7 @@
 # Hold sweep: expired holds leave the calendar on a timer
 
 When a guest starts paying, the site puts a hold on the booking calendar
-(card: 35 minutes, Mobile Money: 10 minutes). A hold that is never paid has to
+(card: 35 minutes, Paystack: 30 minutes). A hold that is never paid has to
 come off again.
 
 ## What runs
