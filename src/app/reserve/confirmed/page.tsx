@@ -8,6 +8,7 @@ import { isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTrans
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { metaPurchaseSkipped } from "@/lib/meta/capi";
 import { MetaEvent } from "@/lib/meta/pixel";
+import { WaitingCheck } from "./WaitingCheck";
 
 export const metadata: Metadata = {
   title: "Booking confirmed",
@@ -15,6 +16,8 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = "force-dynamic";
+
+const MAP_URL = "https://maps.app.goo.gl/9zerxQJ4aBhSL2n48";
 
 function formatDate(date: string): string {
   return new Date(date + "T12:00:00Z").toLocaleDateString("en-US", {
@@ -115,7 +118,7 @@ export default async function ConfirmedPage({
       />
 
       <div className="relative z-20 flex min-h-dvh items-center justify-center px-5 py-32">
-        <div className="w-full max-w-md rounded-lg border border-white/10 bg-white/5 p-6 text-cream backdrop-blur-xl md:p-8">
+        <div className="w-full max-w-md rounded-lg border border-white/10 bg-white/5 p-6 text-cream backdrop-blur-xl md:p-8" aria-live="polite">
           {booking?.paid ? (
             <>
               {booking.purchase && booking.confirmed && !metaPurchaseSkipped(booking.purchase.test) && (
@@ -155,9 +158,33 @@ export default async function ConfirmedPage({
                 ))}
               </dl>
 
-              <p className="font-body text-xs text-cream/50">
-                We&apos;ll message you on WhatsApp with directions and arrival details.
-              </p>
+              {booking.confirmed ? (
+                <>
+                  <h2 className="font-heading text-xl font-light">Getting here</h2>
+                  <p className="mt-3 font-body text-small text-cream/70">
+                    Check-in is from 3 PM and check-out is by 11 AM.
+                  </p>
+                  <p className="mt-2 font-body text-small text-cream/70">
+                    We are in Beyin, Western Region, about 90 km west of Takoradi. From Accra it is usually five to seven
+                    hours by road.
+                  </p>
+                  <a
+                    href={MAP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block py-3 font-body text-small text-cream underline underline-offset-4"
+                  >
+                    Open the map
+                  </a>
+                  <p className="mt-3 font-body text-small text-cream/70">
+                    Tell us on WhatsApp what time you expect to arrive.
+                  </p>
+                </>
+              ) : (
+                <p className="font-body text-xs text-cream/50">
+                  We&apos;ll message you on WhatsApp with directions and arrival details.
+                </p>
+              )}
               <p className="mt-3 font-body text-xs text-cream/50">{CANCELLATION_POLICY}</p>
             </>
           ) : (
@@ -172,6 +199,7 @@ export default async function ConfirmedPage({
                   ? "You weren't charged and your dates weren't booked."
                   : "If you were charged, message us and we'll sort it out right away."}
               </p>
+              {booking?.waiting && reference && <WaitingCheck reference={reference} />}
             </>
           )}
 

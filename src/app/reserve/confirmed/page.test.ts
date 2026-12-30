@@ -3,9 +3,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const paystack = vi.hoisted(() => ({ verifyTransaction: vi.fn() }));
 vi.mock("@/lib/payments/paystack", async (orig) => ({ ...(await orig<object>()), ...paystack }));
-const confirm = vi.hoisted(() => ({ finalizePaystackTransaction: vi.fn(), settleUnpaidPaystack: vi.fn() }));
+const confirm = vi.hoisted(() => ({ finalizePaystackTransaction: vi.fn(), finalizeStripeSession: vi.fn(), settleUnpaidPaystack: vi.fn() }));
 vi.mock("@/lib/booking/confirm", async (orig) => ({ ...(await orig<object>()), ...confirm }));
-vi.mock("@/lib/meta/pixel", () => ({ MetaEvent: () => null }));
+const retrieve = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/payments/stripe", async (orig) => ({ ...(await orig<object>()), getStripe: () => ({ checkout: { sessions: { retrieve } } }) }));
+vi.mock("@/lib/meta/capi", async (orig) => ({ ...(await orig<object>()), metaPurchaseSkipped: () => false }));
+vi.mock("@/lib/meta/pixel", () => ({ MetaEvent: (p: { name: string; eventId: string }) => `[${p.name} ${p.eventId}]` }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: vi.fn() }) }));
 
 import ConfirmedPage from "./page";
 
@@ -38,4 +42,66 @@ it("a Paystack payment still waiting says so, and the WhatsApp link asks for dat
   const page = await html({ reference: "ARC-1A2B3C4D" });
   expect(page).toContain("Waiting for your approval");
   expect(waText(page)).toBe("Hello Aracuya, I have a question.\nMy dates: \nGuests: ");
+});
+
+const metadata = { bookingId: "ARC-1A2B3C4D", roomsLabel: "1 Room", checkIn: "2027-01-08", checkOut: "2027-01-10", nights: "2", guests: "2", totalGhs: "1400" };
+const paidStates = [
+  {
+    provider: "Paystack",
+    query: { reference: "ARC-1A2B3C4D" },
+    pay: (booking: object | null) => {
+      paystack.verifyTransaction.mockResolvedValue({ status: "success", amount: 140000, currency: "GHS", channel: "mobile_money", metadata });
+      confirm.finalizePaystackTransaction.mockResolvedValue(booking);
+    },
+  },
+  {
+    provider: "Stripe",
+    query: { session_id: "cs_test_1" },
+    pay: (booking: object | null) => {
+      retrieve.mockResolvedValue({ payment_status: "paid", amount_total: 14000, currency: "usd", metadata });
+      confirm.finalizeStripeSession.mockResolvedValue(booking);
+    },
+  },
+];
+const SELF_CHECK = "This page checks by itself";
+const OLD_LINE = "We&#x27;ll message you on WhatsApp with directions and arrival details.";
+
+it.each(paidStates)("$provider, paid and confirmed: directions, one map link, one Purchase", async ({ query, pay }) => {
+  pay({});
+  const page = await html(query);
+  expect(page).toContain("Your stay is confirmed");
+  expect(page).toContain("Check-in is from 3 PM and check-out is by 11 AM.");
+  expect(page).toContain("about 90 km west of Takoradi");
+  expect(page).toContain("five to seven hours by road");
+  expect(page.match(/href="https:\/\/maps\.app\.goo\.gl\/9zerxQJ4aBhSL2n48"/g)).toHaveLength(1);
+  expect(page).toContain("Tell us on WhatsApp what time you expect to arrive.");
+  expect(page).toContain("Message us on WhatsApp");
+  expect(page).not.toContain(OLD_LINE);
+  expect(page).not.toContain(SELF_CHECK);
+  expect(page.match(/\[Purchase [^\]]*\]/g)).toEqual(["[Purchase ARC-1A2B3C4D]"]);
+  expect(page).not.toMatch(/paystack|stripe/i);
+});
+
+it.each(paidStates)("$provider, paid but not confirmed: today's wording, no directions, no Purchase", async ({ query, pay }) => {
+  pay(null);
+  const page = await html(query);
+  expect(page).toContain("Payment received");
+  expect(page).toContain(OLD_LINE);
+  expect(page).not.toMatch(/Getting here|maps\.app|\[Purchase/);
+  expect(page).not.toContain(SELF_CHECK);
+});
+
+it("only the waiting state checks by itself", async () => {
+  paystack.verifyTransaction.mockResolvedValue({ status: "ongoing" });
+  confirm.settleUnpaidPaystack.mockResolvedValue(true);
+  const waiting = await html({ reference: "ARC-1A2B3C4D" });
+  expect(waiting).toContain(SELF_CHECK);
+  expect(waiting).not.toMatch(/Getting here|\[Purchase/);
+
+  confirm.settleUnpaidPaystack.mockResolvedValue(false);
+  const unpaid = await html({ reference: "ARC-1A2B3C4D" });
+  expect(unpaid).toContain("Payment not completed");
+  expect(unpaid).not.toContain(SELF_CHECK);
+  expect(unpaid).not.toMatch(/Getting here|\[Purchase/);
+  expect(await html({})).not.toContain(SELF_CHECK);
 });
