@@ -15,5 +15,7 @@ Reading it, in `rr_pageviews` (index1 `aracuya`): pings are `blob1 LIKE '/opened
 `blob1 NOT LIKE '/opened%'`. Every count of served pages must leave the pings out. The A/B control arm is
 served as `/reserve` but its ping is `/opened/stay/<audience>`, the address the visitor sees: compare totals,
 not path by path.
+Count with `sum(_sample_interval)`, not `count()`: the table stores only a sample of a burst of requests. It stores
+no host either, so a visit to a deploy preview looks like one to the live site: test with `utm_source=rr-verify`.
 
 To remove it: delete those three files, `src/lib/opened.test.ts` and this page.
