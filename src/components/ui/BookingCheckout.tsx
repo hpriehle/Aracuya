@@ -193,6 +193,9 @@ export function BookingCheckout({
       : "border-gray-light text-black placeholder:text-gray/50 focus:border-green"
   );
 
+  /** A red line goes as soon as the guest edits that field; the submit checks every field again. */
+  const clearError = (key: string) => setFieldErrors((errs) => (errs[key] ? { ...errs, [key]: "" } : errs));
+
   async function handleSubmit(e: React.FormEvent) {
     // Send the request to the team on WhatsApp instead of paying on the site.
     const onWhatsApp = method === "momo" && MOMO_VIA_WHATSAPP;
@@ -205,7 +208,7 @@ export function BookingCheckout({
     if (email.trim() ? !EMAIL_RE.test(email.trim()) : !emailOptional)
       errs.email = email.trim()
         ? "This email address isn't complete. It should look like name@gmail.com."
-        : "Please enter your email. Your booking confirmation goes there.";
+        : "Please enter your email.";
     if (!phone) errs.phone = "Please enter your WhatsApp number.";
     setFieldErrors(errs);
     const firstBad = Object.keys(errs)[0];
@@ -344,12 +347,12 @@ export function BookingCheckout({
       <div className="space-y-4">
         <label className="block">
           <span className={label}>Full name</span>
-          <input id="booking-name" className={input} required aria-invalid={!!fieldErrors.name} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input id="booking-name" className={input} required aria-invalid={!!fieldErrors.name} autoComplete="name" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} />
           {fieldError("name")}
         </label>
         <label className="block">
           <span className={label}>Email{method === "momo" && MOMO_VIA_WHATSAPP ? " (optional)" : ""}</span>
-          <input id="booking-email" className={input} required={!(method === "momo" && MOMO_VIA_WHATSAPP)} aria-invalid={!!fieldErrors.email} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input id="booking-email" className={input} required={!(method === "momo" && MOMO_VIA_WHATSAPP)} aria-invalid={!!fieldErrors.email} type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); clearError("email"); }} />
           {fieldError("email")}
         </label>
         <div className="block">
@@ -359,7 +362,7 @@ export function BookingCheckout({
             required
             isDark={isDark}
             inputClassName={input}
-            onChange={setPhone}
+            onChange={(v) => { setPhone(v); clearError("phone"); }}
             onCountryChange={(c) => {
               setGhana(c === "GH");
               if (!methodTapped) setMethod(c === "GH" ? "momo" : "card");
@@ -447,9 +450,7 @@ export function BookingCheckout({
       <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
         {method === "momo" && MOMO_VIA_WHATSAPP
           ? "Our team gets your details and replies on WhatsApp to confirm your dates and send MoMo payment details."
-          : method === "momo"
-          ? "You'll pay on Paystack's secure page. Your dates are held for 30 minutes."
-          : "You'll pay on Stripe's secure page. Your dates are held for 30 minutes."}
+          : "Your dates are held for 30 minutes."}
       </p>
       <BookingHelp href={whatsappUrl} isDark={isDark} />
     </form>

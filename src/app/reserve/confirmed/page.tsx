@@ -46,7 +46,7 @@ async function loadPaystackBooking(reference: string) {
       nights: m.nights,
       totalGhs: Number(m.totalGhs),
       paid_label: paystackPaidLabel(tx),
-      receiptNote: `Paystack will email a receipt to ${tx.customer?.email ?? "you"}.`,
+      receiptNote: `A receipt is on its way to ${tx.customer?.email ?? "your email"}.`,
       // Same value, currency and id as the server-side Purchase (finalizePaystackTransaction).
       purchase: { value: tx.amount / 100, currency: tx.currency, test: isPaystackTestMode() },
     };
