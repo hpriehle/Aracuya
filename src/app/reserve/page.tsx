@@ -67,6 +67,7 @@ export default async function ReservePage() {
           className="object-cover object-[50%_60%]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black" />
+        <div className="absolute inset-y-0 right-0 hidden w-48 bg-gradient-to-l from-black to-transparent lg:block" />
         <div className="absolute inset-x-0 bottom-0 px-5 pb-6 text-center">
           <h1 className="font-heading text-h2 font-light text-cream">A floating villa on the water</h1>
           <p className="mt-1 font-body text-small text-cream/80">
@@ -84,7 +85,7 @@ export default async function ReservePage() {
           __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
         }}
       />
-      <div className="relative flex justify-center px-5 pb-24 lg:px-10 lg:pt-28">
+      <div className="relative flex justify-center px-5 pb-24 lg:px-10 lg:pt-40">
         <div className="w-full max-w-md">
           <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
           <noscript>
