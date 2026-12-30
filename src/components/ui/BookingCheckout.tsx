@@ -193,8 +193,9 @@ export function BookingCheckout({
       : "border-gray-light text-black placeholder:text-gray/50 focus:border-green"
   );
 
-  /** onWhatsApp: send the request to the team on WhatsApp instead of paying on the site. */
-  async function handleSubmit(e: React.FormEvent, onWhatsApp = method === "momo" && MOMO_VIA_WHATSAPP) {
+  async function handleSubmit(e: React.FormEvent) {
+    // Send the request to the team on WhatsApp instead of paying on the site.
+    const onWhatsApp = method === "momo" && MOMO_VIA_WHATSAPP;
     e.preventDefault();
     setError("");
     // Checked here, not by the browser: Android webviews block the submit without showing why.
@@ -450,14 +451,6 @@ export function BookingCheckout({
           ? "You'll pay on Paystack's secure page. Your dates are held for 30 minutes."
           : "You'll pay on Stripe's secure page. Your dates are held for 30 minutes."}
       </p>
-      {method === "momo" && PAYSTACK_ON && (
-        <p className={cn("mt-3 text-center font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
-          Can&apos;t pay online?{" "}
-          <button type="button" onClick={(e) => handleSubmit(e, true)} className="underline">
-            Request your booking on WhatsApp
-          </button>
-        </p>
-      )}
       <BookingHelp href={whatsappUrl} isDark={isDark} />
     </form>
   );

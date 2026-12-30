@@ -60,6 +60,9 @@ function rateLimited(ip: string): boolean {
   return recent.length > MAX_ATTEMPTS;
 }
 
+/** With Paystack on guests book on the site only; WhatsApp is for questions. */
+const orWhatsApp = () => (process.env.PAYSTACK_SECRET_KEY ? "message us on WhatsApp" : "book on WhatsApp");
+
 function fail(status: number, error: string) {
   return NextResponse.json({ error }, { status });
 }
@@ -81,7 +84,7 @@ export async function POST(request: NextRequest) {
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
     "unknown";
   if (rateLimited(ip)) {
-    return fail(429, "Too many booking attempts. Please wait a few minutes or book on WhatsApp.");
+    return fail(429, `Too many booking attempts. Please wait a few minutes or ${orWhatsApp()}.`);
   }
 
   // Guest details
@@ -168,10 +171,10 @@ export async function POST(request: NextRequest) {
       err instanceof PaystackNotConfiguredError
     ) {
       console.error("[booking] not configured:", (err as Error).message);
-      return fail(503, "Online booking is temporarily unavailable. Please book on WhatsApp.");
+      return fail(503, `Online booking is temporarily unavailable. Please ${orWhatsApp()}.`);
     }
     console.error("[booking] failed:", err);
-    return fail(502, "Something went wrong starting payment. Please try again or book on WhatsApp.");
+    return fail(502, `Something went wrong starting payment. Please try again or ${orWhatsApp()}.`);
   } finally {
     await initiate;
   }

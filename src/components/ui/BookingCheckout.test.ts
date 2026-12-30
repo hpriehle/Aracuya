@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { WhatsAppReceived, inGhanaTimezone, sendWhatsAppRequest } from "./BookingCheckout";
+import { rooms } from "@/data/rooms";
 import { whatsappBookingText, whatsappBookingUrl } from "@/lib/booking/whatsapp";
 
 const withTimezone = (timeZone: string) => {
@@ -61,6 +62,31 @@ describe("sendWhatsAppRequest", () => {
     expect(body.eventId).toMatch(/^LEAD-/);
     expect(fbq).toHaveBeenCalledWith("track", "Lead", { value: 1400, currency: "GHS" }, { eventID: body.eventId });
     expect(assign).toHaveBeenCalledWith(url);
+  });
+});
+
+describe("the form and the Paystack key", () => {
+  const form = async (paystack: string) => {
+    vi.resetModules(); // the switch is read when the module loads
+    vi.stubEnv("NEXT_PUBLIC_PAYSTACK", paystack);
+    withTimezone("Africa/Accra"); // Mobile Money selected
+    const { BookingCheckout } = await import("./BookingCheckout");
+    const { CurrencyProvider } = await import("@/context/CurrencyContext");
+    const props = { variant: "light", tier: rooms[0].pricingTiers[0], checkIn: "2027-01-08", checkOut: "2027-01-10", nights: 2, whatsappUrl: "https://wa.me/1", onBack() {}, onWhatsAppSent() {} } as const;
+    return renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(BookingCheckout, props)));
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("key set: Mobile Money is paid on the site, with no way to book on WhatsApp", async () => {
+    const html = await form("on");
+    expect(html).toContain("Continue to secure payment");
+    expect(html).not.toMatch(/Can&#x27;t pay online|Request your booking|book on WhatsApp|Continue on WhatsApp/);
+    expect(html).toContain("send us a message on WhatsApp");
+  });
+  it("no key: Mobile Money continues on WhatsApp", async () => {
+    const html = await form("");
+    expect(html).toContain("book on WhatsApp");
+    expect(html).toContain("Continue on WhatsApp");
   });
 });
 

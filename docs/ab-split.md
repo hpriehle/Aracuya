@@ -26,6 +26,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on ____ UTC:** tapping the yellow "Pick your dates first" line no longer closes the calendar. Compare the arms over the same days, never across this moment.
 
+**Both arms changed on ____ UTC:** with Paystack on, "Book on WhatsApp" is gone from both arms (guests book and pay on the site), so `whatsapp_taps` counts only questions from that moment. Compare the arms over the same days, never across this moment.
+
 ## The switch
 
 `AB_SPLIT=off` in the Netlify site's environment variables, then a new deploy: every visitor gets the audience page, also one who holds a `control` cookie. Unset or any other value: the split is on (so it is on in deploy previews). After switching off, read results only up to that moment.
