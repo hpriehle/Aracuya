@@ -1,4 +1,4 @@
-import { createElement, type ReactElement } from "react";
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StayCtas } from "@/components/landing/StayCtas";
@@ -9,11 +9,17 @@ import { BookingWidget } from "./BookingWidget";
 // No DOM here: the browser's snapshots instead of the server's, and the first states in render order (the provider's
 // currency and rate, then the card's ?rooms=, tapped option, check-in, check-out, calendar open, calendar failed, taps without dates).
 let picked: unknown[] = [];
+// Every state of the last render in that same order, kept up to date by its setter.
+let states: unknown[] = [];
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
   return {
     ...react,
-    useState: (initial: unknown) => react.useState(picked.length ? picked.shift() : initial),
+    useState: (initial: unknown) => {
+      const [value, set] = react.useState(picked.length ? picked.shift() : initial);
+      const i = states.push(value) - 1;
+      return [value, (next: unknown) => (set(next), (states[i] = typeof next === "function" ? next(states[i]) : next))];
+    },
     // Only the effect that shares the card's WhatsApp link with the page's other button.
     useEffect: (effect: () => void, deps?: unknown[]) => void (deps?.some((d) => String(d).startsWith("https://wa.me/")) && effect()),
     useSyncExternalStore: (_: unknown, browser: () => unknown) => browser(),
@@ -37,7 +43,26 @@ function bookOnWhatsApp(html: string) {
 }
 function card(checkIn: string, checkOut: string, { open = false, failed = false, asked = 0, tier = null as number | null, currency = "GHS" } = {}) {
   picked = [currency, 11.6, null, tier, checkIn, checkOut, open, failed, asked];
-  return renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(BookingWidget) as ReactElement));
+  states = [];
+  return renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(Card) as ReactElement));
+}
+let tree: ReactNode;
+const Card = () => (tree = BookingWidget({}));
+
+/** Taps the line like a browser: its own onClick, then each parent's until one stops it. Returns: is the calendar open? */
+function tapLine(text: string) {
+  type Tappable = ReactElement<{ children?: ReactNode; onClick?: (e: unknown) => void }>;
+  const path = (node: ReactNode): Tappable[] | undefined => {
+    for (const el of Children.toArray(node)) {
+      if (el === text) return [];
+      const inner = isValidElement(el) && path((el as Tappable).props.children);
+      if (inner) return [...inner, el as Tappable];
+    }
+  };
+  let stopped = false;
+  const event = { target: { closest: () => null }, stopPropagation: () => (stopped = true) };
+  for (const el of path(tree)!) if (!stopped) el.props.onClick?.(event);
+  return states[6];
 }
 
 it("no dates: the button asks for dates, with the line after a tap", () => {
@@ -52,6 +77,16 @@ it("only the arrival day: the line names it and asks for the leaving day", () =>
   const html = card("2027-01-08", "", { asked: 1 });
   expect(html).toContain("Arriving 8 Jan. Now tap the day you leave.");
   expect(html).not.toContain(LINE);
+});
+
+it.each([
+  ["", LINE],
+  ["2027-01-08", "Arriving 8 Jan. Now tap the day you leave."],
+])("a tap on the line never closes the calendar, and opens a closed one (arrival %j)", (checkIn, line) => {
+  card(checkIn, "", { asked: 1, open: true });
+  expect(tapLine(line)).toBe(true);
+  card(checkIn, "", { asked: 1, open: false });
+  expect(tapLine(line)).toBe(true);
 });
 
 it("the open calendar asks for the leaving day as soon as the arrival is picked", () => {
