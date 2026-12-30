@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, dayMonth, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
-import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef } from "@/lib/booking/whatsapp";
+import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef, whatsappAskUrl } from "@/lib/booking/whatsapp";
 import { setCardWhatsApp } from "@/lib/booking/dates-first";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
@@ -26,6 +26,9 @@ interface BookingWidgetProps {
 // The guest form (and its phone-number library) loads when it is opened, not with the first screen.
 const BookingCheckout = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.BookingCheckout));
 const WhatsAppReceived = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.WhatsAppReceived));
+
+/** Same switch as BookingCheckout: with the Paystack key guests book and pay on the site, and WhatsApp is only for questions. */
+const paystackOn = () => process.env.NEXT_PUBLIC_PAYSTACK === "on";
 
 const noSubscribe = () => () => {};
 
@@ -109,7 +112,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   if (asked && !noDates) setAsked(0);
   // Before the page's JavaScript runs the button is a plain WhatsApp link.
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
-  const datesFirst = hydrated && noDates && !calendarFailed;
+  const datesFirst = hydrated && noDates && (paystackOn() || !calendarFailed);
   const askDates = useCallback(() => {
     setSent(null); // the calendar is in the card, not in the received state
     setCalendarOpen(true);
@@ -151,7 +154,10 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     else setSent(stored);
     // A tap on "Select dates" before this code arrived (slow phones; see the script on /reserve) still opens it.
     const early = window as { __openCalendar?: boolean };
-    if (early.__openCalendar) setCalendarOpen(true);
+    if (early.__openCalendar) {
+      setCalendarOpen(true);
+      if (paystackOn()) setAsked(1);
+    }
     delete early.__openCalendar;
     function onStay(e: Event) {
       const { checkIn, checkOut } = (e as CustomEvent).detail ?? {};
@@ -232,10 +238,12 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   }, [calendarOpen]);
 
   function getWhatsAppUrl() {
+    const dates = checkIn && checkOut ? `${formatDateFull(checkIn)} to ${formatDateFull(checkOut)}` : "";
+    if (paystackOn()) return whatsappAskUrl(dates) + (adRef && encodeURIComponent(`\nRef: ${adRef}`));
     const message = whatsappCardText(
       tier.label,
       formatPrice(tier.price),
-      checkIn && checkOut ? `${formatDateFull(checkIn)} to ${formatDateFull(checkOut)}` : "",
+      dates,
       adRef,
       stayNights > 0 ? { nights: stayNights, totalGhs: stayTotalGhs } : undefined
     );
@@ -298,7 +306,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     isDark ? "border-cream/40 text-cream hover:bg-white/10" : "border-green text-green hover:bg-green/5"
   );
   // Not a wa.me link while it asks for dates: the trackers count a tap on one as a WhatsApp opened.
-  const whatsappButton = datesFirst ? (
+  const whatsappButton = paystackOn() ? null : datesFirst ? (
     <button type="button" onClick={askDates} className={cn(whatsappStyle, "cursor-pointer")}>
       Book on WhatsApp
     </button>
@@ -422,7 +430,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         <button
           type="button"
           data-open-calendar
-          onClick={() => setCalendarOpen(!calendarOpen)}
+          onClick={() => (paystackOn() && noDates && !calendarOpen ? askDates() : setCalendarOpen(!calendarOpen))}
           className={cn(
             "mt-2 flex w-full items-center justify-between text-left font-body text-small transition-colors",
             noDates
@@ -478,7 +486,11 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               isDark ? "bg-amber-200/15 text-amber-100" : "bg-amber-50 text-amber-800"
             )}
           >
-            {checkIn ? `Arriving ${dayMonth(checkIn)}. Now tap the day you leave.` : "Pick your dates first, then book on WhatsApp."}
+            {checkIn
+              ? `Arriving ${dayMonth(checkIn)}. Now tap the day you leave.`
+              : paystackOn()
+                ? "Pick your dates first."
+                : "Pick your dates first, then book on WhatsApp."}
           </p>
         )}
 

@@ -151,6 +151,17 @@ describe("POST /api/booking (Mobile Money / Ghana card)", () => {
     expect(await res.json()).toEqual({ url: "https://checkout.stripe.com/x" });
   });
 
+  it.each([
+    ["sk_test_unit", "Something went wrong starting payment. Please try again or message us on WhatsApp."],
+    ["", "Something went wrong starting payment. Please try again or book on WhatsApp."],
+  ])("a payment that can't start names WhatsApp for questions with the key, for booking without (key %j)", async (key, error) => {
+    process.env.PAYSTACK_SECRET_KEY = key;
+    createHold.mockRejectedValueOnce(new Error("down"));
+    const res = await book();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error });
+  });
+
   it("key set: holds the dates for 30 minutes and sends the guest to Paystack, charged in GH₵", async () => {
     const res = await book("aracuya_ref=Carmens-Travels; aracuya_utm=utm_source%3Dmeta", { method: "momo" });
     expect(res.status).toBe(200);

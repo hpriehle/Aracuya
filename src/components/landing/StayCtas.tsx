@@ -7,7 +7,7 @@ import { latestAdCookie, stayLink } from "./links";
 
 const never = () => () => {};
 
-/** The two buttons under the reviews: up to the page's booking card (#book), and WhatsApp with what the card shows, once it has dates. */
+/** The two buttons under the reviews: up to the page's booking card (#book), and (no Paystack key) WhatsApp with what the card shows, once it has dates. */
 export function StayCtas({ offer, priceTag = "" }: { offer: string; priceTag?: string }) {
   // The server render has no query or cookie; the browser fills them in on hydration.
   const search = useSyncExternalStore(never, () => window.location.search, () => "");
@@ -19,6 +19,8 @@ export function StayCtas({ offer, priceTag = "" }: { offer: string; priceTag?: s
     if (ad) document.cookie = `${ad}; max-age=${REF_MAX_AGE_SECONDS}; path=/; samesite=lax${window.location.protocol === "https:" ? "; secure" : ""}`;
   }, []);
   const card = useCardWhatsApp();
+  // Same switch as BookingCheckout: with the Paystack key guests book and pay on the site.
+  const paystackOn = process.env.NEXT_PUBLIC_PAYSTACK === "on";
   const button =
     "flex w-full items-center justify-center rounded px-8 py-4 font-body text-small font-medium uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green";
 
@@ -29,7 +31,7 @@ export function StayCtas({ offer, priceTag = "" }: { offer: string; priceTag?: s
       <a href="#book" className={`${button} bg-green text-white hover:bg-green-light`}>
         Check dates and book
       </a>
-      {typeof card === "function" ? (
+      {paystackOn ? null : typeof card === "function" ? (
       <button type="button" onClick={card} className={`${whatsappStyle} cursor-pointer`}>
         Book on WhatsApp
       </button>
@@ -46,8 +48,7 @@ export function StayCtas({ offer, priceTag = "" }: { offer: string; priceTag?: s
       </a>
       )}
       <p className="mt-3 text-center font-body text-xs text-gray">
-        {/* Same switch as BookingCheckout: with the Paystack key, Mobile Money is paid on the site too. */}
-        {process.env.NEXT_PUBLIC_PAYSTACK === "on"
+        {paystackOn
           ? "Pay online by card or Mobile Money."
           : "Pay by card online, or by Mobile Money on WhatsApp."}
       </p>
