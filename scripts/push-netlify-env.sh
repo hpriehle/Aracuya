@@ -5,8 +5,9 @@
 #   bash scripts/push-netlify-env.sh production [env-file]   # the live site
 #
 # Reads values from .env.local (or the given file). "preview" accepts test
-# keys. "production" refuses Stripe test keys and the MoMo sandbox: if MoMo
-# isn't live yet it is switched off (NEXT_PUBLIC_MOMO_MODE=off) instead.
+# keys. "production" refuses Stripe test keys. Paystack goes to production only
+# with a live key (sk_live_...); without one PAYSTACK_SECRET_KEY is left out
+# there, and Mobile Money stays the WhatsApp request.
 # Changing env vars needs a new deploy to take effect.
 #
 # Values go straight to Netlify's REST API from Python, never through
@@ -24,13 +25,11 @@ NAMES = [
     "GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY", "GOOGLE_BOOKING_CALENDAR_ID",
     "BLOCKING_ICAL_URLS",
     "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
-    "MOMO_ENVIRONMENT", "MOMO_COLLECTIONS_USER_ID", "MOMO_COLLECTIONS_API_KEY", "MOMO_COLLECTIONS_SUBSCRIPTION_KEY",
-    "NEXT_PUBLIC_MOMO_MODE",
+    "PAYSTACK_SECRET_KEY",
     "RESEND_API_KEY", "BOOKING_NOTIFY_EMAIL", "BOOKING_EMAIL_FROM",
     "BOOKING_CALENDAR_WRITES",
     "GHL_API_TOKEN", "GHL_LOCATION_ID",
 ]
-MOMO = ["MOMO_ENVIRONMENT", "MOMO_COLLECTIONS_USER_ID", "MOMO_COLLECTIONS_API_KEY", "MOMO_COLLECTIONS_SUBSCRIPTION_KEY"]
 # For "preview", PREVIEW_<NAME> in the env file wins over <NAME>, e.g.
 # PREVIEW_GOOGLE_BOOKING_CALENDAR_ID=<test calendar>, PREVIEW_BOOKING_CALENDAR_WRITES=on
 
@@ -69,11 +68,9 @@ if target == "production":
         die(f"Refusing: STRIPE_SECRET_KEY in {env_file} is not a live key (sk_live_...).")
     if not values.get("STRIPE_WEBHOOK_SECRET"):
         print("Warning: no STRIPE_WEBHOOK_SECRET; add it once the live webhook exists.")
-    if values.get("MOMO_ENVIRONMENT") != "mtnghana":
-        print(f"MoMo isn't live (MOMO_ENVIRONMENT={values.get('MOMO_ENVIRONMENT', 'unset')}); switching MoMo off for production.")
-        for n in MOMO:
-            values.pop(n, None)
-        values["NEXT_PUBLIC_MOMO_MODE"] = "off"
+    if not values.get("PAYSTACK_SECRET_KEY", "").startswith("sk_live_"):
+        print("No live Paystack key (sk_live_...); leaving Paystack off for production.")
+        values.pop("PAYSTACK_SECRET_KEY", None)
 
 # Netlify auth + site
 token = os.environ.get("NETLIFY_AUTH_TOKEN")

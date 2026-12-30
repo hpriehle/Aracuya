@@ -59,7 +59,7 @@ describe("buildReferralReport", () => {
       paid_at: "2027-03-01T10:00:00.000Z",
     });
     // 15% agency commission on these totals: $25.61 / GH₵300.
-    expect(Math.round(r.room_total_usd * 0.15 * 100) / 100).toBe(25.61);
+    expect(Math.round(r.room_total_usd! * 0.15 * 100) / 100).toBe(25.61);
     expect(r.total_ghs! * 0.15).toBe(300);
   });
 

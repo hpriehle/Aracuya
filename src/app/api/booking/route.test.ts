@@ -36,6 +36,7 @@ vi.mock("@/lib/payments/stripe", async (orig) => ({
 }));
 
 const { POST } = await import("./route");
+const calendar = await import("@/lib/booking/calendar");
 
 function day(offset: number) {
   return new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -114,5 +115,81 @@ describe("POST /api/booking (card)", () => {
     sendMetaEvent.mockClear();
     await book(undefined, { eventId: "<script>" });
     expect(sendMetaEvent).not.toHaveBeenCalled();
+  });
+});
+
+// The switch: Mobile Money is paid on the site only when PAYSTACK_SECRET_KEY is set.
+describe("POST /api/booking (Mobile Money / Ghana card)", () => {
+  const { createHold, releaseHold, attachPaymentRef } = vi.mocked(calendar);
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    createHold.mockClear();
+    releaseHold.mockClear();
+    attachPaymentRef.mockClear();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () =>
+      Response.json({ status: true, data: { authorization_url: "https://checkout.paystack.com/abc" } })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    process.env.PAYSTACK_SECRET_KEY = "sk_test_unit";
+  });
+
+  it("no key: refuses without holding dates or calling Paystack (the site sends these guests to WhatsApp)", async () => {
+    delete process.env.PAYSTACK_SECRET_KEY;
+    const res = await book(undefined, { method: "momo" });
+    expect(res.status).toBe(503);
+    expect(createHold).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("no key: the card still goes to Stripe", async () => {
+    delete process.env.PAYSTACK_SECRET_KEY;
+    const res = await book();
+    expect(await res.json()).toEqual({ url: "https://checkout.stripe.com/x" });
+  });
+
+  it("key set: holds the dates for 30 minutes and sends the guest to Paystack, charged in GH₵", async () => {
+    const res = await book("aracuya_ref=Carmens-Travels; aracuya_utm=utm_source%3Dmeta", { method: "momo" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ url: "https://checkout.paystack.com/abc" });
+
+    const [details, minutes, test] = createHold.mock.calls[0];
+    expect(details).toMatchObject({ provider: "paystack", totalGhs: 1400, referral: "Carmens-Travels" });
+    expect(minutes).toBe(30);
+    expect(test).toBe(true);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.paystack.co/transaction/initialize");
+    expect(init.headers.Authorization).toBe("Bearer sk_test_unit");
+    const sent = JSON.parse(init.body);
+    expect(sent).toMatchObject({
+      email: "guest@example.com",
+      amount: 140000, // 2 nights × GH₵700, in pesewas
+      currency: "GHS",
+      reference: details.bookingId,
+      channels: ["mobile_money", "card"],
+      callback_url: "https://aracuya.com/reserve/confirmed",
+    });
+    expect(sent.metadata).toMatchObject({
+      bookingId: details.bookingId,
+      eventId: "evt_1",
+      nights: "2",
+      totalGhs: "1400",
+      ghsPerUsd: "11.716",
+      refCode: "Carmens-Travels",
+      utm_source: "meta",
+      cancel_action: `https://aracuya.com/api/booking/cancel?b=${details.bookingId}&e=evt_1`,
+    });
+    expect(attachPaymentRef).toHaveBeenCalledWith("evt_1", details.bookingId);
+    expect(releaseHold).not.toHaveBeenCalled();
+  });
+
+  it("Paystack refuses the payment: the hold is released", async () => {
+    fetchMock.mockImplementation(async () => Response.json({ status: false, message: "Invalid key" }, { status: 401 }));
+    const res = await book(undefined, { method: "momo" });
+    expect(res.status).toBe(502);
+    expect(releaseHold).toHaveBeenCalledWith("evt_1");
   });
 });
