@@ -1,6 +1,6 @@
 // The aracuya_ref cookie becomes refCode in the Stripe Checkout metadata.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const createSession = vi.fn<(args: { metadata: Record<string, string> }) => Promise<object>>(async () => ({
@@ -32,7 +32,12 @@ vi.mock("@/lib/booking/pricing", async (orig) => ({
 vi.mock("@/lib/payments/stripe", async (orig) => ({
   ...(await orig<typeof import("@/lib/payments/stripe")>()),
   getStripe: () => ({ checkout: { sessions: { create: createSession } } }),
-  isStripeTestMode: () => true,
+  isStripeTestMode: () => !process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_"),
+}));
+const waiting: Promise<unknown>[] = [];
+vi.mock("next/server", async (orig) => ({
+  ...(await orig<typeof import("next/server")>()),
+  after: (work: Promise<unknown>) => void waiting.push(work),
 }));
 
 const { POST } = await import("./route");
@@ -194,7 +199,7 @@ describe("POST /api/booking (Mobile Money / Ghana card)", () => {
       utm_source: "meta",
       cancel_action: `https://aracuya.com/api/booking/cancel?b=${details.bookingId}&e=evt_1`,
     });
-    expect(attachPaymentRef).toHaveBeenCalledWith("evt_1", details.bookingId);
+    expect(attachPaymentRef).toHaveBeenCalledWith("evt_1", details.bookingId, "https://checkout.paystack.com/abc");
     expect(releaseHold).not.toHaveBeenCalled();
   });
 
@@ -221,5 +226,66 @@ describe("POST /api/booking (Mobile Money / Ghana card)", () => {
     const res = await book(undefined, { method: "momo" });
     expect(res.status).toBe(502);
     expect(releaseHold).toHaveBeenCalledWith("evt_1");
+  });
+});
+
+// The guest's WhatsApp (docs/form-whatsapp.md): asked for once the hold and the payment page exist. Unit keys only.
+describe("POST /api/booking tells Abeiku about the form", () => {
+  const { createHold } = vi.mocked(calendar);
+  const ABEIKU = "https://abeiku.com/api/public/referral/aracuya/form-message";
+  let abeiku: () => Promise<Response>;
+  const fetchMock = vi.fn(async (url: string, _init: RequestInit) =>
+    url === ABEIKU ? abeiku() : Response.json({ status: true, data: { authorization_url: "https://checkout.paystack.com/abc" } })
+  );
+  const told = () => fetchMock.mock.calls.filter(([url]) => url === ABEIKU).map(([, init]) => JSON.parse(String(init.body)));
+
+  beforeEach(() => {
+    waiting.length = 0;
+    createHold.mockClear();
+    fetchMock.mockClear();
+    abeiku = async () => Response.json({ sent: true });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("FORM_WHATSAPP", "on");
+    vi.stubEnv("ABEIKU_REFERRAL_SECRET", "unit-secret");
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_live_unit");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_unit");
+  });
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it.each(["momo", "card"])("%s: once, for the booking just held", async (method) => {
+    expect((await book(undefined, { method })).status).toBe(200);
+    const ref = createHold.mock.calls[0][0].bookingId;
+    expect(told()).toEqual([expect.objectContaining({ booking_ref: ref, phone: "233241234567", name: "Test", rooms: "1 Room", total: "GH₵1,400" })]);
+    expect(told()[0].link).toContain(`https://aracuya.com/pay/${ref}?s=1-`);
+  });
+
+  it.each(["momo", "card"])("%s: Abeiku never answering doesn't hold up the guest", async (method) => {
+    abeiku = () => new Promise(() => {});
+    expect((await book(undefined, { method })).status).toBe(200);
+    expect(waiting).toHaveLength(1);
+  });
+
+  it.each(["momo", "card"])("%s: Abeiku down doesn't break the booking", async (method) => {
+    abeiku = () => Promise.reject(new TypeError("fetch failed"));
+    expect((await book(undefined, { method })).status).toBe(200);
+    await expect(Promise.all(waiting)).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["momo", "PAYSTACK_SECRET_KEY", "sk_test_unit"],
+    ["card", "STRIPE_SECRET_KEY", "sk_test_unit"],
+    ["momo", "FORM_WHATSAPP", ""],
+    ["card", "FORM_WHATSAPP", ""],
+  ])("%s with %s=%j: nothing is sent", async (method, name, value) => {
+    vi.stubEnv(name, value);
+    expect((await book(undefined, { method })).status).toBe(200);
+    expect(told()).toEqual([]);
+  });
+
+  it("no payment page, no message", async () => {
+    fetchMock.mockImplementationOnce(async () => Response.json({ status: false }, { status: 500 }));
+    expect((await book(undefined, { method: "momo" })).status).toBe(502);
+    expect(told()).toEqual([]);
   });
 });
