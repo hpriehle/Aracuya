@@ -1,6 +1,6 @@
-// /reserve is a static page, so its HTML always carries the cheapest option. These inline scripts run
+// /reserve is a static page, so its HTML always carries the Entire House. These inline scripts run
 // while the page is parsed, before the first paint and long before the page's JavaScript on a slow phone:
-// a visitor to /reserve?rooms=3 never sees the 1 Room price or gets its WhatsApp message, and ?payment=cancelled shows its notice at once.
+// a visitor to /reserve?rooms=1 never sees the Entire House price or gets its WhatsApp message, and ?payment=cancelled shows its notice at once.
 // BookingWidget (fromUrl) then takes over with the same values.
 
 import { encodeRef, encodeRefScript } from "@/lib/booking/ref-code";

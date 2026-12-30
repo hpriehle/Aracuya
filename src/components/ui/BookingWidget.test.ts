@@ -20,7 +20,7 @@ describe("startingTier (/reserve?rooms=N)", () => {
       expect(label(readSentRequest("/reserve", storage)?.rooms)).toBe(name);
     }
   });
-  it("ignores anything else and stays on the cheapest", () => {
-    for (const bad of [undefined, NaN, 0, 4, 1.5, -1]) expect(label(bad)).toBe("1 Room");
+  it("opens on the Entire House without ?rooms= or with a bad one", () => {
+    for (const bad of [undefined, NaN, 0, 4, 1.5, -1]) expect(label(bad)).toBe("Entire House");
   });
 });
