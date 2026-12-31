@@ -19,7 +19,7 @@ interface CalendarProps {
   onUnavailable?: () => void;
   /** Goes up each time the guest is asked for the missing dates: the month with the days to tap comes back. */
   asked?: number;
-  /** Month to open on, as "YYYY-MM"; ignored once it is before the month it would open on. */
+  /** Month to open on, as "YYYY-MM"; ignored once it is before the month it would open on, or with both dates picked. */
   initialMonth?: string;
 }
 
@@ -100,8 +100,9 @@ export function Calendar({
     return toDateStr(now);
   }, []);
 
-  const [year, setYear] = useState(() => startMonth(initialMonth, openingDay(!!checkIn)).year);
-  const [month, setMonth] = useState(() => startMonth(initialMonth, openingDay(!!checkIn)).month);
+  const firstMonth = checkIn && checkOut ? checkIn.slice(0, 7) : initialMonth; // reopened with a stay: show it
+  const [year, setYear] = useState(() => startMonth(firstMonth, openingDay(!!checkIn)).year);
+  const [month, setMonth] = useState(() => startMonth(firstMonth, openingDay(!!checkIn)).month);
   // Free rooms per night, merged across every month fetched so far.
   const [nights, setNights] = useState<Record<string, number>>({});
   const [selectingCheckOut, setSelectingCheckOut] = useState(!!checkIn && !checkOut); // reopened half-way: go on with the check-out

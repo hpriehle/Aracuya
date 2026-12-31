@@ -95,6 +95,27 @@ describe("the month it opens on", () => {
     expect(open(dec29, { checkIn: "2027-02-05", initialMonth: "2027-02" }).shown()).toBe("2027-2");
     expect(open(dec29, { checkIn: "2026-12-29", checkOut: "2026-12-30" }).shown()).toBe("2026-12");
   });
+
+  it.each([
+    ["31 Dec, 2-4 Jan", new Date(2026, 11, 31, 12), "2027-01-02", "2027-01-04", "2027-1"],
+    ["31 Dec, 31 Dec-2 Jan", new Date(2026, 11, 31, 12), "2026-12-31", "2027-01-02", "2026-12"],
+    ["15 Jan, 12-14 Feb", new Date(2027, 0, 15), "2027-02-12", "2027-02-14", "2027-2"],
+    ["15 Jan, a stay already over", new Date(2027, 0, 15), "2026-12-20", "2026-12-22", "2027-1"],
+    ["15 Jan, a stay that began last month", new Date(2027, 0, 15), "2026-12-30", "2027-01-20", "2027-1"],
+    ["31 Dec, an arrival in the past", new Date(2026, 11, 31, 12), "2026-11-28", "2026-11-30", "2026-12"],
+  ])("with both dates picked it opens on the arrival's month: %s", (_, today, checkIn, checkOut, month) => {
+    expect(open(today, { checkIn, checkOut }).shown()).toBe(month);
+    expect(open(today, { checkIn, checkOut, initialMonth: "2027-06" }).shown()).toBe(month);
+  });
+
+  it("from a picked stay the back arrow goes to the current month and no further", () => {
+    const { shown, back } = open(new Date(2026, 11, 31, 12), { checkIn: "2027-02-12", checkOut: "2027-02-14" });
+    back().onClick!();
+    expect(shown()).toBe("2027-1");
+    back().onClick!();
+    expect(shown()).toBe("2026-12");
+    expect(back().disabled).toBe(true);
+  });
 });
 
 describe("restartMessage", () => {
