@@ -137,3 +137,27 @@ repeated `booking_ref` as the same booking. On the calendar and in the owner's a
 ## Tests
 
 `src/app/api/bot/bot.test.ts` runs the four calls on the in-memory calendar with Paystack and Stripe stand-ins.
+
+## Try it on your own machine
+
+No keys, and nothing leaves the machine except the exchange-rate lookup. The calendar is in memory and Paystack is
+answered by `scripts/paystack-mock.cjs`. Build once, then start on a free port:
+
+```
+RESEND_API_KEY=re_dummy npx next build --webpack
+
+BOT_API_SECRET=made-up-bot-secret-123 PAYSTACK_SECRET_KEY=sk_test_mock BOOKING_CALENDAR_MOCK=1 \
+  RESEND_API_KEY=re_dummy ABEIKU_REFERRAL_SECRET=x HUB_INGEST_TOKEN=x \
+  PAYSTACK_MOCK_STATUS=success PAYSTACK_MOCK_FILE=/tmp/aracuya-bot-calls.jsonl \
+  NODE_OPTIONS="--require ./scripts/paystack-mock.cjs" npx next start -H 127.0.0.1 -p 3962
+```
+
+Call it at `http://127.0.0.1:3962` with the examples above, `BOT_API_SECRET=made-up-bot-secret-123` and `"method":"momo"`.
+Pick dates at least 25 days ahead: the sample calendar has bookings before that.
+
+- `PAYSTACK_MOCK_STATUS=success`: every guest pays at once. Hold, open the `payUrl` in a browser ("Your stay is
+  confirmed"), then status says `confirmed` and cancel says `already_paid`. What Abeiku and Siteboard would get is in
+  `PAYSTACK_MOCK_FILE`.
+- `PAYSTACK_MOCK_STATUS=abandoned`: nobody pays. For cancel (`released`), the same key again, and replacing a hold.
+
+A restart empties the calendar. `"method":"card"` has no stand-in here and answers 503; the tests cover it.
