@@ -3,6 +3,7 @@
 // Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, website, eventId }
 //   method:     "card" (Stripe, USD: cards issued outside Ghana)
 //             | "momo" (Paystack, GHS: Mobile Money on any network, Ghana cards)
+//   email:      required for "card"; "momo" may leave it out
 //   website:    honeypot, must be empty
 //   eventId:    optional "IC-…": send InitiateCheckout via CAPI with this id. The site no longer sends
 //               it (the event fires when the guest form opens, see /api/booking/lead).
@@ -13,6 +14,7 @@ import { isPossiblePhoneNumber } from "libphonenumber-js/min";
 import { NextRequest, NextResponse } from "next/server";
 import { siteOrigin } from "@/lib/booking/origin";
 import { sendFormMessage } from "@/lib/booking/form-message";
+import { placeholderEmail } from "@/lib/bot/source";
 import { ghlBookingStarted } from "@/lib/booking/ghl-booking";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { rooms as roomData } from "@/data/rooms";
@@ -94,7 +96,8 @@ export async function POST(request: NextRequest) {
   const phone = str(body.phone, 30);
   const guests = Number(body.guests);
   if (name.length < 2) return fail(400, "Please enter your name");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail(400, "Please enter a valid email");
+  const noEmail = body.method === "momo" && (body.email == null || (typeof body.email === "string" && !email));
+  if (!noEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail(400, "Please enter a valid email");
   if (!/^\+?[\d\s()-]{7,20}$/.test(phone) || !isPossiblePhoneNumber(phone)) {
     return fail(400, "Please enter a valid phone number, with the right country code");
   }
@@ -274,7 +277,7 @@ async function startPaystack(request: NextRequest, details: BookingDetails, q: Q
     const nightsLabel = `${q.nights} night${q.nights === 1 ? "" : "s"}`;
     const ghsPerUsd = await getGhsPerUsd().catch(() => null);
     const url = await initializeTransaction({
-      email: details.guestEmail,
+      email: details.guestEmail || placeholderEmail(details.bookingId),
       amountGhs: q.totalGhs,
       reference: details.bookingId,
       callbackUrl: `${origin}/reserve/confirmed`,

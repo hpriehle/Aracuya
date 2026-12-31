@@ -248,7 +248,7 @@ function bookingDescription(d: BookingDetails, extra: string[] = []): string {
   return [
     `Booking ${d.bookingId} (booked on aracuya.com)`,
     `Guest: ${d.guestName}`,
-    `Email: ${d.guestEmail}`,
+    ...(d.guestEmail ? [`Email: ${d.guestEmail}`] : []),
     `Phone: ${d.guestPhone}`,
     `Guests: ${d.guests}`,
     `Rooms: ${d.roomsLabel}`,

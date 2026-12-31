@@ -105,3 +105,15 @@ it("only the waiting state checks by itself", async () => {
   expect(unpaid).not.toMatch(/Getting here|\[Purchase/);
   expect(await html({})).not.toContain(SELF_CHECK);
 });
+
+it.each([
+  ["confirmed", {}],
+  ["not confirmed", null],
+])("paid by Mobile Money without an email, %s: no email and no receipt sentence", async (_name, booking) => {
+  const tx = { status: "success", amount: 140000, currency: "GHS", channel: "mobile_money", metadata };
+  confirm.finalizePaystackTransaction.mockResolvedValue(booking);
+  paystack.verifyTransaction.mockResolvedValue({ ...tx, customer: { email: "arc-1a2b3c4d@no-email.aracuya.com" } });
+  expect(await html({ reference: "ARC-1A2B3C4D" })).not.toMatch(/no-email|receipt|email/i);
+  paystack.verifyTransaction.mockResolvedValue({ ...tx, customer: { email: "guest@example.com" } });
+  expect(await html({ reference: "ARC-1A2B3C4D" })).toContain("A receipt is on its way to guest@example.com.");
+});

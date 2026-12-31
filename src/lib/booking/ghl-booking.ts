@@ -28,7 +28,8 @@ interface Booking {
   checkIn: string;
   checkOut: string;
   guestName: string;
-  guestEmail: string;
+  /** Empty or missing when the guest gave none. */
+  guestEmail?: string;
   guestPhone: string;
   guests: number | string;
   totalGhs: number | string;
@@ -82,7 +83,7 @@ async function upsert(b: Booking, status: string, extra: Record<string, string>,
     firstName,
     lastName: rest.join(" ") || undefined,
     name: b.guestName.trim(),
-    email: b.guestEmail.trim() || undefined,
+    email: b.guestEmail?.trim() || undefined,
     phone: e164(b.guestPhone),
     source: "Aracuya website booking",
     tags,
