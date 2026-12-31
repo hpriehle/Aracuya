@@ -292,6 +292,20 @@ export async function getEvent(eventId: string): Promise<calendar_v3.Schema$Even
   }
 }
 
+/** The calendar event of a site booking, by its ref. A paid one wins over a hold with the same ref. */
+export async function findBooking(bookingId: string): Promise<calendar_v3.Schema$Event | null> {
+  let events = [...memoryEvents.values()].filter((e) => e.extendedProperties?.private?.bookingId === bookingId);
+  if (!events.length && !isMockCalendar()) {
+    const { calendar, calendarId } = getClient();
+    const res = await calendar.events.list({
+      calendarId,
+      privateExtendedProperty: ["source=aracuya-site", `bookingId=${bookingId}`],
+    });
+    events = res.data.items ?? [];
+  }
+  return events.find((e) => e.extendedProperties?.private?.status === "confirmed") ?? events[0] ?? null;
+}
+
 async function patchEvent(eventId: string, patch: calendar_v3.Schema$Event): Promise<void> {
   const current = memoryEvents.get(eventId);
   if (current) {
@@ -377,11 +391,12 @@ export async function createHold(
   return holdId;
 }
 
-export async function attachPaymentRef(eventId: string, paymentRef: string): Promise<void> {
+/** `payPage`: how /pay finds the payment page again. Paystack's address, or the Stripe session (its address is too long to keep). */
+export async function attachPaymentRef(eventId: string, paymentRef: string, payPage: string): Promise<void> {
   const event = await getEvent(eventId);
   if (!event) return;
   await patchEvent(eventId, {
-    extendedProperties: { private: { ...event.extendedProperties?.private, paymentRef } },
+    extendedProperties: { private: { ...event.extendedProperties?.private, paymentRef, payPage } },
   });
 }
 

@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { isPossiblePhoneNumber } from "libphonenumber-js/min";
 import { NextRequest, NextResponse } from "next/server";
 import { siteOrigin } from "@/lib/booking/origin";
+import { sendFormMessage } from "@/lib/booking/form-message";
 import { ghlBookingStarted } from "@/lib/booking/ghl-booking";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { rooms as roomData } from "@/data/rooms";
@@ -157,10 +158,12 @@ export async function POST(request: NextRequest) {
       meta: metaBrowserProps(request),
     };
 
-    if (method === "momo") {
-      return await startPaystack(request, details, q);
-    }
-    return await startCard(request, details, q, email, name, phone, guests);
+    const response =
+      method === "momo"
+        ? await startPaystack(request, details, q)
+        : await startCard(request, details, q, email, name, phone, guests);
+    sendFormMessage(details, method === "momo" ? isPaystackTestMode() : isStripeTestMode());
+    return response;
   } catch (err) {
     if (err instanceof SoldOutError) {
       return fail(409, "Sorry, someone just booked those dates. Please choose others.");
@@ -255,7 +258,7 @@ async function startCard(
       cancel_url: `${origin}/api/booking/cancel?b=${details.bookingId}&e=${eventId}`,
     });
 
-    await attachPaymentRef(eventId, session.id);
+    await attachPaymentRef(eventId, session.id, session.id);
     return NextResponse.json({ url: session.url });
   } catch (err) {
     await releaseHold(eventId).catch(() => {});
@@ -302,7 +305,7 @@ async function startPaystack(request: NextRequest, details: BookingDetails, q: Q
         { label: "Guest", value: `${details.guestName}, ${details.guestPhone}` },
       ],
     });
-    await attachPaymentRef(eventId, details.bookingId);
+    await attachPaymentRef(eventId, details.bookingId, url);
     return NextResponse.json({ url });
   } catch (err) {
     await releaseHold(eventId).catch(() => {});

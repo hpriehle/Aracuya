@@ -78,3 +78,21 @@ describe("createHold: one party a night", () => {
     expect((await getFreeRooms(day(62), day(63)))[day(62)]).toBe(3); // B's hold was removed
   });
 });
+
+// How /pay/<ref> finds the booking on the real calendar.
+describe("findBooking", () => {
+  beforeEach(() => {
+    list.mockReset();
+    delete process.env.BOOKING_CALENDAR_MOCK; // set by the test above
+  });
+  const hold = { id: "h", extendedProperties: { private: { status: "hold" } } };
+  const paid = { id: "p", extendedProperties: { private: { status: "confirmed" } } };
+
+  it("asks Google for this site's event with that ref; a paid one wins", async () => {
+    list.mockResolvedValueOnce({ data: { items: [hold, paid] } }).mockResolvedValueOnce({ data: {} });
+    const { findBooking } = await import("./calendar");
+    expect((await findBooking("ARC-1A2B3C4D"))?.id).toBe("p");
+    expect(list.mock.calls[0][0].privateExtendedProperty).toEqual(["source=aracuya-site", "bookingId=ARC-1A2B3C4D"]);
+    expect(await findBooking("ARC-00000000")).toBeNull();
+  });
+});
