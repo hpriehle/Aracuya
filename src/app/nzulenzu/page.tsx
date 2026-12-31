@@ -141,7 +141,7 @@ export default function NzulenzuPage() {
         photo={photos.canoeVillage}
         eyebrow="A day trip from Beyin"
         title="A day at Nzulenzu"
-        intro="The canoe through the Amansuri wetland, the walk along the village boardwalk, and how to fit it all into one easy day."
+        intro="It is five to seven hours by road from Accra to Nzulenzu, also spelled Nzulezu. Here is the canoe trip through the Amansuri wetland, the boardwalk walk, and how to fit it into one day from Beyin."
       />
 
       <section className="pb-16 pt-20 md:pb-20 md:pt-28">

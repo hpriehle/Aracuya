@@ -100,7 +100,7 @@ export default function NzulezoPage() {
         photo={photos.villageWide}
         eyebrow="History and heritage"
         title="Nzulezo, a village built on water"
-        intro="How a community came to live on stilts over Lake Tadane, how its houses are made, and the customs that still shape life on the lake."
+        intro="The history of Nzulezu village in Ghana: how a community came to live on stilts over Lake Tadane, how its houses are made, and the customs that still shape life on the lake."
       />
 
       <Section eyebrow="The name" title="“The surface of the water”">
