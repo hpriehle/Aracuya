@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { STAY_EVENT, dayMonth, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
@@ -11,6 +10,7 @@ import { useCurrency } from "@/context/CurrencyContext";
 import { usePriceTag, useTiers } from "@/components/price/tiers";
 import { Calendar } from "@/components/ui/Calendar";
 import { BookingHelp } from "@/components/ui/BookingHelp";
+import { lazyFile } from "@/components/ui/lazy-file";
 import { whatsappCardText } from "@/lib/booking/whatsapp";
 
 interface BookingWidgetProps {
@@ -23,9 +23,8 @@ interface BookingWidgetProps {
   initialMonth?: string;
 }
 
-// The guest form (and its phone-number library) loads when it is opened, not with the first screen.
-const BookingCheckout = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.BookingCheckout));
-const WhatsAppReceived = dynamic(() => import("@/components/ui/BookingCheckout").then((m) => m.WhatsAppReceived));
+// The guest form (and its phone-number library) loads once the guest shows interest in dates, not with the first screen.
+const loadForm = lazyFile(() => import("@/components/ui/BookingCheckout"));
 
 /** Same switch as BookingCheckout: with the Paystack key guests book and pay on the site, and WhatsApp is only for questions. */
 const paystackOn = () => process.env.NEXT_PUBLIC_PAYSTACK === "on";
@@ -180,6 +179,29 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
 
   // Coming back from Stripe without paying (see /api/booking/cancel).
   const [notice, setNotice] = useState("");
+  // The guest form's file, once it is here.
+  const [form, setForm] = useState<Awaited<ReturnType<typeof loadForm>> | null>(null);
+  // Reserve was tapped before the file was here: "opening" until it lands, "failed" when it didn't.
+  const [waiting, setWaiting] = useState<{ on: string; state: "opening" | "failed" } | null>(null);
+  // Changing the dates or touching the calendar takes the tap back: the form must not open over it.
+  const waitingOn = `${checkIn} ${checkOut} ${calendarOpen}`;
+  if (waiting && waiting.on !== waitingOn) setWaiting(null);
+  else if (waiting && form) {
+    setWaiting(null);
+    setStep("details");
+  }
+  if (sent && !form && calendarOpen) setSent(null); // same for the received state, as in askDates
+  const opening = waiting?.state === "opening";
+  // Fetched ahead, so Reserve opens at once. A failure here is silent: Reserve asks again.
+  useEffect(() => {
+    if (calendarOpen || checkIn || sent) loadForm().then(setForm, () => {});
+  }, [calendarOpen, checkIn, checkOut, sent]);
+  function reserve() {
+    setNotice("");
+    if (form) return setStep("details");
+    setWaiting({ on: waitingOn, state: "opening" });
+    loadForm().then(setForm, () => setWaiting((w) => w && { ...w, state: "failed" }));
+  }
   const stayNights = checkIn && checkOut ? eachNight(checkIn, checkOut).length : 0;
   const stayTotalGhs = tier.price * stayNights;
   const canReserve = stayNights > 0 && tierFits(tier.rooms);
@@ -258,10 +280,11 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       : "border border-gray-light bg-white"
   );
 
-  if (sent) {
+  // Until the file is here (or if it can't be had) the card itself stays, with the dates that were sent.
+  if (sent && form) {
     return (
       <div ref={cardRef} className={shell}>
-        <WhatsAppReceived
+        <form.WhatsAppReceived
           isDark={isDark}
           sent={sent}
           onBack={() => {
@@ -274,10 +297,10 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     );
   }
 
-  if (step === "details" && checkIn && checkOut) {
+  if (step === "details" && form && checkIn && checkOut) {
     return (
       <div ref={cardRef} className={shell}>
-        <BookingCheckout
+        <form.BookingCheckout
           variant={variant}
           tier={tier}
           checkIn={checkIn}
@@ -544,10 +567,9 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         <button
           type="button"
           disabled={!canReserve}
-          onClick={() => {
-            setNotice("");
-            setStep("details");
-          }}
+          onClick={reserve}
+          aria-busy={opening || undefined}
+          aria-label={opening ? "Reserve" : undefined} // the trackers name a tap by this first: every tap stays "Reserve"
           className={cn(
             "inline-flex w-full items-center justify-center rounded px-8 py-3.5 font-body text-small font-medium uppercase tracking-wide transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40",
             isDark
@@ -555,8 +577,16 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               : "bg-green text-white hover:bg-green-light focus-visible:outline-green"
           )}
         >
-          Reserve
+          {opening ? "Opening…" : "Reserve"}
         </button>
+        )}
+        {!noDates && (
+          <p
+            role="status"
+            className={waiting?.state === "failed" ? cn("mt-3 text-center font-body text-small", isDark ? "text-amber-100" : "text-amber-800") : "sr-only"}
+          >
+            {opening ? "Opening…" : waiting && "The form didn't load. Check your connection and tap Reserve again."}
+          </p>
         )}
         {!noDates && whatsappButton}
         <BookingHelp href={noDates ? undefined : getWhatsAppUrl()} isDark={isDark} />
