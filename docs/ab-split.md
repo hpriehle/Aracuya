@@ -26,11 +26,11 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-30 14:40 UTC:** tapping the yellow "Pick your dates first" line no longer closes the calendar. Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** without both dates picked, tapping "Select dates" again keeps the calendar open (before, every second tap closed it); a tap outside the card or Escape closes it. Compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-31 20:07 UTC:** without both dates picked, tapping "Select dates" again keeps the calendar open (before, every second tap closed it); a tap outside the card or Escape closes it. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-30 19:46 UTC:** with Paystack on, "Book on WhatsApp" is gone from both arms (guests book and pay on the site), so `whatsapp_taps` counts only questions from that moment. Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** on a slow connection Reserve answers at once ("Opening…") and the guest form is fetched ahead, and a form that fails to load no longer takes the page down. Compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-31 14:29 UTC:** on a slow connection Reserve answers at once ("Opening…") and the guest form is fetched ahead, and a form that fails to load no longer takes the page down. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-31 07:59 UTC:** with an arrival picked, tapping an open day past a booked night starts the stay on that day (before, nothing got selected), and tapping the arrival again clears it. Compare the arms over the same days, never across this moment.
 
@@ -38,7 +38,9 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-31 09:18 UTC:** with both dates picked, reopening the calendar shows the month of the arrival with the stay selected (before, always the current month). Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** the email became optional when Mobile Money is chosen (a card still needs it). Compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-31 17:34 UTC:** the email became optional when Mobile Money is chosen (a card still needed it until 18:44 UTC the same day, see the next change). Compare the arms over the same days, never across this moment.
+
+**Both arms changed on 2026-12-31 18:44 UTC:** the guest form asks for the phone number first and saves it as soon as it is complete, before payment ("Started booking" in the hub), and the email is optional for cards too. A saved number sends no Meta event, so Meta's `Lead` and `InitiateCheckout` count as before; only the Siteboard inbox gains these entries. Compare the arms over the same days, never across this moment.
 
 ## The switch
 
