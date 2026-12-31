@@ -63,20 +63,16 @@ export function startMonth(initialMonth?: string, now = new Date()): { year: num
 }
 
 /**
- * Why a stay can't run from checkIn to checkOut, with two stays that can:
- * "26–28 Dec are booked. Pick 29 Dec–4 Jan or 25–26 Dec." "" when every night is free.
+ * Why a tap past a booked night starts the stay over on that day:
+ * "11 Jan is booked, so your stay now starts 12 Feb. Tap the day you leave." "" when every night between is free.
  */
-export function bookedMessage(nights: Record<string, number>, checkIn: string, checkOut: string, roomsNeeded: number): string {
+export function restartMessage(nights: Record<string, number>, checkIn: string, newCheckIn: string, roomsNeeded: number): string {
   const full = (d: string) => (nights[d] ?? Number.POSITIVE_INFINITY) < roomsNeeded;
-  const stay = eachNight(checkIn, checkOut);
-  const first = stay.find(full);
+  const first = eachNight(checkIn, newCheckIn).find(full);
   if (!first) return "";
   let last = first;
   while (full(addDays(last, 1))) last = addDays(last, 1);
-  const after = addDays(last, 1);
-  const afterOut = addDays(after, stay.length);
-  const later = eachNight(after, afterOut).some(full) ? `a check-in from ${dayMonth(after)}` : span(after, afterOut);
-  return `${span(first, last)} ${first === last ? "is" : "are"} booked. Pick ${later} or ${span(checkIn, first)}.`;
+  return `${span(first, last)} ${first === last ? "is" : "are"} booked, so your stay now starts ${dayMonth(newCheckIn)}. Tap the day you leave.`;
 }
 
 export function Calendar({
@@ -208,14 +204,19 @@ export function Calendar({
       setSelectingCheckOut(true);
     } else {
       // Selecting check-out
-      if (dateStr <= checkIn) {
+      if (dateStr === checkIn) {
+        // Tapped the arrival again: clear it
+        onSelectCheckIn("");
+        setSelectingCheckOut(false);
+      } else if (dateStr < checkIn) {
         // Clicked before check-in — reset and use as new check-in
         onSelectCheckIn(dateStr);
         onSelectCheckOut("");
       } else {
         if (!rangeIsFree(checkIn, dateStr)) {
-          // Can't book across full nights: keep the check-in and say why, instead of silently starting over.
-          setBlocked(bookedMessage(nights, checkIn, dateStr, roomsNeeded));
+          // Can't book across full nights: the stay starts over on the tapped day, and a line says why.
+          setBlocked(restartMessage(nights, checkIn, dateStr, roomsNeeded));
+          onSelectCheckIn(dateStr);
         } else {
           onSelectCheckOut(dateStr);
           setSelectingCheckOut(false);
