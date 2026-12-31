@@ -20,6 +20,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **The page arm changed on 2026-12-29 at 06:15:30 UTC (PR #49 went live):** the booking card is on the audience page itself (docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
 
+**The page arm of the groups split changed on ____ UTC:** with Entire House chosen, the booking card says under the price what that is for each of 6 guests ("about GH₵334 each for 6 guests"). Compare the arms over the same days, never across this moment.
+
 **Both arms changed on 2026-12-29 14:55:12 UTC:** "Book on WhatsApp" without both dates picked no longer opens WhatsApp; it opens the calendar and asks for the dates first. It is a WhatsApp link again once both dates are picked, or when the calendar cannot load. A tap that only opens the calendar is not a WhatsApp tap: the tracker stores no `outbound_click` for it and Meta gets no `Contact`. So `whatsapp_taps` can drop in both arms from that moment without fewer bookings behind it: compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-30 about 04:20 UTC:** with only the arrival day picked, "Book on WhatsApp" names that day and asks for the leaving day, and the calendar asks for it right after the arrival tap. Compare the arms over the same days, never across this moment.
@@ -41,8 +43,6 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 **Both arms changed on 2026-12-31 17:34 UTC:** the email became optional when Mobile Money is chosen (a card still needed it until 18:44 UTC the same day, see the next change). Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-31 18:44 UTC:** the guest form asks for the phone number first and saves it as soon as it is complete, before payment ("Started booking" in the hub), and the email is optional for cards too. A saved number sends no Meta event, so Meta's `Lead` and `InitiateCheckout` count as before; only the Siteboard inbox gains these entries. Compare the arms over the same days, never across this moment.
-
-**The page arm of the groups split changed on ____ UTC:** with Entire House chosen, the booking card says under the price what that is for each of 6 guests ("about GH₵334 each for 6 guests"). Compare the arms over the same days, never across this moment.
 
 ## The switch
 
