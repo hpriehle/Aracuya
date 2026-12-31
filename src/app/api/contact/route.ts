@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { ghlConfigured, upsertGhlLead } from '@/lib/ghl';
 import { sendToHub } from '@/lib/booking/email';
+import { isCompletePhone } from '@/lib/booking/phone';
 import { isStripeTestMode } from '@/lib/payments/stripe';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -32,8 +33,8 @@ function escapeHtml(str: string): string {
 
 interface Lead {
   name: string;
-  email: string;
-  phone?: string;
+  email?: string;
+  phone: string;
   subject: string;
   message: string;
 }
@@ -43,13 +44,13 @@ async function sendEmail({ name, email, phone, subject, message }: Lead): Promis
   const { data, error } = await resend.emails.send({
     from: 'Aracuya Contact Form <onboarding@resend.dev>',
     to: 'harrison@riehle.co',
-    replyTo: email,
+    ...(email ? { replyTo: email } : {}),
     subject: `[Aracuya Contact] ${subject}`,
     html: `
       <h2>New Contact Form Submission</h2>
       <p><strong>From:</strong> ${escapeHtml(name)}</p>
-      <p><strong>Email:</strong> ${escapeHtml(email)}</p>
-      ${phone ? `<p><strong>Phone:</strong> ${escapeHtml(phone)}</p>` : ''}
+      ${email ? `<p><strong>Email:</strong> ${escapeHtml(email)}</p>` : ''}
+      <p><strong>Phone:</strong> ${escapeHtml(phone)}</p>
       <p><strong>Subject:</strong> ${escapeHtml(subject)}</p>
       <p><strong>Message:</strong></p>
       <p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
@@ -72,7 +73,8 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { name, email, phone, subject, message, _company, _t } = body;
+    const { name, phone, subject, message, _company, _t } = body;
+    const email = typeof body.email === 'string' ? body.email.trim() : '';
 
     // Honeypot check — bots fill hidden fields
     if (_company) {
@@ -89,9 +91,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate required inputs
-    if (!name || !email || !subject || !message) {
+    if (!name || typeof phone !== 'string' || !isCompletePhone(phone) || !subject || !message) {
       return NextResponse.json(
-        { error: 'Name, email, subject, and message are required' },
+        { error: 'Name, WhatsApp number, subject, and message are required' },
         { status: 400 }
       );
     }

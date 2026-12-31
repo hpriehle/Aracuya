@@ -7,7 +7,7 @@ const GHL_VERSION = '2021-07-28';
 
 export interface GhlLead {
   name: string;
-  email: string;
+  email?: string;
   phone?: string;
   source: string;
   tags: string[];
@@ -52,7 +52,7 @@ export async function upsertGhlLead(lead: GhlLead): Promise<string> {
     firstName,
     lastName: rest.join(' ') || undefined,
     name: lead.name.trim(),
-    email: lead.email.trim(),
+    email: lead.email?.trim() || undefined,
     phone: lead.phone?.trim() || undefined,
     source: lead.source,
     tags: lead.tags,

@@ -3,7 +3,7 @@
 // Body: { rooms, checkIn, checkOut, name, email, phone, guests, method, website, eventId }
 //   method:     "card" (Stripe, USD: cards issued outside Ghana)
 //             | "momo" (Paystack, GHS: Mobile Money on any network, Ghana cards)
-//   email:      required for "card"; "momo" may leave it out
+//   email:      optional
 //   website:    honeypot, must be empty
 //   eventId:    optional "IC-…": send InitiateCheckout via CAPI with this id. The site no longer sends
 //               it (the event fires when the guest form opens, see /api/booking/lead).
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
   const phone = str(body.phone, 30);
   const guests = Number(body.guests);
   if (name.length < 2) return fail(400, "Please enter your name");
-  const noEmail = body.method === "momo" && (body.email == null || (typeof body.email === "string" && !email));
+  const noEmail = body.email == null || (typeof body.email === "string" && !email);
   if (!noEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail(400, "Please enter a valid email");
   if (!/^\+?[\d\s()-]{7,20}$/.test(phone) || !isPossiblePhoneNumber(phone)) {
     return fail(400, "Please enter a valid phone number, with the right country code");
@@ -226,7 +226,7 @@ async function startCard(
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       payment_method_types: ["card"],
-      customer_email: email,
+      customer_email: email || placeholderEmail(details.bookingId), // Stripe asks the guest for one when none is given
       client_reference_id: details.bookingId,
       line_items: [
         {
@@ -244,7 +244,7 @@ async function startCard(
       metadata,
       payment_intent_data: {
         metadata,
-        receipt_email: email,
+        ...(email ? { receipt_email: email } : {}),
         description: `Aracuya booking ${details.bookingId}`,
         // The Stripe account is Automaddie's. The suffix is per payment, so only
         // Aracuya bookings read "AUTOMADDIE* ARACUYA" on card statements.

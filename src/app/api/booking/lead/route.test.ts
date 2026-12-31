@@ -9,9 +9,11 @@ vi.mock("@/lib/booking/pricing", async (orig) => ({
   ...(await orig<typeof import("@/lib/booking/pricing")>()),
   getGhsPerUsd: async () => 10,
 }));
-vi.mock("@/lib/payments/stripe", () => ({ isStripeTestMode: () => false }));
+const isStripeTestMode = vi.fn(() => false);
+vi.mock("@/lib/payments/stripe", () => ({ isStripeTestMode }));
 const sendLeadEmail = vi.fn(async (_lead: object, _test: boolean) => {});
-vi.mock("@/lib/booking/email", () => ({ sendLeadEmail }));
+const sendStartedAlert = vi.fn(async (_lead: object, _test: boolean) => {});
+vi.mock("@/lib/booking/email", () => ({ sendLeadEmail, sendStartedAlert }));
 
 const { POST } = await import("./route");
 
@@ -110,5 +112,39 @@ describe("POST /api/booking/lead", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("POST /api/booking/lead, a number typed in the form (START)", () => {
+  const START = { rooms: 1, checkIn: "2027-06-01", checkOut: "2027-06-03", phone: "+233 24 123 4567", name: "", website: "" };
+  const from = (ip: string) => ({ "x-forwarded-for": ip });
+
+  it("goes to the owner with the server's own price, and never to Meta", async () => {
+    sendMetaEvent.mockClear();
+    sendLeadEmail.mockClear();
+    expect((await post({ ...START, totalGhs: 1, eventId: "START-ABC123" }, from("10.0.1.1"))).status).toBe(200);
+    isStripeTestMode.mockReturnValueOnce(true);
+    await post({ ...START, name: "Ama", eventId: "START-ABC124" }, from("10.0.1.1"));
+    const lead = { eventId: "START-ABC123", name: "", phone: "+233 24 123 4567", roomsLabel: "1 Room", checkIn: "2027-06-01", checkOut: "2027-06-03", totalGhs: 1400, source: "" };
+    expect(sendStartedAlert.mock.calls).toEqual([[lead, false], [{ ...lead, eventId: "START-ABC124", name: "Ama" }, true]]);
+    expect(sendMetaEvent).not.toHaveBeenCalled();
+    expect(sendLeadEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses a half number, a filled honeypot and bad dates", async () => {
+    sendStartedAlert.mockClear();
+    for (const bad of [{ phone: "+233 24 123 456" }, { phone: "0241234567" }, { phone: "" }, { phone: 5 }, { website: "x" }, { checkIn: "2020-01-01" }]) {
+      expect((await post({ ...START, ...bad, eventId: "START-ABC125" }, from("10.0.1.2"))).status).toBe(400);
+    }
+    expect(sendStartedAlert).not.toHaveBeenCalled();
+  });
+
+  it("stops after 5 from one address, without using up the limit of the Mobile Money requests", async () => {
+    sendStartedAlert.mockClear();
+    sendLeadEmail.mockClear();
+    for (let i = 0; i < 7; i++) await post({ ...START, eventId: `START-FLOOD${i}` }, from("10.0.1.3"));
+    expect(sendStartedAlert).toHaveBeenCalledTimes(5);
+    await post({ ...LEAD, eventId: "LEAD-AFTER1" }, from("10.0.1.3"));
+    expect(sendLeadEmail).toHaveBeenCalledTimes(1);
   });
 });

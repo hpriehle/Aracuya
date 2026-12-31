@@ -1,12 +1,18 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { isCompletePhone } from "@/lib/booking/phone";
 
 export function ContactForm() {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phone, setPhone] = useState('');
+  const [phoneError, setPhoneError] = useState(false);
+  // False in the server HTML and while React takes it over, true right after.
+  const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   const loadedAt = useRef('');
 
   useEffect(() => {
@@ -15,6 +21,11 @@ export function ContactForm() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!isCompletePhone(phone)) {
+      setPhoneError(true);
+      document.getElementById('phone')?.focus();
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -22,7 +33,7 @@ export function ContactForm() {
     const data = {
       name: formData.get('name') as string,
       email: formData.get('email') as string,
-      phone: formData.get('phone') as string,
+      phone,
       subject: formData.get('subject') as string,
       message: formData.get('message') as string,
       _company: formData.get('_company') as string,
@@ -101,14 +112,13 @@ export function ContactForm() {
           htmlFor="email"
           className="block font-body text-xs font-medium uppercase tracking-widest text-black"
         >
-          Email
+          Email (optional)
         </label>
         <input
           type="email"
           id="email"
           name="email"
           autoComplete="email"
-          required
           disabled={loading}
           className="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50"
         />
@@ -119,16 +129,27 @@ export function ContactForm() {
           htmlFor="phone"
           className="block font-body text-xs font-medium uppercase tracking-widest text-black"
         >
-          Phone
+          WhatsApp number
         </label>
-        <input
-          type="tel"
-          id="phone"
-          name="phone"
-          autoComplete="tel"
-          disabled={loading}
-          className="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50"
-        />
+        <fieldset disabled={loading}>
+          {/* Only in the browser: its country names differ from the server's. Until then an empty field keeps the place. */}
+          {inBrowser ? (
+            <PhoneInput
+              id="phone"
+              required
+              isDark={false}
+              inputClassName="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50"
+              onChange={(v) => { setPhone(v); setPhoneError(false); }}
+            />
+          ) : (
+            <input id="phone" type="tel" disabled className="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50" />
+          )}
+        </fieldset>
+        {phoneError && (
+          <span role="alert" className="mt-1.5 block font-body text-xs text-red-600">
+            This number isn&apos;t complete. Please check it and the country code.
+          </span>
+        )}
       </div>
 
       <div>

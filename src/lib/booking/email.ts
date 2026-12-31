@@ -204,3 +204,32 @@ export async function sendLeadEmail(l: LeadProps, testMode: boolean) {
     `lead-${l.eventId}`
   );
 }
+
+/**
+ * A guest typed their number in the booking form: the owner gets it before any payment, to message them
+ * when the payment fails or they leave. No name yet: Siteboard shows the number.
+ */
+export async function sendStartedAlert(l: Omit<LeadProps, "email" | "guests">, testMode: boolean) {
+  const dates = `${formatDate(l.checkIn)} → ${formatDate(l.checkOut)}`;
+  const total = `GH₵${l.totalGhs.toLocaleString("en-US")}`;
+  const hello = `Hello${l.name ? ` ${l.name}` : ""}, this is Aracuya Villas. You started a booking with us: ${l.roomsLabel}, ${dates}. Can we help you finish it?`;
+
+  await alert(
+    { externalId: l.eventId, name: l.name, phone: l.phone, isTest: testMode },
+    `${testMode ? "[TEST] " : ""}Started booking, not paid yet: ${l.name || l.phone}, ${dates}, ${l.roomsLabel}, ${total}`,
+    [
+      `Stay: ${dates}`,
+      `Rooms: ${l.roomsLabel}`,
+      `Total: ${total} (not paid)`,
+      "",
+      ...(l.name ? [`Guest: ${l.name}`] : []),
+      `Phone: ${l.phone}`,
+      `Message them: https://wa.me/${waDigits(l.phone)}?text=${encodeURIComponent(hello)}`,
+      ...(l.source ? [`Source: ${l.source}`] : []),
+      `Request: ${l.eventId}`,
+      "",
+      "They may still be paying: a paid booking arrives here as \"New booking\". Until then no payment is confirmed.",
+    ].join("\n"),
+    `started-${l.eventId}`
+  );
+}
