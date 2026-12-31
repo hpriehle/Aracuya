@@ -30,6 +30,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on ____ UTC:** with an arrival picked, tapping an open day past a booked night starts the stay on that day (before, nothing got selected), and tapping the arrival again clears it. Compare the arms over the same days, never across this moment.
 
+**Both arms changed on ____ UTC:** in the last 3 days of a month, with no arrival picked, the calendar opens on the next month (before, on the current one, nearly all grey). Compare the arms over the same days, never across this moment.
+
 ## The switch
 
 `AB_SPLIT=off` in the Netlify site's environment variables, then a new deploy: every visitor gets the audience page, also one who holds a `control` cookie. Unset or any other value: the split is on (so it is on in deploy previews). After switching off, read results only up to that moment.

@@ -31,6 +31,72 @@ describe("startMonth", () => {
   });
 });
 
+describe("the month it opens on", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  type El = ReactElement<{ children?: ReactNode; disabled?: boolean; onClick?: () => void; "aria-label"?: string }>;
+  function open(today: Date, props: { checkIn?: string; checkOut?: string; initialMonth?: string } = {}) {
+    vi.useFakeTimers({ now: today });
+    states = [];
+    const back = () => {
+      at = 0;
+      const tree = Calendar({
+        checkIn: "",
+        checkOut: "",
+        onSelectCheckIn: () => {},
+        onSelectCheckOut: () => {},
+        onClose: () => {},
+        ...props,
+      });
+      const all = (node: ReactNode): El[] =>
+        Children.toArray(node).flatMap((el) => (isValidElement(el) ? [el as El, ...all((el as El).props.children)] : []));
+      return all(tree).find((el) => el.props["aria-label"] === "Previous month")!.props;
+    };
+    back();
+    return { shown: () => `${states[0]}-${Number(states[1]) + 1}`, back };
+  }
+
+  it.each([
+    ["28 Dec", new Date(2026, 11, 28, 23, 59), "2026-12"],
+    ["29 Dec", new Date(2026, 11, 29), "2027-1"],
+    ["31 Dec", new Date(2026, 11, 31, 23, 59), "2027-1"],
+    ["15 Jan", new Date(2027, 0, 15), "2027-1"],
+    ["28 Jan", new Date(2027, 0, 28), "2027-1"],
+    ["29 Jan", new Date(2027, 0, 29), "2027-2"],
+    ["25 Feb", new Date(2027, 1, 25), "2027-2"],
+    ["26 Feb", new Date(2027, 1, 26), "2027-3"],
+    ["26 Feb of a leap year", new Date(2028, 1, 26), "2028-2"],
+    ["27 Feb of a leap year", new Date(2028, 1, 27), "2028-3"],
+    ["27 Apr", new Date(2027, 3, 27), "2027-4"],
+    ["28 Apr", new Date(2027, 3, 28), "2027-5"],
+  ])("%s", (_, today, month) => {
+    expect(open(today).shown()).toBe(month);
+  });
+
+  it("the back arrow goes to the current month and no further", () => {
+    const { shown, back } = open(new Date(2026, 11, 31, 12));
+    expect(back().disabled).toBe(false);
+    back().onClick!();
+    expect(shown()).toBe("2026-12");
+    expect(back().disabled).toBe(true);
+  });
+
+  it("a later initialMonth wins, the current or a past one does not", () => {
+    const dec31 = new Date(2026, 11, 31, 12);
+    expect(open(dec31, { initialMonth: "2027-03" }).shown()).toBe("2027-3");
+    expect(open(dec31, { initialMonth: "2027-01" }).shown()).toBe("2027-1");
+    expect(open(dec31, { initialMonth: "2026-12" }).shown()).toBe("2027-1");
+    expect(open(dec31, { initialMonth: "2026-11" }).shown()).toBe("2027-1");
+  });
+
+  it("with an arrival picked it opens where it did", () => {
+    const dec29 = new Date(2026, 11, 29, 12);
+    expect(open(dec29, { checkIn: "2026-12-29", initialMonth: "2026-12" }).shown()).toBe("2026-12");
+    expect(open(dec29, { checkIn: "2027-02-05", initialMonth: "2027-02" }).shown()).toBe("2027-2");
+    expect(open(dec29, { checkIn: "2026-12-29", checkOut: "2026-12-30" }).shown()).toBe("2026-12");
+  });
+});
+
 describe("restartMessage", () => {
   it("names one booked night and the new arrival", () => {
     expect(restartMessage({ "2027-01-11": 0 }, "2027-01-05", "2027-02-12", 1)).toBe(

@@ -19,7 +19,7 @@ interface CalendarProps {
   onUnavailable?: () => void;
   /** Goes up each time the guest is asked for the missing dates: the month with the days to tap comes back. */
   asked?: number;
-  /** Month to open on, as "YYYY-MM"; ignored once it is in the past. */
+  /** Month to open on, as "YYYY-MM"; ignored once it is before the month it would open on. */
   initialMonth?: string;
 }
 
@@ -62,6 +62,13 @@ export function startMonth(initialMonth?: string, now = new Date()): { year: num
   return year * 12 + m - 1 < current.year * 12 + current.month ? current : { year, month: m - 1 };
 }
 
+/** The day whose month opens: in the last 3 days of a month the next one, a nearly all grey month looks fully booked. */
+function openingDay(arrivalPicked: boolean): Date {
+  const day = new Date();
+  if (!arrivalPicked) day.setDate(day.getDate() + 3);
+  return day;
+}
+
 /**
  * Why a tap past a booked night starts the stay over on that day:
  * "11 Jan is booked, so your stay now starts 12 Feb. Tap the day you leave." "" when every night between is free.
@@ -93,8 +100,8 @@ export function Calendar({
     return toDateStr(now);
   }, []);
 
-  const [year, setYear] = useState(() => startMonth(initialMonth).year);
-  const [month, setMonth] = useState(() => startMonth(initialMonth).month);
+  const [year, setYear] = useState(() => startMonth(initialMonth, openingDay(!!checkIn)).year);
+  const [month, setMonth] = useState(() => startMonth(initialMonth, openingDay(!!checkIn)).month);
   // Free rooms per night, merged across every month fetched so far.
   const [nights, setNights] = useState<Record<string, number>>({});
   const [selectingCheckOut, setSelectingCheckOut] = useState(!!checkIn && !checkOut); // reopened half-way: go on with the check-out
