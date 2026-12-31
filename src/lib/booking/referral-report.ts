@@ -7,14 +7,16 @@
 // The report carries the guest's email and phone. They go to Abeiku only and
 // are never logged.
 //
-// Never throws and never waits more than 5 seconds: a booking must not depend
-// on Abeiku being up.
+// Never throws and never waits more than 5 seconds in all, up to 2 retries
+// included: a booking must not depend on Abeiku being up.
 
 import type Stripe from "stripe";
+import { realEmail } from "@/lib/bot/source";
 import { transactionMetadata, type PaystackTransaction } from "@/lib/payments/paystack";
 
 const DEFAULT_URL = "https://abeiku.com/api/public/referral/aracuya/booking";
 const TIMEOUT_MS = 5_000;
+const RETRY_AFTER_MS = [300, 900];
 
 export interface ReferralReport {
   event: "paid";
@@ -42,6 +44,8 @@ export interface ReferralReport {
   room: { id: string; name: string } | null;
   rooms_count: number | null;
   guests: number | null;
+  /** "whatsapp_bot" for a booking the WhatsApp bot made, null for one made on the site. */
+  source: string | null;
 }
 
 const num = (v: string | undefined) => {
@@ -71,11 +75,12 @@ export function buildReferralReport(
     currency: session.currency ?? "usd",
     paid_at: paidAt.toISOString(),
     guest_name: m.guestName || null,
-    guest_email: session.customer_email || session.customer_details?.email || null,
+    guest_email: realEmail(session.customer_email || session.customer_details?.email) ?? null,
     guest_phone: m.guestPhone || null,
     room: m.rooms ? { id: m.rooms, name: m.roomsLabel || m.rooms } : null,
     rooms_count: num(m.rooms),
     guests: num(m.guests),
+    source: m.source || null,
   };
 }
 
@@ -102,11 +107,12 @@ export function buildPaystackReferralReport(
     currency: tx.currency.toLowerCase(),
     paid_at: paidAt.toISOString(),
     guest_name: m.guestName || null,
-    guest_email: tx.customer?.email || null,
+    guest_email: realEmail(tx.customer?.email) ?? null,
     guest_phone: m.guestPhone || null,
     room: m.rooms ? { id: m.rooms, name: m.roomsLabel || m.rooms } : null,
     rooms_count: num(m.rooms),
     guests: num(m.guests),
+    source: m.source || null,
   };
 }
 
@@ -118,12 +124,22 @@ async function send(build: () => ReferralReport | null, bookingRef: string | und
     const report = build();
     if (!report) return;
 
-    const res = await fetch(process.env.ABEIKU_REFERRAL_URL || DEFAULT_URL, {
+    const init: RequestInit = {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
       body: JSON.stringify(report),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+      signal: AbortSignal.timeout(TIMEOUT_MS), // one limit for all tries
+    };
+    const attempt = async (retries: number[]): Promise<Response> => {
+      const res = await fetch(process.env.ABEIKU_REFERRAL_URL || DEFAULT_URL, init).catch((err) => {
+        if (!retries.length || init.signal!.aborted) throw err;
+        return null;
+      });
+      if (res && (res.status < 500 || !retries.length)) return res;
+      await new Promise((r) => setTimeout(r, retries[0]));
+      return attempt(retries.slice(1));
+    };
+    const res = await attempt(RETRY_AFTER_MS);
     if (!res.ok) {
       // Status only: Abeiku's error body could echo the guest's email or phone.
       console.error("[referral] Abeiku report failed", report.booking_ref, res.status);

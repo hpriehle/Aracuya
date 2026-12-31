@@ -96,8 +96,11 @@ function getClient(): { calendar: calendar_v3.Calendar; calendarId: string } {
 // module-level Map would give the API and the confirmation page different copies.
 const memoryStore = globalThis as typeof globalThis & {
   __aracuyaMemoryEvents?: Map<string, calendar_v3.Schema$Event>;
+  __aracuyaMemoryDeleted?: Map<string, calendar_v3.Schema$Event>;
 };
 const memoryEvents = (memoryStore.__aracuyaMemoryEvents ??= new Map());
+/** What was deleted, as Google keeps it (status "cancelled"). */
+const memoryDeleted = (memoryStore.__aracuyaMemoryDeleted ??= new Map());
 
 function memoryEventsInRange(start: string, end: string): calendar_v3.Schema$Event[] {
   return [...memoryEvents.values()].filter(
@@ -278,12 +281,19 @@ async function insertEvent(
 // Reads/updates go to wherever the event was created: memory first, then Google.
 
 export async function getEvent(eventId: string): Promise<calendar_v3.Schema$Event | null> {
-  if (memoryEvents.has(eventId)) return memoryEvents.get(eventId)!;
+  const event = await getEventOrDeleted(eventId);
+  return event?.status === "cancelled" ? null : event;
+}
+
+/** getEvent, but a deleted event comes back too, with status "cancelled" and `updated` = when it was deleted. */
+export async function getEventOrDeleted(eventId: string): Promise<calendar_v3.Schema$Event | null> {
+  const inMemory = memoryEvents.get(eventId) ?? memoryDeleted.get(eventId);
+  if (inMemory) return inMemory;
   if (isMockCalendar() || !/^[a-v0-9]{5,1024}$/.test(eventId)) return null;
   const { calendar, calendarId } = getClient();
   try {
     const res = await calendar.events.get({ calendarId, eventId });
-    return res.data.status === "cancelled" ? null : res.data;
+    return res.data;
   } catch (err) {
     if ((err as { code?: number }).code === 404 || (err as { code?: number }).code === 410) {
       return null;
@@ -317,7 +327,12 @@ async function patchEvent(eventId: string, patch: calendar_v3.Schema$Event): Pro
 }
 
 async function deleteEvent(eventId: string): Promise<void> {
-  if (memoryEvents.delete(eventId)) return;
+  const inMemory = memoryEvents.get(eventId);
+  if (inMemory) {
+    memoryDeleted.set(eventId, { ...inMemory, status: "cancelled", updated: new Date().toISOString() });
+    memoryEvents.delete(eventId);
+    return;
+  }
   const { calendar, calendarId } = getClient();
   try {
     await calendar.events.delete({ calendarId, eventId });
@@ -331,11 +346,13 @@ async function deleteEvent(eventId: string): Promise<void> {
  * Block the dates while the guest pays. Inserts a hold, then re-checks
  * availability counting only events that existed before it; if two guests
  * raced for the same night, the later hold is removed and SoldOutError thrown.
+ * `id`: a fixed event id. An id works once, also after a delete: a second insert throws { code: 409 }.
  */
 export async function createHold(
   d: BookingDetails,
   holdMinutes: number,
-  testPayment: boolean
+  testPayment: boolean,
+  id?: string
 ): Promise<string> {
   const expiresAt = new Date(Date.now() + holdMinutes * 60_000).toISOString();
   const props: BookingProps = {
@@ -358,6 +375,7 @@ export async function createHold(
   };
 
   const hold = await insertEvent({
+    ...(id ? { id } : {}),
     summary: `HOLD · ${d.roomsLabel} · ${d.guestName} (awaiting payment)`,
     description: bookingDescription(d, [`Hold expires: ${expiresAt}`]),
     start: { date: d.checkIn },
@@ -432,6 +450,24 @@ export async function confirmBooking(
     extendedProperties: { private: next },
   });
   return { newlyConfirmed: true, props: next };
+}
+
+/** Unpaid holds the WhatsApp bot made for this phone (E.164) that have not run out. */
+export async function openBotHolds(phone: string): Promise<calendar_v3.Schema$Event[]> {
+  const isOpen = (e: calendar_v3.Schema$Event) => {
+    const p = e.extendedProperties?.private;
+    return p?.status === "hold" && p.botPhone === phone && !isExpiredHold(e, Date.now());
+  };
+  const events = [...memoryEvents.values()];
+  if (!isMockCalendar()) {
+    const { calendar, calendarId } = getClient();
+    const res = await calendar.events.list({
+      calendarId,
+      privateExtendedProperty: ["source=aracuya-site", "status=hold", `botPhone=${phone}`],
+    });
+    events.push(...(res.data.items ?? []));
+  }
+  return events.filter(isOpen);
 }
 
 /** Remove an unpaid hold. Never touches confirmed bookings. */

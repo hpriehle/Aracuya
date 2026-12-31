@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 import { finalizePaystackTransaction, finalizeStripeSession, paidLabel, settleUnpaidPaystack } from "@/lib/booking/confirm";
+import { isPlaceholderEmail } from "@/lib/bot/source";
 import { getStripe, isStripeTestMode } from "@/lib/payments/stripe";
 import { isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
@@ -49,6 +50,7 @@ async function loadPaystackBooking(reference: string) {
       nights: m.nights,
       totalGhs: Number(m.totalGhs),
       paid_label: paystackPaidLabel(tx),
+      receiptEmail: tx.customer?.email,
       receiptNote: `A receipt is on its way to ${tx.customer?.email ?? "your email"}.`,
       // Same value, currency and id as the server-side Purchase (finalizePaystackTransaction).
       purchase: { value: tx.amount / 100, currency: tx.currency, test: isPaystackTestMode() },
@@ -79,6 +81,7 @@ async function loadBooking(sessionId: string | undefined) {
       nights: m.nights,
       totalGhs: Number(m.totalGhs),
       paid_label: paidLabel(session),
+      receiptEmail: session.customer_details?.email ?? session.customer_email,
       receiptNote: `A receipt is on its way to ${session.customer_details?.email ?? session.customer_email ?? "your email"}.`,
       // Same value, currency and id as the server-side Purchase (finalizeStripeSession).
       purchase: {
@@ -139,7 +142,7 @@ export default async function ConfirmedPage({
                   ? "Thank you. We've received your payment and blocked your dates."
                   : "Thank you. We've received your payment and are confirming your dates by hand. We'll message you on WhatsApp shortly."}
                 {" "}
-                {booking.receiptNote}
+                {!isPlaceholderEmail(booking.receiptEmail) && booking.receiptNote}
               </p>
 
               <dl className="my-6 space-y-3 border-y border-white/10 py-6 font-body text-small">
