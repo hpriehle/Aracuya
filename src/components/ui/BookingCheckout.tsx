@@ -375,7 +375,7 @@ export function BookingCheckout({
           />
           {fieldError("phone")}
           <span className={cn("mt-1.5 block font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
-            We&apos;ll send your booking details and arrival instructions here and by email.
+            We&apos;ll send your booking details and arrival instructions here{method === "card" || email.trim() ? " and by email" : ""}.
           </span>
         </div>
         <div>

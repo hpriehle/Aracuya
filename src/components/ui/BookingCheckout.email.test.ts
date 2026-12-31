@@ -93,3 +93,17 @@ it("the country code that selects Mobile Money takes the line away too", async (
   call(field("booking-phone"), "onCountryChange", "GH");
   expect(label()).toBe("Email (optional)");
 });
+
+it("the line under the phone promises an email only when there will be one", () => {
+  const hint = () => form().map((el) => text(el.props.children)).filter((t) => t.startsWith("We'll send")).at(-1);
+  const HERE = "We'll send your booking details and arrival instructions here.";
+  const BOTH = "We'll send your booking details and arrival instructions here and by email.";
+  pick("card");
+  expect(hint()).toBe(BOTH);
+  pick("momo");
+  expect(hint()).toBe(HERE);
+  type("booking-email", "  ");
+  expect(hint()).toBe(HERE);
+  type("booking-email", "ama@example.com");
+  expect(hint()).toBe(BOTH);
+});
