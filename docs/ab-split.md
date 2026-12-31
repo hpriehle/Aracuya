@@ -28,7 +28,7 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-30 19:46 UTC:** with Paystack on, "Book on WhatsApp" is gone from both arms (guests book and pay on the site), so `whatsapp_taps` counts only questions from that moment. Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** with an arrival picked, tapping an open day past a booked night starts the stay on that day (before, nothing got selected), and tapping the arrival again clears it. Compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-31 07:59 UTC:** with an arrival picked, tapping an open day past a booked night starts the stay on that day (before, nothing got selected), and tapping the arrival again clears it. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on ____ UTC:** in the last 3 days of a month, with no arrival picked, the calendar opens on the next month (before, on the current one, nearly all grey). Compare the arms over the same days, never across this moment.
 
