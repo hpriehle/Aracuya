@@ -225,20 +225,29 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
 
   // The calendar and the guest form open below the fold on a phone: visitors tapped "Select dates"
   // again and again, or left the form after seeing only its middle. Bring each to the top.
-  useEffect(() => {
+  const showCalendar = useCallback(() => {
     const field = calendarRef.current;
-    if (!calendarOpen || !field) return;
-    // The "Select dates" field stays in view, just under the fixed header (taller when the weekends strip shows).
-    field.style.scrollMarginTop = `${(document.querySelector("header")?.offsetHeight ?? 0) + 8}px`;
+    if (!field) return;
+    const { top } = field.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      // Still on its way there after an earlier tap: starting the scroll over with every tap would hold it back.
+      if (field.getBoundingClientRect().top !== top) return;
+      // The "Select dates" field stays in view, just under the fixed header (taller when the weekends strip shows).
+      field.style.scrollMarginTop = `${(document.querySelector("header")?.offsetHeight ?? 0) + 8}px`;
+      field.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  }, []);
+  useEffect(() => {
+    if (!calendarOpen) return;
     // Keyboard and screen reader users land on the line that says why, right before the calendar.
     if (asked) askRef.current?.focus({ preventScroll: true });
-    field.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [calendarOpen, asked]);
+    showCalendar();
+  }, [calendarOpen, asked, showCalendar]);
   useEffect(() => {
     if (step === "details") cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [step]);
 
-  // Close calendar when clicking outside
+  // Close calendar when clicking outside, or with Escape
   useEffect(() => {
     if (!calendarOpen) return;
 
@@ -255,8 +264,18 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       }
     }
 
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      setCalendarOpen(false);
+      calendarRef.current?.querySelector<HTMLElement>("[data-open-calendar]")?.focus();
+    }
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [calendarOpen]);
 
   function getWhatsAppUrl() {
@@ -453,7 +472,14 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         <button
           type="button"
           data-open-calendar
-          onClick={() => (paystackOn() && noDates && !calendarOpen ? askDates() : setCalendarOpen(!calendarOpen))}
+          aria-expanded={calendarOpen}
+          // Without both dates it only ever opens: on a slow phone guests tap again before they see the calendar.
+          onClick={() => {
+            if (!noDates) return setCalendarOpen(!calendarOpen);
+            if (paystackOn()) return askDates();
+            setCalendarOpen(true);
+            if (calendarOpen) showCalendar();
+          }}
           className={cn(
             "mt-2 flex w-full items-center justify-between text-left font-body text-small transition-colors",
             noDates
@@ -530,7 +556,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               roomsNeeded={tier.rooms}
               onAvailability={handleAvailability}
               onUnavailable={handleUnavailable}
-              asked={asked}
+              asked={paystackOn() ? undefined : asked} // with the key only the field above asks: the month looked at stays
               initialMonth={checkIn && !checkOut ? checkIn.slice(0, 7) : initialMonth}
             />
           </div>

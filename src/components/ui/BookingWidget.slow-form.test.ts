@@ -1,6 +1,6 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import { BookingWidget } from "./BookingWidget";
 
@@ -163,4 +163,56 @@ it("a guest back with a sent request sees the card until the file is here, also 
   land(FORM);
   await settle();
   expect(render()).toContain("RECEIVED");
+});
+
+/** The "Select dates" field: taps it n times, with the card shown anew after each. Returns after every tap: is the calendar open? */
+function tapDates(n: number) {
+  const field = (node: ReactNode): { onClick: () => void } | undefined => {
+    for (const el of Children.toArray(node)) {
+      if (!isValidElement<{ children?: ReactNode; onClick: () => void }>(el)) continue;
+      const hit = "data-open-calendar" in el.props ? el.props : field(el.props.children);
+      if (hit) return hit;
+    }
+  };
+  return Array.from({ length: n }, () => {
+    field(tree)!.onClick();
+    expect(render()).toContain(`aria-expanded="${states[OPEN]}"`);
+    return states[OPEN];
+  });
+}
+
+describe.each(["on", ""])("tapping Select dates again (Paystack %j)", (paystack) => {
+  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_PAYSTACK", paystack));
+
+  it.each([["", 2], ["", 5], ["", 13], ["2027-11-09", 2], ["2027-11-09", 5], ["2027-11-09", 13]] as const)("arrival %j, %i taps: open after every one", (checkIn, n) => {
+    open(checkIn, "");
+    expect(tapDates(n)).toEqual(Array(n).fill(true));
+    expect(states[CHECK_IN]).toBe(checkIn);
+  });
+
+  it("both dates picked: opens and closes, as before", () => {
+    open();
+    expect(tapDates(5)).toEqual([true, false, true, false, true]);
+  });
+
+  it("a tap before the page's code arrived opens it, and the next taps keep it open", () => {
+    open("", "");
+    vi.stubGlobal("sessionStorage", { getItem: () => null, setItem() {}, removeItem() {} });
+    vi.stubGlobal("window", { location: { search: "", pathname: "/reserve" }, addEventListener() {}, __openCalendar: 1 });
+    effects.find((e) => e.deps?.length === 0)!.run();
+    render();
+    expect(states[OPEN]).toBe(true);
+    expect(tapDates(2)).toEqual([true, true]);
+  });
+
+  it.each([["", ""], ["2027-11-09", ""], ["2027-11-09", "2027-11-11"]])("Escape closes it, another key does not (%j to %j)", (checkIn, checkOut) => {
+    for (const key of ["Escape", "a"]) {
+      open(checkIn, checkOut, { calendar: true });
+      const on: Record<string, (e: unknown) => void> = {};
+      vi.stubGlobal("document", { cookie: "", addEventListener: (name: string, f: () => void) => (on[name] = f) });
+      effects.find((e) => e.deps?.length === 1 && e.deps[0] === true)!.run();
+      on.keydown({ key });
+      expect(states[OPEN]).toBe(key !== "Escape");
+    }
+  });
 });
