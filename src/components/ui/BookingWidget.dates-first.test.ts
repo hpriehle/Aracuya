@@ -155,7 +155,7 @@ function tapDates() {
   return { open: states[6], asked: states[8] };
 }
 
-it("no Paystack key: the dates field only opens and closes the calendar, as before", () => {
+it("no Paystack key: the dates field opens the calendar without the line", () => {
   card("", "");
   expect(tapDates()).toEqual({ open: true, asked: 0 });
 });
@@ -183,7 +183,7 @@ describe("with the Paystack key", () => {
     card(checkIn, "");
     expect(tapDates()).toEqual({ open: true, asked: 1 });
     expect(card(checkIn, "", { open: true, asked: 1 })).toContain(`>${line}<`);
-    expect(tapDates()).toEqual({ open: false, asked: 1 }); // a second tap still closes it
+    expect(tapDates()).toEqual({ open: true, asked: 2 }); // a second tap keeps it open, and the line blinks again
     expect(card(checkIn, "", { open: true, asked: 1, failed: true })).toContain(`>${line}<`);
   });
 
