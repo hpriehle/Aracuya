@@ -108,7 +108,7 @@ export async function sendBookingEmails(p: BookingProps, paidLabel: string, test
       ...summaryLines(p, paidLabel),
       "",
       `Guest: ${p.guestName}`,
-      `Email: ${p.guestEmail}`,
+      ...(p.guestEmail ? [`Email: ${p.guestEmail}`] : []),
       `Phone: ${p.guestPhone}`,
       ...(p.referral ? [`Referral: ${p.referral}`] : []),
       ...(utmSourceLabel(p) ? [`Source: ${utmSourceLabel(p)}`] : []),

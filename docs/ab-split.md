@@ -30,9 +30,11 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-31 07:59 UTC:** with an arrival picked, tapping an open day past a booked night starts the stay on that day (before, nothing got selected), and tapping the arrival again clears it. Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** in the last 3 days of a month, with no arrival picked, the calendar opens on the next month (before, on the current one, nearly all grey). Compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-31 08:03 UTC:** in the last 3 days of a month, with no arrival picked, the calendar opens on the next month (before, on the current one, nearly all grey). Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** with both dates picked, reopening the calendar shows the month of the arrival with the stay selected (before, always the current month). Compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-31 09:18 UTC:** with both dates picked, reopening the calendar shows the month of the arrival with the stay selected (before, always the current month). Compare the arms over the same days, never across this moment.
+
+**Both arms changed on ____ UTC:** the email became optional when Mobile Money is chosen (a card still needs it). Compare the arms over the same days, never across this moment.
 
 ## The switch
 
