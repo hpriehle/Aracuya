@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { isCompletePhone } from "@/lib/booking/phone";
@@ -11,6 +11,8 @@ export function ContactForm() {
   const [error, setError] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState(false);
+  // False in the server HTML and while React takes it over, true right after.
+  const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   const loadedAt = useRef('');
 
   useEffect(() => {
@@ -130,13 +132,18 @@ export function ContactForm() {
           WhatsApp number
         </label>
         <fieldset disabled={loading}>
-          <PhoneInput
-            id="phone"
-            required
-            isDark={false}
-            inputClassName="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50"
-            onChange={(v) => { setPhone(v); setPhoneError(false); }}
-          />
+          {/* Only in the browser: its country names differ from the server's. Until then an empty field keeps the place. */}
+          {inBrowser ? (
+            <PhoneInput
+              id="phone"
+              required
+              isDark={false}
+              inputClassName="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50"
+              onChange={(v) => { setPhone(v); setPhoneError(false); }}
+            />
+          ) : (
+            <input id="phone" type="tel" disabled className="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50" />
+          )}
         </fieldset>
         {phoneError && (
           <span role="alert" className="mt-1.5 block font-body text-xs text-red-600">
