@@ -1,5 +1,29 @@
-import { expect, it } from "vitest";
-import { sellsStayOn } from "./Header";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { Header, sellsStayOn } from "./Header";
+
+let path = "/";
+vi.mock("next/navigation", () => ({
+  usePathname: () => path,
+  useRouter: () => ({ push: () => {} }),
+  useSelectedLayoutSegments: () => path.split("/").filter(Boolean),
+}));
+vi.mock("@/context/CurrencyContext", () => ({ useCurrency: () => ({ currency: "GHS", setCurrency: () => {} }) }));
+const render = (at: string) => {
+  path = at;
+  return renderToStaticMarkup(createElement(Header));
+};
+
+it.each(["/", "/reserve", "/stay/couples", "/stay/groups", "/stay/weekend"])("%s opens with the see-through header, first in the page", (at) => {
+  const html = render(at);
+  expect(html).toMatch(/^<header class="[^"]*bg-transparent/);
+  expect(html).toMatch(/<\/header>$/); // nothing after it that pushes the photo down
+});
+
+it("a page without a photo at the top keeps the solid header", () => {
+  expect(render("/contact")).toMatch(/^<header class="[^"]*bg-cream\/95/);
+});
 
 it.each(["/", "/stay/couples", "/stay/groups", "/stay/weekend"])("%s has the open-weekends strip", (path) => {
   expect(sellsStayOn(path, false)).toBe(true);

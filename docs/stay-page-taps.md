@@ -41,3 +41,25 @@ That the first two **cause** the gap is also unproven: only the new numbers can 
 - The photo is 4% of the screen shorter, to keep "Select dates" on the first screen. Title, reasons and reviews are as they were.
 
 Not changed: the weekend buttons in the header (`src/components/layout/Header.tsx`), so the control arm still has them and the audience pages do not.
+
+## 2026-12-31: the dates button as high as on /reserve
+
+Hub, 12-29 06:16 UTC to 12-31: on the control arm 35 of 276 visitors opened the dates (or tapped a weekend) and 8 tapped Reserve; on the audience pages 15 of 275 and 3.
+
+**What moved the two apart** (16 px on 12-29, 92 px on 12-31): the audience pages got the open-weekends strip (`86d2c16`), and with it a 76 px spacer above the photo so the header would not cover the headline. On /reserve the header lies over the photo, so the strip moved nothing there. 76 + the 16 px above the card = 92.
+
+**Now:** no spacer. The header is see-through over the photo, as on /reserve, and on phones the photo is as tall as the header and the words need (260 px), not 40% of the screen. The space above the card is 8 px.
+
+"Select dates" (weekend: the filled-in dates), px from the top, strip showing, local production build, iPhone Safari user agent:
+
+| screen | control (/reserve) | audience pages before | audience pages now |
+| --- | --- | --- | --- |
+| 360x560 | 470-521 | 562-613 (weekend 562-602) | 478-529 (weekend 478-518) |
+| 360x660, 390x660 | 474-525 | 566-617 (weekend 566-606) | 478-529 (weekend 478-518) |
+| 390x753 | 512-562 | 604-654 (weekend 604-643) | 478-529 (weekend 478-518) |
+
+Largest paint on a slow phone (1.6 Mbps, 150 ms, processor slowed 4 times, middle of 5 loads), before / now: couples 1.36 / 1.31 s, groups 1.49 / 1.48 s, weekend 1.78 / 1.76 s. Same photo files, same bytes.
+
+Layout shift at 390x660, before / now: couples and groups 0.025 / 0.025 (the strip arriving, as on /reserve); weekend 0.028 / 0.049, because the dates that fill themselves in now do so higher on the screen.
+
+That the height **causes** the gap in taps is a guess; the numbers after this change test it.

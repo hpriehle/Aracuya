@@ -33,6 +33,7 @@ export function Header() {
     pathname === "/nzulezo" ||
     pathname === "/nzulenzu" ||
     onReserve ||
+    AB_PATH.test(pathname) ||
     (pathname.startsWith("/rooms/") && pathname !== "/rooms");
 
   const isScrolled = scrollY > 50 || !hasDarkHero;
@@ -42,7 +43,6 @@ export function Header() {
   const router = useRouter();
   const [weekends, setWeekends] = useState<{ checkIn: string; checkOut: string }[]>([]);
   const sellsStay = sellsStayOn(pathname, onReserve);
-  const audiencePage = AB_PATH.test(pathname) && !onReserve;
   useEffect(() => {
     if (!sellsStay) return;
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
@@ -158,11 +158,6 @@ export function Header() {
           </button>
         </div>
       </header>
-
-      {/* The audience pages' photo is short on phones: it starts lower by the strip's height, or the strip pushes the
-          menu row over the headline. There from the start, so nothing jumps when the strip arrives. The links to the
-          booking card (#book) stop below the taller header. */}
-      {audiencePage && <div className="h-[76px] md:h-0 [&~main_#book]:scroll-mt-[140px]" />}
 
       {menuRendered && (
         <MobileMenu
