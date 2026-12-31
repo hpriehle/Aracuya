@@ -193,3 +193,13 @@ describe("with the Paystack key", () => {
     expect(decodeURIComponent(text)).toBe("Hello Aracuya, I have a question.\nMy dates: Jan 8, 2027 to Jan 10, 2027\nGuests: \nRef: 101");
   });
 });
+
+it("price per person: only with the Entire House; the other rooms keep an empty line, so nothing below moves", () => {
+  const each = (tier: number) => {
+    picked = ["GHS", 11.6, null, tier];
+    return /<p data-tier-price="each"[^>]*>([^<]*)<\/p>/.exec(
+      renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(BookingWidget, { perPerson: true })))
+    )?.[1];
+  };
+  expect([0, 1, 2].map(each)).toEqual(["about GH₵334 each for 6 guests", "\u00a0", "\u00a0"]);
+});

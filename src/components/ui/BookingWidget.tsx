@@ -21,6 +21,8 @@ interface BookingWidgetProps {
   fromUrl?: boolean;
   /** Month the calendar opens on, as "YYYY-MM". Defaults to the current month. */
   initialMonth?: string;
+  /** Under the Entire House price, what that is for each guest when the villa is full. */
+  perPerson?: boolean;
 }
 
 // The guest form (and its phone-number library) loads once the guest shows interest in dates, not with the first screen.
@@ -32,6 +34,7 @@ const paystackOn = () => process.env.NEXT_PUBLIC_PAYSTACK === "on";
 const noSubscribe = () => () => {};
 
 const property = rooms[0];
+const sleeps = property.occupancy * property.totalRooms;
 // The page opens on the Entire House (Harrison, 2026-12-30). A link with ?rooms= and the ad pages that sell one room pick their own.
 const defaultTier = property.pricingTiers.findIndex((t) => t.rooms === property.totalRooms);
 
@@ -63,7 +66,7 @@ const PAYMENT_CANCELLED =
 
 const urlParam = (key: string) => new URLSearchParams(window.location.search).get(key);
 
-export function BookingWidget({ variant = "light", fromUrl = false, initialMonth }: BookingWidgetProps) {
+export function BookingWidget({ variant = "light", fromUrl = false, initialMonth, perPerson = false }: BookingWidgetProps) {
   // Read before the paint but after the render: coming from a landing page's button (a client navigation)
   // the address still holds the old page while this renders, and the card would show 1 Room for a moment.
   const [urlRooms, setUrlRooms] = useState<string | null>(null);
@@ -429,6 +432,16 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
             / night
           </span>
         </p>
+        {perPerson && (
+          <p
+            data-tier-price="each" // hidden with the price until the room in the address is known (prepaint.ts)
+            suppressHydrationWarning
+            className={cn("mt-1 font-body text-xs", isDark ? "text-cream/60" : "text-gray")}
+          >
+            {/* A blank line for the other rooms, so the card keeps its height. */}
+            {tier.rooms === property.totalRooms ? `about ${formatPrice(Math.ceil(tier.price / sleeps))} each for ${sleeps} guests` : "\u00a0"}
+          </p>
+        )}
       </div>
 
       {/* Divider */}
