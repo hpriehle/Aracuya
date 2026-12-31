@@ -7,6 +7,7 @@ import { useCurrency } from "@/context/CurrencyContext";
 import type { PricingTier } from "@/types/room";
 import { PhoneInput } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
+import { isCompletePhone } from "@/lib/booking/phone";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { type SentRequest, openWhatsApp, refWithPrice, urlStay, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
 import { usePriceTag } from "@/components/price/tiers";
@@ -68,6 +69,38 @@ export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: num
   trackMeta("Lead", { value: totalGhs, currency: "GHS" }, eventId);
   // Opened before any await, so browsers treat it as the guest's own tap.
   return openWhatsApp(url);
+}
+
+/** Stay and number → event id. A try that failed is sent again with the same id: the inbox keeps one entry per id. */
+const startIds = new Map<string, string>();
+
+/**
+ * The guest's number reaches the team before any payment, once per number and stay in a visit
+ * (sessionStorage: also after a reload or the way back from the payment page). Never waits, never shows an error.
+ */
+export function saveNumber(started: { rooms: number; checkIn: string; checkOut: string; phone: string; name: string; website: string }) {
+  if (started.website || !isCompletePhone(started.phone)) return;
+  const key = `aracuya_number_${started.rooms}_${started.checkIn}_${started.checkOut}_${started.phone}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch {} // no storage: sent again with the same id
+  const eventId = startIds.get(key) ?? `START-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
+  startIds.set(key, eventId);
+  fetch("/api/booking/lead", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...started, eventId }),
+    keepalive: true,
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error(String(res.status));
+    })
+    .catch(() => {
+      try {
+        sessionStorage.removeItem(key); // not saved: the next blur or the pay button tries again
+      } catch {}
+    });
 }
 
 /** Shown in the form's place once a Mobile Money request is sent: what was asked for, and a plain link to WhatsApp. */
@@ -182,6 +215,14 @@ export function BookingCheckout({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per form open
   }, []);
 
+  const saveTypedNumber = () => saveNumber({ rooms: tier.rooms, checkIn, checkOut, phone, name, website });
+  // Two seconds without typing, for a guest who stops at the number and never leaves the field.
+  useEffect(() => {
+    const timer = setTimeout(saveTypedNumber, 2000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the stay can't change while the form is open
+  }, [phone, name, website]);
+
   const label = cn(
     "block font-body text-[10px] font-medium uppercase tracking-[0.2em]",
     isDark ? "text-cream/50" : "text-gray"
@@ -196,25 +237,18 @@ export function BookingCheckout({
   /** A red line goes as soon as the guest edits that field; the submit checks every field again. */
   const clearError = (key: string) => setFieldErrors((errs) => (errs[key] ? { ...errs, [key]: "" } : errs));
 
-  /** Mobile Money needs no email: "Please enter your email." goes, a malformed one keeps its line. */
-  function chooseMethod(value: Method) {
-    setMethod(value);
-    if (value === "momo" && !email.trim()) clearError("email");
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     // Send the request to the team on WhatsApp instead of paying on the site.
     const onWhatsApp = method === "momo" && MOMO_VIA_WHATSAPP;
     e.preventDefault();
     setError("");
+    saveTypedNumber();
     // Checked here, not by the browser: Android webviews block the submit without showing why.
     const errs: Record<string, string> = {};
-    if (!name.trim()) errs.name = "Please enter your name.";
-    if (email.trim() ? !EMAIL_RE.test(email.trim()) : method === "card")
-      errs.email = email.trim()
-        ? "This email address isn't complete. It should look like name@gmail.com."
-        : "Please enter your email.";
     if (!phone) errs.phone = "Please enter your WhatsApp number.";
+    if (!name.trim()) errs.name = "Please enter your name.";
+    if (email.trim() && !EMAIL_RE.test(email.trim()))
+      errs.email = "This email address isn't complete. It should look like name@gmail.com.";
     setFieldErrors(errs);
     const firstBad = Object.keys(errs)[0];
     if (firstBad) {
@@ -291,7 +325,7 @@ export function BookingCheckout({
         value={value}
         checked={method === value}
         onChange={() => {
-          chooseMethod(value);
+          setMethod(value);
           setMethodTapped(true);
         }}
         className={cn("mt-1", isDark ? "accent-cream" : "accent-green")}
@@ -350,17 +384,8 @@ export function BookingCheckout({
 
       {/* Guest details */}
       <div className="space-y-4">
-        <label className="block">
-          <span className={label}>Full name</span>
-          <input id="booking-name" className={input} required aria-invalid={!!fieldErrors.name} autoComplete="name" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} />
-          {fieldError("name")}
-        </label>
-        <label className="block">
-          <span className={label}>Email{method === "momo" ? " (optional)" : ""}</span>
-          <input id="booking-email" className={input} required={method === "card"} aria-invalid={!!fieldErrors.email} type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); clearError("email"); }} />
-          {fieldError("email")}
-        </label>
-        <div className="block">
+        {/* Moving between the country and the number is not leaving the field */}
+        <div className="block" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveTypedNumber(); }}>
           <label htmlFor="booking-phone" className={label}>WhatsApp number</label>
           <PhoneInput
             id="booking-phone"
@@ -370,14 +395,24 @@ export function BookingCheckout({
             onChange={(v) => { setPhone(v); clearError("phone"); }}
             onCountryChange={(c) => {
               setGhana(c === "GH");
-              if (!methodTapped) chooseMethod(c === "GH" ? "momo" : "card");
+              if (!methodTapped) setMethod(c === "GH" ? "momo" : "card");
             }}
           />
           {fieldError("phone")}
           <span className={cn("mt-1.5 block font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
-            We&apos;ll send your booking details and arrival instructions here{method === "card" || email.trim() ? " and by email" : ""}.
+            We&apos;ll message you here about your booking, and if a payment doesn&apos;t go through.{email.trim() && " We'll email you too."}
           </span>
         </div>
+        <label className="block">
+          <span className={label}>Full name</span>
+          <input id="booking-name" className={input} required aria-invalid={!!fieldErrors.name} autoComplete="name" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} />
+          {fieldError("name")}
+        </label>
+        <label className="block">
+          <span className={label}>Email (optional)</span>
+          <input id="booking-email" className={input} aria-invalid={!!fieldErrors.email} type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); clearError("email"); }} />
+          {fieldError("email")}
+        </label>
         <div>
           <label className="block w-24">
             <span className={label}>Guests</span>

@@ -10,7 +10,7 @@ const hub = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => n
 vi.stubGlobal("fetch", hub);
 const hubBody = (call = 0) => JSON.parse(hub.mock.calls[call][1]!.body as string);
 
-const { sendBookingEmails, sendLeadEmail, sendOwnerAlert } = await import("./email");
+const { sendBookingEmails, sendLeadEmail, sendOwnerAlert, sendStartedAlert } = await import("./email");
 
 const BOOKING = {
   bookingId: "ARC-1", roomsLabel: "1 Room", checkIn: "2027-04-05", checkOut: "2027-04-07",
@@ -101,6 +101,27 @@ describe("owner alerts in the Siteboard inbox", () => {
       "New Mobile Money request: Ama Test", "https://wa.me/233241234567?text=Hello%20Ama%20Test",
       "Stay: Tue, Jun 1, 2027 → Thu, Jun 3, 2027", "Rooms: 1 Room", "Guests: 2", "Total: GH₵1,400 (not paid)", "Source: meta / couples",
     ]) expect(body.message).toContain(part);
+  });
+
+  it("a number typed in the form lands as started, not paid, with no name yet; the backup email says the same", async () => {
+    const { email: _email, guests: _guests, ...lead } = { ...LEAD, eventId: "START-ABC123", name: "" };
+    ok();
+    await sendStartedAlert(lead, true);
+    down();
+    expect(send).not.toHaveBeenCalled();
+    const body = hubBody();
+    expect(body).toMatchObject({ external_id: "START-ABC123", name: "", phone: "+233241234567", page: "/reserve", is_test: true });
+    expect(body).not.toHaveProperty("email");
+    for (const part of [
+      "Started booking, not paid yet: +233 24 123 4567", "Stay: Tue, Jun 1, 2027 → Thu, Jun 3, 2027", "Rooms: 1 Room",
+      "Total: GH₵1,400 (not paid)", "https://wa.me/233241234567?text=Hello%2C%20this%20is%20Aracuya",
+    ]) expect(body.message).toContain(part);
+    expect(body.message).not.toMatch(/Guest:|Email:/);
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await sendStartedAlert({ ...lead, name: "Ama Test" }, false);
+    expect(send.mock.calls[0][0].subject).toMatch(/^Started booking, not paid yet: Ama Test, /);
+    expect(send.mock.calls[0][1]).toEqual({ idempotencyKey: "started-START-ABC123" });
   });
 
   it("a paid booking lands under its booking id, marked as a test in test mode", async () => {
