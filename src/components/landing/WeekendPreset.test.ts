@@ -1,5 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { presetWeekend } from "./WeekendPreset";
+import { WeekendPreset, presetWeekend } from "./WeekendPreset";
 
 // Tuesday 29 Dec 2026; the first weekend has a booked Saturday, the second is open.
 const free = { "2027-01-01": 3, "2027-01-02": 0, "2027-01-08": 3, "2027-01-09": 3 };
@@ -28,4 +30,8 @@ it("leaves the card alone once the guest has started, or when no weekend is free
   expect(run("Select dates", true).dispatchEvent).not.toHaveBeenCalled();
   expect(run(null).dispatchEvent).not.toHaveBeenCalled(); // the guest form or a sent request is showing
   expect(run("Select dates", false, {}).dispatchEvent).not.toHaveBeenCalled();
+});
+
+it("holds the room of the filled-in dates from the first paint, before the calendar has answered", () => {
+  expect(renderToStaticMarkup(createElement(WeekendPreset))).toMatch(/^<style>#book .*padding-top:88px/);
 });

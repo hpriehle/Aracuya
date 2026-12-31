@@ -58,8 +58,8 @@ Hub, 12-29 06:16 UTC to 12-31: on the control arm 35 of 276 visitors opened the 
 | 360x660, 390x660 | 474-525 | 566-617 (weekend 566-606) | 478-529 (weekend 478-518) |
 | 390x753 | 512-562 | 604-654 (weekend 604-643) | 478-529 (weekend 478-518) |
 
-Largest paint on a slow phone (1.6 Mbps, 150 ms, processor slowed 4 times, middle of 5 loads), before / now: couples 1.36 / 1.31 s, groups 1.49 / 1.48 s, weekend 1.78 / 1.76 s. Same photo files, same bytes.
+Largest paint on a slow phone (1.6 Mbps, 150 ms, processor slowed 4 times, middle of 5 loads), before / now: couples 1.27 / 1.27 s, groups 1.41 / 1.42 s, weekend 1.70 / 1.70 s. Same photo files, same bytes.
 
-Layout shift at 390x660, before / now: couples and groups 0.025 / 0.025 (the strip arriving, as on /reserve); weekend 0.028 / 0.049, because the dates that fill themselves in now do so higher on the screen.
+Layout shift, before / now, built with a Paystack key as the live site is: couples and groups the same (0.035 at 360x560, 0.025 at 390x660: the strip arriving, as on /reserve). Weekend 0.035 / 0.037 at 360x560, 0.028 / 0.026 at 390x660, 0.029 / 0.021 at 390x753: while its dates load, the card keeps the height it has with them (`src/components/landing/WeekendPreset.tsx`). Built without the key ("Book on WhatsApp" under the dates) the weekend card still moves by that button's height.
 
 That the height **causes** the gap in taps is a guess; the numbers after this change test it.

@@ -159,7 +159,7 @@ export default async function StayPage({ params }: Props) {
 
       {/* Cold ad clicks land here: on phones the photo runs up behind the header and is only as tall as the header and the
           words need, so the card's "Select dates" is on the first screen of an in-app browser. */}
-      <section className="relative flex min-h-[260px] w-full flex-col justify-end overflow-hidden bg-black pt-[140px] max-[359px]:pt-[164px] md:h-[70vh] md:pt-0">
+      <section className="relative flex min-h-[260px] w-full flex-col overflow-hidden bg-black pt-[140px] max-[359px]:pt-[164px] md:h-[70vh] md:justify-end md:pt-0">
         <Image
           src={`/images/landing/${audience}.jpg`}
           alt={a.image.alt}
