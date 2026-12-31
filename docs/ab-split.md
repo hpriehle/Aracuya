@@ -26,7 +26,7 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-30 14:40 UTC:** tapping the yellow "Pick your dates first" line no longer closes the calendar. Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** without both dates picked, tapping "Select dates" again keeps the calendar open (before, every second tap closed it); a tap outside the card or Escape closes it. Compare the arms over the same days, never across this moment.
+**Both arms changed on 2026-12-31 20:07 UTC:** without both dates picked, tapping "Select dates" again keeps the calendar open (before, every second tap closed it); a tap outside the card or Escape closes it. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-30 19:46 UTC:** with Paystack on, "Book on WhatsApp" is gone from both arms (guests book and pay on the site), so `whatsapp_taps` counts only questions from that moment. Compare the arms over the same days, never across this moment.
 
