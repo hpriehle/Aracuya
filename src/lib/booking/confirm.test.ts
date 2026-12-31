@@ -104,6 +104,7 @@ describe("finalizeStripeSession → Abeiku", () => {
       room: { id: "2", name: "2 Rooms" },
       rooms_count: 2,
       guests: 3,
+      source: null,
     });
     expect(ghlBookingConfirmed).toHaveBeenCalled();
     expect(sendBookingEmails).toHaveBeenCalled();
@@ -280,6 +281,7 @@ describe("finalizePaystackTransaction", () => {
       room: { id: "2", name: "2 Rooms" },
       rooms_count: 2,
       guests: 3,
+      source: null,
     });
   });
 

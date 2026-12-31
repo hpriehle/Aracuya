@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const list = vi.fn();
 const del = vi.fn();
+const get = vi.fn();
 vi.mock("googleapis", () => ({
   google: {
     auth: { JWT: class {} },
-    calendar: () => ({ events: { list, delete: del } }),
+    calendar: () => ({ events: { list, delete: del, get } }),
   },
 }));
 
@@ -94,5 +95,36 @@ describe("findBooking", () => {
     expect((await findBooking("ARC-1A2B3C4D"))?.id).toBe("p");
     expect(list.mock.calls[0][0].privateExtendedProperty).toEqual(["source=aracuya-site", "bookingId=ARC-1A2B3C4D"]);
     expect(await findBooking("ARC-00000000")).toBeNull();
+  });
+});
+
+describe("bot holds on Google", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    list.mockReset();
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "sa@example.com";
+    process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "key";
+    process.env.GOOGLE_BOOKING_CALENDAR_ID = "cal";
+    delete process.env.BOOKING_CALENDAR_MOCK;
+  });
+
+  it("a deleted event is null for getEvent and readable for getEventOrDeleted", async () => {
+    get.mockResolvedValue({ data: { id: "abcde", status: "cancelled" } });
+    const { getEvent, getEventOrDeleted } = await import("./calendar");
+    expect(await getEvent("abcde")).toBeNull();
+    expect(await getEventOrDeleted("abcde")).toMatchObject({ status: "cancelled" });
+    get.mockRejectedValue(Object.assign(new Error("gone"), { code: 404 }));
+    expect(await getEventOrDeleted("abcde")).toBeNull();
+  });
+
+  it("openBotHolds asks for this phone's holds and leaves out the ones that ran out", async () => {
+    const mine = (id: string, minutes: number) => ({
+      id,
+      extendedProperties: { private: { status: "hold", botPhone: "+233241234567", expiresAt: new Date(Date.now() + minutes * 60_000).toISOString() } },
+    });
+    list.mockResolvedValue({ data: { items: [mine("live", 5), mine("old", -5)] } });
+    const { openBotHolds } = await import("./calendar");
+    expect((await openBotHolds("+233241234567")).map((e) => e.id)).toEqual(["live"]);
+    expect(list.mock.calls[0][0].privateExtendedProperty).toEqual(["source=aracuya-site", "status=hold", "botPhone=+233241234567"]);
   });
 });

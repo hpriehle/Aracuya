@@ -106,6 +106,32 @@ describe("reportReferralBooking never breaks a booking", () => {
     expect(console.error).toHaveBeenCalledWith("[referral] Abeiku report failed", "ARC-1A2B3C4D", 422);
   });
 
+  it("a network error and a 5xx are tried again, at most 3 times in all", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(new Response("", { status: 503 }));
+    await reportReferralBooking(session());
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][1].body).toBe(fetchMock.mock.calls[0][1].body);
+    expect(console.error).not.toHaveBeenCalled();
+
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(new Response("", { status: 500 }));
+    await reportReferralBooking(session());
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(console.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("a 4xx is not tried again", async () => {
+    fetchMock.mockResolvedValue(new Response("", { status: 422 }));
+    await reportReferralBooking(session());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries the bot as source, null for a site booking, and never the placeholder email", () => {
+    expect(buildReferralReport(session())!.source).toBeNull();
+    const bot = buildReferralReport(session({ source: "whatsapp_bot" }, { customer_email: "arc-1a2b3c4d@no-email.aracuya.com" }))!;
+    expect(bot).toMatchObject({ source: "whatsapp_bot", guest_email: null });
+  });
+
   it("does not call Abeiku for a session without a booking", async () => {
     await reportReferralBooking(session({ bookingId: "" }));
     expect(fetchMock).not.toHaveBeenCalled();

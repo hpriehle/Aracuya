@@ -8,6 +8,7 @@ import { confirmBooking, getEvent, releaseHold, type BookingProps } from "./cale
 import { sendBookingEmails, sendOwnerAlert } from "./email";
 import { ghlBookingConfirmed } from "./ghl-booking";
 import { reportPaystackReferralBooking, reportReferralBooking } from "./referral-report";
+import { realEmail } from "@/lib/bot/source";
 import { sendMetaPurchase } from "@/lib/meta/capi";
 import { isStripeTestMode } from "@/lib/payments/stripe";
 import {
@@ -21,6 +22,9 @@ export function paidLabel(session: Stripe.Checkout.Session): string {
   const amount = (session.amount_total ?? 0) / 100;
   return `$${amount.toFixed(2)} ${(session.currency ?? "usd").toUpperCase()} by card`;
 }
+
+/** A bot booking has no browser behind it: Meta gets it as a chat sale. */
+const chatSale = (p: BookingProps) => (p.botPhone ? { actionSource: "chat" } : {});
 
 export async function finalizeStripeSession(
   session: Stripe.Checkout.Session
@@ -47,6 +51,7 @@ export async function finalizeStripeSession(
         value: (session.amount_total ?? 0) / 100,
         currency: (session.currency ?? "usd").toUpperCase(),
         test: isStripeTestMode(),
+        ...chatSale(props),
       });
       await ghlBookingConfirmed(props, label, isStripeTestMode());
       await sendBookingEmails(props, label, isStripeTestMode());
@@ -59,6 +64,7 @@ export async function finalizeStripeSession(
     // cleaned up). Don't guess at availability; get a human to sort it out.
     console.error("[booking] paid session without a hold", session.id, err);
     const m = session.metadata ?? {};
+    const email = realEmail(session.customer_details?.email ?? session.customer_email);
     await sendOwnerAlert(`paid booking ${m.bookingId} has no calendar hold`, [
       "A guest paid, but their calendar hold no longer exists, so the dates are NOT blocked.",
       "Check the calendar, add the booking by hand, or refund in Stripe.",
@@ -66,7 +72,7 @@ export async function finalizeStripeSession(
       `Booking: ${m.bookingId}`,
       `Stay: ${m.checkIn} → ${m.checkOut}`,
       `Rooms: ${m.roomsLabel}`,
-      `Guest: ${m.guestName} (${session.customer_details?.email ?? session.customer_email}, ${m.guestPhone})`,
+      `Guest: ${m.guestName} (${email ?? "no email"}, ${m.guestPhone})`,
       `Paid: ${label}`,
       `Stripe session: ${session.id}`,
     ], {
@@ -74,7 +80,7 @@ export async function finalizeStripeSession(
       externalId: `no-hold-${m.bookingId ?? session.id}`,
       name: m.guestName ?? "",
       phone: m.guestPhone,
-      email: session.customer_details?.email ?? session.customer_email ?? undefined,
+      email,
       isTest: isStripeTestMode(),
     });
     return null;
@@ -84,6 +90,15 @@ export async function finalizeStripeSession(
 export async function releaseStripeSession(session: Stripe.Checkout.Session): Promise<void> {
   const eventId = session.metadata?.eventId;
   if (eventId) await releaseHold(eventId);
+}
+
+/** Why a paid Paystack transaction may not confirm this hold, or null when it may. */
+export function paystackProblem(tx: PaystackTransaction, props: BookingProps): "wrong-amount" | "late-pay" | null {
+  if (tx.currency !== "GHS" || tx.amount < Math.round(Number(props.totalGhs) * 100)) return "wrong-amount";
+  // Paystack's page has no time limit. Once the hold has run out the dates
+  // stop counting as taken, so someone else may have booked them since.
+  const paidAt = Date.parse(tx.paid_at ?? "") || Date.now();
+  return props.expiresAt && paidAt > Date.parse(props.expiresAt) ? "late-pay" : null;
 }
 
 /**
@@ -99,6 +114,7 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
   if (!eventId) return null;
 
   const label = paystackPaidLabel(tx);
+  const email = realEmail(tx.customer?.email);
   // A Google error throws, so the webhook answers 500 and Paystack retries
   // instead of the owner getting a false "no hold" alert.
   const event = await getEvent(eventId);
@@ -114,14 +130,14 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
       `Booking: ${m.bookingId}`,
       `Stay: ${m.checkIn} → ${m.checkOut}`,
       `Rooms: ${m.roomsLabel}`,
-      `Guest: ${m.guestName} (${tx.customer?.email ?? "no email"}, ${m.guestPhone})`,
+      `Guest: ${m.guestName} (${email ?? "no email"}, ${m.guestPhone})`,
       `Paid: ${label}`,
       `Paystack reference: ${tx.reference}`,
     ], {
       externalId: `${kind}-${m.bookingId ?? tx.reference}`,
       name: m.guestName ?? "",
       phone: m.guestPhone,
-      email: tx.customer?.email,
+      email,
       isTest: isPaystackTestMode(),
     });
 
@@ -131,17 +147,14 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
     return null;
   }
 
-  const expected = Math.round(Number(props.totalGhs) * 100);
-  if (tx.currency !== "GHS" || tx.amount < expected) {
-    console.error("[booking] Paystack amount mismatch", tx.reference, tx.currency, tx.amount, expected);
+  const problem = paystackProblem(tx, props);
+  if (problem === "wrong-amount") {
+    console.error("[booking] Paystack amount mismatch", tx.reference, tx.currency, tx.amount, props.totalGhs);
     await alertOwner("wrong-amount", "paid the wrong amount", `Expected GH₵${props.totalGhs}; Paystack received ${label}. The booking was NOT confirmed.`);
     return null;
   }
 
-  // Paystack's page has no time limit. Once the hold has run out the dates
-  // stop counting as taken, so someone else may have booked them since.
-  const paidAt = Date.parse(tx.paid_at ?? "") || Date.now();
-  if (props.expiresAt && paidAt > Date.parse(props.expiresAt)) {
+  if (problem === "late-pay") {
     console.error("[booking] Paystack payment after the hold expired", tx.reference);
     await alertOwner(
       "late-pay",
@@ -162,6 +175,7 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
       value: tx.amount / 100,
       currency: tx.currency,
       test: isPaystackTestMode(),
+      ...chatSale(confirmed),
     });
     await ghlBookingConfirmed(confirmed, label, isPaystackTestMode());
     await sendBookingEmails(confirmed, label, isPaystackTestMode());
