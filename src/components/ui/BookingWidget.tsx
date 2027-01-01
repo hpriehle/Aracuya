@@ -91,6 +91,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const calendarRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const askRef = useRef<HTMLParagraphElement>(null);
+  const openedBefore = useRef(false);
+  const openedByRoom = useRef(false);
 
   const tiers = useTiers(); // same order as property.pricingTiers: only the 1 Room price can differ
   const tier = tiers[selectedTier];
@@ -121,6 +123,15 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     setCalendarOpen(true);
     setAsked((n) => n + 1);
   }, []);
+  // A room tap leads on to the dates, once: closed without dates after that, the guest closed it.
+  function pickRoom(i: number) {
+    setSelectedTier(i);
+    if (calendarOpen || openedBefore.current || !noDates || calendarFailed || sent) return;
+    // WeekendPreset keeps a <style> after the card until it has filled in the weekend, and leaves an open calendar alone.
+    if (cardRef.current?.parentElement?.querySelector(":scope > div ~ style")) return;
+    openedByRoom.current = true;
+    setCalendarOpen(true);
+  }
   // Known before the first tap: can the calendar load at all?
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10); // Ghana is on UTC
@@ -304,6 +315,11 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   }, []);
   useEffect(() => {
     if (!calendarOpen) return;
+    openedBefore.current = true;
+    // After a room tap nothing moves: the guest may be comparing the prices.
+    const byRoom = openedByRoom.current;
+    openedByRoom.current = false;
+    if (byRoom) return;
     // Keyboard and screen reader users land on the line that says why, right before the calendar.
     if (asked) askRef.current?.focus({ preventScroll: true });
     showCalendar();
@@ -469,7 +485,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               data-tier-rooms={t.rooms}
               data-tier-selected={selectedTier === i || undefined}
               suppressHydrationWarning
-              onClick={() => setSelectedTier(i)}
+              onClick={() => pickRoom(i)}
               disabled={!fits}
               title={fits ? undefined : "Not available for these dates"}
               className={cn(
