@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import { STAY_EVENT } from "@/lib/booking/availability";
+import { type SentRequest, saveSentRequest } from "@/lib/booking/whatsapp";
+import { rooms } from "@/data/rooms";
 import { BookingWidget } from "./BookingWidget";
 
 vi.mock("./lazy-file", () => ({ lazyFile: () => () => new Promise(() => {}) }));
@@ -41,11 +43,13 @@ const Card = () => {
   return (tree = BookingWidget({ fromUrl }));
 };
 const [TIER, CHECK_IN, CHECK_OUT, OPEN] = [3, 4, 5, 6];
+let commits: string[] = []; // every render of the page being visited, in order
 function render() {
   next = 0;
   rendering = true;
   const html = renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(Card) as ReactElement));
   rendering = false;
+  commits.push(html);
   return html;
 }
 const settle = () => new Promise((done) => setTimeout(done));
@@ -102,6 +106,7 @@ afterEach(() => {
 /** Opens a page with a booking card in this tab: first render, the effects that run once, the answers, the card after them. */
 async function visit(search = "", pathname = "/reserve") {
   states = ["GHS", 11.6];
+  commits = [];
   vi.stubGlobal("window", {
     location: { search, pathname },
     history: { replaceState() {} },
@@ -111,6 +116,9 @@ async function visit(search = "", pathname = "/reserve") {
   });
   render();
   for (const e of effects.filter((e) => e.deps?.length === 0 || e.deps?.[0] === "layout")) e.run();
+  render();
+  // The kept room goes on one render after ?rooms= (the only effect that depends on one number), before any answer.
+  effects.find((e) => e.deps?.length === 1 && typeof e.deps[0] === "number")?.run();
   await settle();
   const html = render();
   // The card's own look at the nights of dates that did not come through the calendar.
@@ -363,6 +371,51 @@ describe("a kept stay is checked before it is shown", () => {
     pickInCalendar(WEEKEND);
     expect(shown(render())).toEqual({ room: "2 Rooms", dates: "Mar 7 — Mar 9", total: "GH₵2,700", reserve: "yes" });
     expect(shown(await stripStay(OTHER))).toMatchObject({ dates: "Mar 14 — Mar 16" });
+  });
+});
+
+describe("a kept room on a /stay page whose pre-paint script already drew the page's own room", () => {
+  // prepaint.ts draws the room of ?rooms= into the HTML before React, which never learns of it: React writes a tab or
+  // the price only when it differs between two of its own renders. This replays the visit's renders that way.
+  const look = (html: string) => ({
+    tabs: [...html.matchAll(/data-tier-rooms="(\d)"( data-tier-selected="true")?/g)].map((m) => !!m[2]),
+    price: /data-tier-price[^>]*>([^<]*)</.exec(html)![1],
+  });
+  function drawn(prepainted: string) {
+    const dom = look(prepainted);
+    commits.forEach((html, i) => {
+      if (!i) return;
+      const [was, now] = [look(commits[i - 1]), look(html)];
+      now.tabs.forEach((selected, t) => selected !== was.tabs[t] && (dom.tabs[t] = selected));
+      if (now.price !== was.price) dom.price = now.price;
+    });
+    return dom;
+  }
+
+  // the room each /stay page opens on (src/app/stay/[audience]/page.tsx)
+  for (const [audience, own] of Object.entries({ couples: 1, groups: 3, weekend: 1 }))
+    for (const kept of [1, 2, 3])
+      it(`/stay/${audience} (opens on ${own}), ${kept} kept: one tab, its price and its total, the room Reserve books`, async () => {
+        vi.stubGlobal("performance", { getEntriesByType: () => [{ name: `https://aracuya.com/stay/${audience}` }] });
+        const prepainted = await visit(`?rooms=${own}`, `/stay/${audience}`); // nothing kept: the page's own room
+        expect(look(prepainted).tabs.filter(Boolean)).toHaveLength(1);
+        store.set(KEY, JSON.stringify({ rooms: kept, ...WEEKEND }));
+        const html = await visit(`?rooms=${own}`, `/stay/${audience}`);
+        const tier = rooms[0].pricingTiers.find((t) => t.rooms === kept)!;
+        expect(shown(html)).toEqual({ room: tier.label, dates: "Mar 7 — Mar 9", total: `GH₵${(2 * tier.price).toLocaleString("en-US")}`, reserve: "yes" });
+        expect(drawn(prepainted)).toEqual(look(html));
+        expect(look(html).price).toBe(`GH₵${tier.price.toLocaleString("en-US")}`);
+        expect(JSON.parse(store.get(KEY)!).rooms).toBe(kept); // and it is what the form and Reserve get
+      });
+
+  it("what was sent on WhatsApp from this page wins over the kept room, drawn the same way", async () => {
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/couples" }] });
+    const prepainted = await visit("?rooms=1", "/stay/couples");
+    store.set(KEY, JSON.stringify({ rooms: 2 }));
+    saveSentRequest({ ...WEEKEND, rooms: 3, path: "/stay/couples", urlStay: "null|null", url: "https://wa.me/1", at: Date.now(), stay: "", total: "" } as SentRequest);
+    const html = await visit("?rooms=1", "/stay/couples");
+    expect(shown(html).room).toBe("Entire House");
+    expect(drawn(prepainted)).toEqual(look(html));
   });
 });
 

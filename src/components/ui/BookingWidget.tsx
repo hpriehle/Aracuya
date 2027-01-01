@@ -137,6 +137,15 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       setCheckOut(kept.checkOut);
     }
   }
+  // The kept room goes on the card one render after ?rooms=: React first draws the address's room over what the
+  // pre-paint script drew (prepaint.ts), which it cannot see. In the same render the script's tab and price would stay.
+  const [keptTier, setKeptTier] = useState<number | null>(null);
+  useEffect(() => {
+    if (keptTier === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once per kept room, see above
+    setSelectedTier(keptTier);
+    setKeptTier(null);
+  }, [keptTier]);
   // Dates the guest chose on this card: kept for the next page, and they end the wait for older ones.
   const [choseDates, setChoseDates] = useState(false);
   function choose(dates: { checkIn?: string; checkOut?: string }) {
@@ -171,7 +180,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     const before = readStay();
     const { location } = window;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
-    if ((pageWroteRooms(location.pathname, location.search) || !params.has("rooms")) && before.rooms) setSelectedTier(startingTier(before.rooms));
+    if ((pageWroteRooms(location.pathname, location.search) || !params.has("rooms")) && before.rooms) setKeptTier(startingTier(before.rooms));
     if (before.checkIn && before.checkOut) {
       setKept({ checkIn: before.checkIn, checkOut: before.checkOut });
       fetch(`/api/availability?start=${before.checkIn}&end=${before.checkOut}`)
@@ -192,7 +201,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     const stored = readSentRequest(window.location.pathname);
     if (stored && sameAsk(stored, window.location.search)) {
       take(stored.checkIn, stored.checkOut);
-      setSelectedTier(startingTier(stored.rooms)); // what was sent wins over ?rooms= in the address
+      setKeptTier(startingTier(stored.rooms)); // what was sent wins over ?rooms= in the address
       setSent(stored);
     } else if (take(urlIn, urlOut)) saveSentRequest(null);
     else setSent(stored);
