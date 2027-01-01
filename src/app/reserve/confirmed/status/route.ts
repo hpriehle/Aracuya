@@ -3,7 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { settleUnpaidPaystack } from "@/lib/booking/confirm";
-import { endedUnpaid, verifyTransaction } from "@/lib/payments/paystack";
+import { endedUnpaid, PaystackError, verifyTransaction } from "@/lib/payments/paystack";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ waiting });
   } catch (err) {
     console.error("[reserve/confirmed/status]", err);
+    // Paystack does not know this payment: an answer too, and the page says so.
+    if (err instanceof PaystackError && err.unknownReference) return NextResponse.json({ waiting: false });
     return NextResponse.json({ error: "Could not check" }, { status: 502 });
   }
 }

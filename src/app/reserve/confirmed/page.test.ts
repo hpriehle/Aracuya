@@ -131,7 +131,7 @@ it("Stripe, paid while the calendar is down: the guest still sees the payment, n
 
   // Stripe itself down: we don't know that they paid.
   retrieve.mockRejectedValue(new Error("Stripe down"));
-  expect(await html({ session_id: "cs_test_1" })).toContain("find that booking");
+  expect(await html({ session_id: "cs_test_1" })).toContain("check your payment right now");
   error.mockRestore();
 });
 
@@ -166,7 +166,7 @@ it("Paystack itself down: we don't know that they paid, so the page doesn't say 
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   paystack.verifyTransaction.mockRejectedValue(new Error("Paystack down"));
   const page = await html({ reference: "ARC-1A2B3C4D" });
-  expect(page).toContain("find that booking");
+  expect(page).toContain("check your payment right now");
   expect(page).not.toMatch(/Payment received|Payment not completed|Waiting for your approval/);
   error.mockRestore();
 });

@@ -172,6 +172,10 @@ The MTN-direct code described above is gone (`src/lib/payments/momo.ts`, `/api/m
 - **Confirming:** the webhook (`charge.success`) and `/reserve/confirmed?reference=ARC-…` both fetch
   the transaction from Paystack and call `finalizePaystackTransaction`: calendar confirmed, GHL tag,
   guest notices, Abeiku report, one Meta Purchase (event id = booking id). Whichever runs second does nothing.
+- **Provider can't be reached** (network error, time limit, 5xx, 429, or any answer that isn't a clear "unknown"):
+  `/reserve/confirmed` says we can't check the payment right now and not to pay again. Mobile Money checks by itself
+  every few seconds and then shows the real state; card has a "Check again" button. "We couldn't find that booking"
+  is only for a reference or session the provider says it doesn't know (Paystack 400/404, Stripe 404) or a bad link.
 - **Not confirmed automatically** (the owner gets an alert in the Aracuya inbox instead): the hold is
   gone, the amount or currency is wrong, or the payment arrived after the 30-minute hold ran out.
 - **Unpaid holds:** Paystack's "Cancel payment" link releases the hold at once; otherwise it expires

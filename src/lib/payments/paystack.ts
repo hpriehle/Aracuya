@@ -21,6 +21,13 @@ export class PaystackNotConfiguredError extends Error {
   }
 }
 
+export class PaystackError extends Error {
+  /** `unknownReference`: Paystack itself answered 400 or 404. Anything else (5xx, 429, a proxy's page) says nothing about the payment. */
+  constructor(message: string, readonly unknownReference: boolean) {
+    super(message);
+  }
+}
+
 function secretKey(): string {
   const key = process.env.PAYSTACK_SECRET_KEY;
   if (!key) throw new PaystackNotConfiguredError();
@@ -47,7 +54,10 @@ async function api<T>(path: string, init?: { method: "POST"; body: unknown }): P
   });
   const data = (await res.json().catch(() => null)) as { status?: boolean; message?: string; data?: T } | null;
   if (!res.ok || !data?.status || !data.data) {
-    throw new Error(`Paystack ${path.split("/").slice(0, 3).join("/")} failed: ${res.status} ${data?.message ?? ""}`);
+    throw new PaystackError(
+      `Paystack ${path.split("/").slice(0, 3).join("/")} failed: ${res.status} ${data?.message ?? ""}`,
+      (res.status === 400 || res.status === 404) && !!data?.message
+    );
   }
   return data.data;
 }
