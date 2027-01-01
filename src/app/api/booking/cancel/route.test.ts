@@ -79,6 +79,57 @@ describe("GET /api/booking/cancel (Paystack)", () => {
   });
 });
 
+describe("GET /api/booking/cancel: the stay goes back with the guest", () => {
+  const PLAIN = "https://aracuya.com/reserve?payment=cancelled";
+  const FILLED = `${PLAIN}&rooms=1&checkin=2027-01-08&checkout=2027-01-10`;
+  const stay = { rooms: "1", checkIn: "2027-01-08", checkOut: "2027-01-10", guestName: "Ama Mensah", guestEmail: "ama@example.com", guestPhone: "+233 24 123 4567" };
+  const known = (over: Record<string, string> = {}) =>
+    getEvent.mockResolvedValue({
+      extendedProperties: { private: { bookingId: "ARC-1A2B3C4D", status: "hold", provider: "paystack", paymentRef: "ARC-1A2B3C4D", ...stay, ...over } },
+    });
+  const location = async () => (await cancel()).headers.get("location");
+
+  it("Paystack, unpaid: room and dates only, never name, number or email", async () => {
+    known();
+    paystack("abandoned");
+    expect(await location()).toBe(FILLED);
+    expect(releaseHold).toHaveBeenCalledWith("evt_1");
+  });
+
+  it("Stripe, unpaid: the same", async () => {
+    known({ provider: "stripe", paymentRef: "cs_test_1" });
+    sessions.retrieve.mockResolvedValue({ status: "open", payment_status: "unpaid" });
+    sessions.expire.mockResolvedValue({ status: "expired", payment_status: "unpaid" });
+    expect(await location()).toBe(FILLED);
+  });
+
+  it("the payment can't be looked up: the hold is kept, the stay is still filled in", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    known();
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await location()).toBe(FILLED);
+    expect(releaseHold).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("another booking's id, no event, or a calendar error: today's address", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    known({ bookingId: "ARC-FFFFFFFF" });
+    expect(await location()).toBe(PLAIN);
+    getEvent.mockResolvedValue(null);
+    expect(await location()).toBe(PLAIN);
+    getEvent.mockRejectedValue(new Error("calendar down"));
+    expect(await location()).toBe(PLAIN);
+    error.mockRestore();
+  });
+
+  it("still being paid: the waiting page, as before", async () => {
+    known();
+    paystack("ongoing");
+    expect(await location()).toBe("https://aracuya.com/reserve/confirmed?reference=ARC-1A2B3C4D");
+  });
+});
+
 describe("GET /api/booking/cancel (Stripe)", () => {
   const BACK = "https://aracuya.com/reserve?payment=cancelled";
   const CONFIRMED = "https://aracuya.com/reserve/confirmed?session_id=cs_test_1";

@@ -5,8 +5,9 @@ import { cn } from "@/lib/utils";
 import { WHATSAPP_DISPLAY, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import type { PricingTier } from "@/types/room";
-import { PhoneInput } from "./PhoneInput";
+import { PhoneInput, internationalPhone, problemOf } from "./PhoneInput";
 import { BookingHelp } from "./BookingHelp";
+import { readDraft, writeDraft } from "@/lib/booking/draft";
 import { isCompletePhone } from "@/lib/booking/phone";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { type SentRequest, openWhatsApp, refWithPrice, urlStay, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
@@ -178,16 +179,20 @@ export function BookingCheckout({
   const totalGhs = tier.price * nights;
   const approxUsd = Math.ceil(totalGhs / rate);
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [phoneProblem, setPhoneProblem] = useState("");
-  const [guests, setGuests] = useState(Math.min(2, maxGuests));
+  // What the guest typed before in this tab. Rendered only after the guest taps Reserve,
+  // so reading the browser here (and the timezone below) can't break hydration.
+  const [draft] = useState(readDraft);
+  const [name, setName] = useState(draft.name ?? "");
+  const [email, setEmail] = useState(draft.email ?? "");
+  const [country, setCountry] = useState(draft.country); // undefined until the guest picks one
+  const [national, setNational] = useState(draft.national ?? "");
+  const [phone, setPhone] = useState(() => internationalPhone(country ?? "GH", national));
+  const [phoneProblem, setPhoneProblem] = useState(() => problemOf(country ?? "GH", national));
+  const [guests, setGuests] = useState(Math.min(draft.guests ?? 2, maxGuests));
   // Ghana visitors (by timezone) get Mobile Money first and selected; everyone else the card.
-  // Rendered only after the guest taps Reserve, so reading the browser here can't break hydration.
-  const [ghana, setGhana] = useState(inGhanaTimezone);
-  const [method, setMethod] = useState<Method>(ghana ? "momo" : "card");
-  const [methodTapped, setMethodTapped] = useState(false);
+  const [ghana, setGhana] = useState(() => (country ? country === "GH" : inGhanaTimezone()));
+  const [method, setMethod] = useState<Method>(draft.method ?? (ghana ? "momo" : "card"));
+  const [methodTapped, setMethodTapped] = useState(!!draft.method);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [website, setWebsite] = useState(""); // honeypot
   const [submitting, setSubmitting] = useState(false);
@@ -215,6 +220,10 @@ export function BookingCheckout({
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per form open
   }, []);
+
+  useEffect(() => {
+    writeDraft({ country, national, name, email, guests, method: methodTapped ? method : undefined });
+  }, [country, national, name, email, guests, method, methodTapped]);
 
   const saveTypedNumber = () => saveNumber({ rooms: tier.rooms, checkIn, checkOut, phone, name, website });
   // Two seconds without typing, for a guest who stops at the number and never leaves the field.
@@ -392,12 +401,15 @@ export function BookingCheckout({
           <PhoneInput
             id="booking-phone"
             required
+            defaultCountry={country}
+            defaultNational={national}
             isDark={isDark}
             inputClassName={input}
             invalid={!!fieldErrors.phone}
             onLeaveWrong={(problem) => setFieldErrors((errs) => ({ ...errs, phone: problem }))}
-            onChange={(v, problem) => { setPhone(v); setPhoneProblem(problem); clearError("phone"); }}
+            onChange={(v, problem, typed) => { setPhone(v); setPhoneProblem(problem); setNational(typed); clearError("phone"); }}
             onCountryChange={(c) => {
+              setCountry(c);
               setGhana(c === "GH");
               if (!methodTapped) setMethod(c === "GH" ? "momo" : "card");
             }}
