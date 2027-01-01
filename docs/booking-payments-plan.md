@@ -177,6 +177,11 @@ The MTN-direct code described above is gone (`src/lib/payments/momo.ts`, `/api/m
   every few seconds and then shows the real state; card has a "Check again" button. "We couldn't find that booking"
   is only for a reference or session the provider says it doesn't know (Paystack 400/404, Stripe 404) or a bad link.
 - **Not confirmed automatically** (the owner gets an alert in the Aracuya inbox instead): the hold is
-  gone, the amount or currency is wrong, or the payment arrived after the 30-minute hold ran out.
+  gone, the amount or currency is wrong, or the payment arrived after the 30-minute hold ran out and one of
+  the nights is no longer free.
+- **Paid after the hold ran out** (`confirmExpiredHold`): the dates are taken again, then checked against every
+  calendar and feed, newer unpaid holds too. All free: confirmed as usual. The alert stays when a night is taken,
+  check-in day has passed, the payment came more than 24 hours after the hold ended, the hold was removed before
+  it ended, or the WhatsApp bot made the booking.
 - **Unpaid holds:** Paystack's "Cancel payment" link releases the hold at once; otherwise it expires
   and the sweep removes it. Paystack sends no webhook for an abandoned payment.

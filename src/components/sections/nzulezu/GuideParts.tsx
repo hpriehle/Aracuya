@@ -81,11 +81,14 @@ export function PhotoHero({
   eyebrow,
   title,
   intro,
+  sizes = "100vw",
 }: {
-  photo: NzulezuPhoto;
+  /** Aracuya's own photos have no author to credit. */
+  photo: NzulezuPhoto | { src: string; alt: string };
   eyebrow: string;
   title: string;
   intro: string;
+  sizes?: string;
 }) {
   return (
     <section className="relative flex min-h-[75vh] w-full items-end overflow-hidden text-cream">
@@ -94,7 +97,7 @@ export function PhotoHero({
         alt={photo.alt}
         fill
         priority
-        sizes="100vw"
+        sizes={sizes}
         className="object-cover"
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/30" />
@@ -109,9 +112,11 @@ export function PhotoHero({
           </p>
         </div>
       </Container>
-      <p className="absolute bottom-3 right-4 z-10 font-body text-[11px] font-light text-cream/60">
-        <PhotoCredit photo={photo} light />
-      </p>
+      {"author" in photo && (
+        <p className="absolute bottom-3 right-4 z-10 font-body text-[11px] font-light text-cream/60">
+          <PhotoCredit photo={photo} light />
+        </p>
+      )}
     </section>
   );
 }
@@ -290,6 +295,13 @@ export function MoreOnNzulezu({ current }: { current: "/nzulezu" | "/nzulezo" | 
                 </Link>
               ))}
           </div>
+          <p className="mt-10 font-body text-body font-light leading-relaxed text-gray">
+            Coming from Accra? See how{" "}
+            <Link href="/weekend-getaway-from-accra" className="text-green underline underline-offset-4">
+              a weekend getaway from Accra
+            </Link>{" "}
+            works, from Friday to Sunday.
+          </p>
         </div>
       </Container>
     </section>

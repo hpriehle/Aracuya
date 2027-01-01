@@ -4,7 +4,15 @@
 // first); confirmBooking() is idempotent so emails go out once.
 
 import type Stripe from "stripe";
-import { confirmBooking, getEvent, getEventOrDeleted, releaseHold, type BookingProps } from "./calendar";
+import {
+  confirmBooking,
+  confirmExpiredHold,
+  getEvent,
+  getEventOrDeleted,
+  holdEnd,
+  releaseHold,
+  type BookingProps,
+} from "./calendar";
 import { sendBookingEmails, sendOwnerAlert } from "./email";
 import { ghlBookingConfirmed } from "./ghl-booking";
 import { todayInGhana } from "./pricing";
@@ -117,8 +125,34 @@ export function paystackProblem(tx: PaystackTransaction, props: BookingProps): "
   if (tx.currency !== "GHS" || tx.amount < Math.round(Number(props.totalGhs) * 100)) return "wrong-amount";
   // Paystack's page has no time limit. Once the hold has run out the dates
   // stop counting as taken, so someone else may have booked them since.
-  const paidAt = Date.parse(tx.paid_at ?? "") || Date.now();
-  return props.expiresAt && paidAt > Date.parse(props.expiresAt) ? "late-pay" : null;
+  return paidAt(tx) > holdEnd(props) ? "late-pay" : null;
+}
+
+const paidAt = (tx: PaystackTransaction) => Date.parse(tx.paid_at ?? "") || Date.now();
+
+/**
+ * The hold's time is up, or so nearly that it could end while we confirm: the dates must be checked again.
+ * Bookings by the WhatsApp bot never are (docs/bot-api.md promises paid_not_confirmed for a late payment).
+ */
+const needsRecheck = (p: BookingProps) => !p.botPhone && holdEnd(p) <= Date.now() + 60_000;
+
+/** May this paid hold, past its time, be confirmed if the dates are still free? Otherwise a person decides. */
+function mayTakeAgain(
+  tx: PaystackTransaction,
+  event: NonNullable<Awaited<ReturnType<typeof getEventOrDeleted>>>,
+  bookingId: string
+): boolean {
+  const p = event.extendedProperties?.private;
+  return (
+    p?.status === "hold" &&
+    p.bookingId === bookingId &&
+    needsRecheck(p) &&
+    paystackProblem(tx, p) !== "wrong-amount" &&
+    p.checkIn >= todayInGhana() &&
+    paidAt(tx) - holdEnd(p) <= 24 * 60 * 60_000 &&
+    // Deleted after its time: the sweep. Before it, or unknown: the guest cancelled, the payment failed or a person removed it.
+    (event.status !== "cancelled" || Date.parse(event.updated ?? "") >= holdEnd(p))
+  );
 }
 
 /**
@@ -163,6 +197,11 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
       isTest: isPaystackTestMode(),
     });
 
+  const payment = { paymentRef: tx.reference, paidLabel: label };
+  // Null when a night is taken: the alerts below.
+  const late = found && mayTakeAgain(tx, found, m.bookingId) ? await confirmExpiredHold(eventId, payment) : null;
+  if (late) return announce(tx, label, late);
+
   if (!event || !props || props.bookingId !== m.bookingId || props.status !== "hold") {
     console.error("[booking] paid Paystack transaction without a hold", tx.reference);
     await alertOwner("no-hold", "has no calendar hold", "A guest paid, but their calendar hold no longer exists, so the dates are NOT blocked.");
@@ -176,20 +215,25 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
     return null;
   }
 
-  if (problem === "late-pay") {
+  if (problem === "late-pay" || needsRecheck(props)) {
     console.error("[booking] Paystack payment after the hold expired", tx.reference);
     await alertOwner(
       "late-pay",
       "arrived after the hold expired",
-      "A guest paid after their 30-minute hold ran out. The dates may have been booked by someone else since, so this booking was NOT confirmed automatically."
+      `${problem ? "A guest paid after their 30-minute hold ran out." : "A guest paid in time, but the payment reached the site after their 30-minute hold ran out."} The dates may have been booked by someone else since, so this booking was NOT confirmed automatically.`
     );
     return null;
   }
 
-  const { newlyConfirmed, props: confirmed } = await confirmBooking(eventId, {
-    paymentRef: tx.reference,
-    paidLabel: label,
-  });
+  return announce(tx, label, await confirmBooking(eventId, payment));
+}
+
+/** The guest and owner notices of a Paystack booking, once. */
+async function announce(
+  tx: PaystackTransaction,
+  label: string,
+  { newlyConfirmed, props: confirmed }: Awaited<ReturnType<typeof confirmBooking>>
+): Promise<BookingProps> {
   if (newlyConfirmed) {
     // The Abeiku report runs alongside the guest notices; it never throws.
     const referral = reportPaystackReferralBooking(tx);
