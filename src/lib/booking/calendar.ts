@@ -19,6 +19,7 @@
 //                         dates. In-memory bookings still count in availability.
 
 import { createHash, randomUUID } from "node:crypto";
+import { unstable_cache } from "next/cache";
 import { google, type calendar_v3 } from "googleapis";
 import { rooms } from "@/data/rooms";
 import { utmSourceLabel } from "@/lib/referral";
@@ -142,39 +143,40 @@ function icalFeedUrls(): string[] {
     .filter((u) => u.startsWith("http"));
 }
 
-const FEED_TRY_MS = 3_500; // two tries: about 7 s at most
+const FEED_TRY_MS = 3_500; // two tries: 7 s at most
 
 /**
- * One OTA feed as blocks. `fresh` skips Next's fetch cache, which serves a copy
- * of any age once while it refreshes. A network error, timeout, 5xx or
- * incomplete calendar gets one more try, always fresh: a bad copy can be cached.
+ * One OTA feed as blocks, asked now. A network error, timeout, 5xx or
+ * incomplete calendar gets one more try.
  */
-async function listICalBlocks(url: string, fresh: boolean): Promise<CalendarBlock[]> {
-  type Answer = { ics?: string; why?: string | number };
-  const read = async (init: RequestInit): Promise<Answer> => {
-    const res = await fetch(url, init);
-    if (!res.ok) return { why: res.status };
-    const ics = await res.text();
-    return isCompleteICal(ics) ? { ics } : { why: "not a complete calendar" };
-  };
-  const attempt = (init: RequestInit): Promise<Answer> => {
-    let timer: NodeJS.Timeout;
-    // Not an abort signal: Next logs the whole address when a cached read is aborted halfway.
-    const timeout = new Promise<Answer>((resolve) => {
-      timer = setTimeout(() => resolve({ why: "timed out" }), FEED_TRY_MS);
-    });
-    const answer = read(init).catch((): Answer => ({ why: "network error" }));
-    return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
+async function readFeed(url: string): Promise<CalendarBlock[]> {
+  const attempt = async (): Promise<{ ics?: string; why?: string | number }> => {
+    try {
+      // no-store: a cached fetch would keep bad answers, and read a stalled one to its end.
+      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(FEED_TRY_MS) });
+      if (!res.ok) return { why: res.status };
+      const ics = await res.text();
+      return isCompleteICal(ics) ? { ics } : { why: "not a complete calendar" };
+    } catch (err) {
+      return { why: (err as Error).name === "TimeoutError" ? "timed out" : "network error" };
+    }
   };
 
-  let { ics, why } = await attempt(fresh ? { cache: "no-store" } : { next: { revalidate: 300 } });
+  let { ics, why } = await attempt();
   const refused = typeof why === "number" && why < 500; // asking again won't help
-  if (ics === undefined && !refused) ({ ics, why } = await attempt({ cache: "no-store" }));
+  if (ics === undefined && !refused) ({ ics, why } = await attempt());
   if (ics === undefined) {
     // Log only the host: these URLs contain private access tokens.
     throw new Error(`iCal fetch failed for ${new URL(url).host}: ${why}`);
   }
   return parseICalBlocks(ics, TOTAL_ROOMS);
+}
+
+/** readFeed through a 5-minute cache. A failed read is never stored. A copy past 5 minutes is served once more while it refreshes. */
+function readFeedCached(url: string): Promise<CalendarBlock[]> {
+  // Keyed by a hash, no arguments: Next logs the key when a refresh fails, and the address is private.
+  const key = createHash("sha256").update(url).digest("hex");
+  return unstable_cache(() => readFeed(url), ["ota-feed", key], { revalidate: 300 })();
 }
 
 /** Sample bookings relative to today so the widget can be exercised locally. */
@@ -216,7 +218,7 @@ export async function listBlocks(
   const [, googleEvents, ...feeds] = await Promise.all([
     sweepExpiredHolds(now).catch((err) => console.error("[holds] sweep failed", err)),
     listGoogleEvents(start, end),
-    ...icalFeedUrls().map((url) => listICalBlocks(url, freshFeeds)),
+    ...icalFeedUrls().map(freshFeeds ? readFeed : readFeedCached),
   ]);
   return [
     ...(isMockCalendar() ? mockBlocks() : []),

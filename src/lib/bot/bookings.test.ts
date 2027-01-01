@@ -2,6 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createHold, getEvent } from "@/lib/booking/calendar";
 import { botHold } from "./bookings";
 
+// The cached copy of every feed: nothing booked.
+vi.mock("next/cache", () => ({ unstable_cache: () => async () => [] }));
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -15,10 +18,10 @@ it("new dates just sold on a feed, after the cached copy: refused, and the guest
   vi.stubEnv("BOOKING_CALENDAR_MOCK", "1");
   vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_test_mock");
   vi.stubEnv("BLOCKING_ICAL_URLS", "https://ota.example/a.ics");
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    if (!url.includes("ota.example")) return Response.json({ rates: { GHS: 10 } });
-    return new Response(init?.cache === "no-store" ? sold : ics());
-  });
+  let feed = ics();
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("ota.example") ? new Response(feed) : Response.json({ rates: { GHS: 10 } })
+  );
   const phone = "+233241234567";
   const old = await createHold(
     {
@@ -28,6 +31,7 @@ it("new dates just sold on a feed, after the cached copy: refused, and the guest
     30,
     true
   );
+  feed = sold;
 
   await expect(
     botHold(
