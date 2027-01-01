@@ -28,6 +28,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-31 21:26 UTC:** the WhatsApp number is written out under the help line, with a Copy button. A guest who copies it and writes from there is no WhatsApp tap, so `whatsapp_taps` can drop without fewer questions behind it. Compare the arms over the same days, never across this moment.
 
+**Both arms changed on ____ UTC:** a row of the villa's room photos sits under the booking card (and on `/reserve`); a tap opens them full screen without leaving the page. Compare the arms over the same days, never across this moment.
+
 **Both arms changed on 2026-12-30 14:40 UTC:** tapping the yellow "Pick your dates first" line no longer closes the calendar. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-31 20:07 UTC:** without both dates picked, tapping "Select dates" again keeps the calendar open (before, every second tap closed it); a tap outside the card or Escape closes it. Compare the arms over the same days, never across this moment.
@@ -45,8 +47,6 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 **Both arms changed on 2026-12-31 17:34 UTC:** the email became optional when Mobile Money is chosen (a card still needed it until 18:44 UTC the same day, see the next change). Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-31 18:44 UTC:** the guest form asks for the phone number first and saves it as soon as it is complete, before payment ("Started booking" in the hub), and the email is optional for cards too. A saved number sends no Meta event, so Meta's `Lead` and `InitiateCheckout` count as before; only the Siteboard inbox gains these entries. Compare the arms over the same days, never across this moment.
-
-**Both arms changed on ____ UTC:** a row of the villa's room photos sits under the booking card (and on `/reserve`); a tap opens them full screen without leaving the page. Compare the arms over the same days, never across this moment.
 
 ## The switch
 
