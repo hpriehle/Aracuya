@@ -12,9 +12,12 @@ export function flagEmoji(country: string): string {
 
 export { internationalPhone };
 
+/** What is wrong with the number in the field; "" when it is whole or has no digits yet. */
+export const problemOf = (c: CountryCode, n: string) => (/\d/.test(n) ? phoneError(n, c) : "");
+
 interface PhoneInputProps {
-  /** Full number in international form, e.g. "+233 24 123 4567", and what is wrong with it ("" when whole or empty). */
-  onChange: (value: string, problem: string) => void;
+  /** Full number in international form, e.g. "+233 24 123 4567", what is wrong with it ("" when whole or empty), and the number as typed. */
+  onChange: (value: string, problem: string, national: string) => void;
   /** Called when the guest leaves the field (not just for its country) with a wrong number in it. */
   onLeaveWrong?: (problem: string) => void;
   /** Called when the guest picks another country. */
@@ -22,6 +25,8 @@ interface PhoneInputProps {
   inputClassName: string;
   isDark: boolean;
   defaultCountry?: CountryCode;
+  /** The number the field starts with, as the guest typed it before. */
+  defaultNational?: string;
   /** Lock the country (e.g. a Ghana-only number). */
   fixedCountry?: CountryCode;
   required?: boolean;
@@ -43,6 +48,7 @@ export function PhoneInput({
   inputClassName,
   isDark,
   defaultCountry = "GH",
+  defaultNational = "",
   fixedCountry,
   required,
   invalid,
@@ -52,7 +58,7 @@ export function PhoneInput({
 }: PhoneInputProps) {
   // Ghana by default, not guessed from the browser language: Ghanaian phones set to English (US/UK) showed +1 / +44.
   const [country, setCountry] = useState<CountryCode>(fixedCountry ?? defaultCountry);
-  const [national, setNational] = useState("");
+  const [national, setNational] = useState(defaultNational);
 
   const options = useMemo(() => {
     const names = new Intl.DisplayNames(["en"], { type: "region" });
@@ -63,10 +69,9 @@ export function PhoneInput({
 
   const dial = getCountryCallingCode(country);
   const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const problemOf = (c: CountryCode, n: string) => (/\d/.test(n) ? phoneError(n, c) : "");
   const emit = (c: CountryCode, n: string) => {
     clearTimeout(leaveTimer.current);
-    onChange(internationalPhone(c, n), problemOf(c, n));
+    onChange(internationalPhone(c, n), problemOf(c, n), n);
   };
 
   const prefix = (

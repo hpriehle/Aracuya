@@ -30,6 +30,12 @@ export async function GET(request: NextRequest) {
       if (props.payPage?.startsWith("cs_")) return toConfirmed(`session_id=${props.payPage}`);
     }
     if (props?.bookingId === bookingId && props.status === "hold") {
+      // The guest finds their room and dates filled in. Nothing else about them goes in the address.
+      if (props.rooms && props.checkIn && props.checkOut) {
+        back.searchParams.set("rooms", props.rooms);
+        back.searchParams.set("checkin", props.checkIn);
+        back.searchParams.set("checkout", props.checkOut);
+      }
       const sessionId = props.paymentRef;
       if (sessionId?.startsWith("cs_")) {
         const { sessions } = getStripe().checkout;
