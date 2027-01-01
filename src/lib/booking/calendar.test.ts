@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const list = vi.fn();
 const del = vi.fn();
 const get = vi.fn();
+const patch = vi.fn();
 vi.mock("googleapis", () => ({
   google: {
     auth: { JWT: class {} },
-    calendar: () => ({ events: { list, delete: del, get } }),
+    calendar: () => ({ events: { list, delete: del, get, patch } }),
   },
 }));
 
@@ -155,5 +156,113 @@ describe("bot holds on Google", () => {
     const { openBotHolds } = await import("./calendar");
     expect((await openBotHolds("+233241234567")).map((e) => e.id)).toEqual(["live"]);
     expect(list.mock.calls[0][0].privateExtendedProperty).toEqual(["source=aracuya-site", "status=hold", "botPhone=+233241234567"]);
+  });
+});
+
+// The webhook and the confirmation page both confirm, often at the same moment.
+describe("confirmBooking: confirmed once", () => {
+  const ID = "abcde12345";
+  const PAID = { paymentRef: "pi_1", paidLabel: "$60" };
+  const googleError = (code: number) => Object.assign(new Error(`Google ${code}`), { code });
+  /** One event, kept the way Google keeps it: every change gives a new etag, and If-Match is enforced. */
+  let event: { id: string; etag: string; status?: string; description?: string; extendedProperties: { private: Record<string, string> } };
+  let version = 0;
+  const change = (over: object) => {
+    event = { ...event, ...over, etag: `"${++version}"` };
+  };
+
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "sa@example.com";
+    process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "key";
+    process.env.GOOGLE_BOOKING_CALENDAR_ID = "cal";
+    delete process.env.BOOKING_CALENDAR_MOCK;
+    event = { id: ID, etag: '"0"', description: "Hold expires: soon", extendedProperties: { private: { status: "hold", bookingId: "ARC-1A2B3C4D" } } };
+    get.mockReset().mockImplementation(async () => ({ data: event }));
+    patch.mockReset().mockImplementation(async ({ requestBody }, options) => {
+      const ifMatch = options?.headers?.["If-Match"];
+      if (ifMatch && ifMatch !== event.etag) throw googleError(412);
+      change(requestBody);
+      return { data: event };
+    });
+  });
+
+  it("two calls at once: exactly one is newly confirmed", async () => {
+    const { confirmBooking } = await import("./calendar");
+    const results = await Promise.all([confirmBooking(ID, PAID), confirmBooking(ID, PAID)]);
+    expect(results.map((r) => r.newlyConfirmed).sort()).toEqual([false, true]);
+    expect(event.extendedProperties.private).toMatchObject({ status: "confirmed", paymentRef: "pi_1" });
+    expect(event.description).toBe("Paid: $60 (pi_1)");
+  });
+
+  it("an unrelated change in between (attachPaymentRef): still confirms, and keeps that change", async () => {
+    const { attachPaymentRef, confirmBooking } = await import("./calendar");
+    get.mockImplementationOnce(async () => {
+      const read = event;
+      await attachPaymentRef(ID, "cs_1", "cs_1");
+      return { data: read };
+    });
+    expect((await confirmBooking(ID, PAID)).newlyConfirmed).toBe(true);
+    expect(event.extendedProperties.private).toMatchObject({ status: "confirmed", payPage: "cs_1", paymentRef: "pi_1" });
+  });
+
+  it("deleted in between: the same error as a hold that is gone", async () => {
+    const { confirmBooking } = await import("./calendar");
+    get.mockImplementationOnce(async () => {
+      const read = event;
+      change({ status: "cancelled" });
+      return { data: read };
+    });
+    await expect(confirmBooking(ID, PAID)).rejects.toThrow(`Booking event ${ID} not found`);
+    expect(event.status).toBe("cancelled");
+  });
+
+  it("changed every time: gives up after 4 tries", async () => {
+    const { confirmBooking } = await import("./calendar");
+    patch.mockRejectedValue(googleError(412));
+    await expect(confirmBooking(ID, PAID)).rejects.toMatchObject({ code: 412 });
+    expect(patch).toHaveBeenCalledTimes(4);
+  });
+
+  it("any other Google error throws at once", async () => {
+    const { confirmBooking } = await import("./calendar");
+    patch.mockRejectedValue(googleError(503));
+    await expect(confirmBooking(ID, PAID)).rejects.toMatchObject({ code: 503 });
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("in-memory calendar", () => {
+    const held = async () => {
+      process.env.BOOKING_CALENDAR_MOCK = "1";
+      const calendar = await import("./calendar");
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+      const id = await calendar.createHold({
+        bookingId: "ARC-MEM", rooms: 1, roomsLabel: "1 Room", checkIn: day(90), checkOut: day(91), guestName: "Test Guest",
+        guestEmail: "guest@example.com", guestPhone: "+233 24 123 4567", guests: 2, totalGhs: 700, provider: "stripe",
+      }, 15, true);
+      return { calendar, id };
+    };
+    const clear = () => (globalThis as unknown as { __aracuyaMemoryEvents: Map<string, unknown> }).__aracuyaMemoryEvents.clear();
+    beforeEach(clear);
+
+    it("two calls at once: exactly one is newly confirmed", async () => {
+      const { calendar, id } = await held();
+      const results = await Promise.all([calendar.confirmBooking(id, PAID), calendar.confirmBooking(id, PAID)]);
+      expect(results.map((r) => r.newlyConfirmed).sort()).toEqual([false, true]);
+    });
+
+    it("changed in between: still confirms; deleted in between: gone", async () => {
+      const { calendar, id } = await held();
+      const [, confirmed] = await Promise.all([calendar.attachPaymentRef(id, "cs_1", "cs_1"), calendar.confirmBooking(id, PAID)]);
+      expect(confirmed).toMatchObject({ newlyConfirmed: true, props: { payPage: "cs_1", paymentRef: "pi_1" } });
+
+      clear();
+      const second = await held();
+      const [, gone] = await Promise.allSettled([
+        second.calendar.releaseHold(second.id),
+        second.calendar.confirmBooking(second.id, PAID),
+      ]);
+      expect(gone).toMatchObject({ status: "rejected", reason: { message: `Booking event ${second.id} not found` } });
+    });
   });
 });

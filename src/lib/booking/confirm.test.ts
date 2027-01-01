@@ -414,10 +414,18 @@ describe("a paid booking that is off the calendar", () => {
     expect(sendOwnerAlert).not.toHaveBeenCalled();
   });
 
-  it("Stripe: a failed look-up of the deleted event ends in the alert", async () => {
-    getEvent.mockRejectedValue(new Error("calendar down"));
-    expect(await stripe({ checkOut: day(-1) })).toBeNull();
-    expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
+  const google503 = Object.assign(new Error("Google 503"), { code: 503 });
+  const live = { status: "confirmed", extendedProperties: { private: { bookingId: ID, status: "hold" } } };
+  it.each([
+    ["on the read", () => getEvent.mockRejectedValue(google503)],
+    ["on the patch (the hold is still there)", () => getEvent.mockResolvedValue(live)],
+  ])("Stripe: a Google 503 %s throws, so the webhook retries; no alert", async (_name, lookUp) => {
+    confirmBooking.mockRejectedValue(google503);
+    lookUp();
+    await expect(stripe({ checkOut: day(5) })).rejects.toThrow("Google 503");
+    for (const fn of [sendOwnerAlert, sendBookingEmails, ghlBookingConfirmed, sendMetaPurchase, fetchMock]) {
+      expect(fn).not.toHaveBeenCalled();
+    }
   });
 });
 

@@ -68,7 +68,14 @@ async function loadBooking(sessionId: string | undefined) {
     if (session.payment_status !== "paid") return { paid: false as const, waiting: false };
     // The webhook normally confirms first; this covers it arriving late.
     // null = paid but the hold was gone; the owner has been alerted.
-    const confirmed = (await finalizeStripeSession(session)) !== null;
+    // A calendar error must not hide the payment from a guest who paid; the webhook retries.
+    const confirmed = await finalizeStripeSession(session).then(
+      (b) => b !== null,
+      (err) => {
+        console.error("[reserve/confirmed] not confirmed yet", err);
+        return false;
+      }
+    );
     const m = session.metadata ?? {};
     return {
       paid: true as const,
