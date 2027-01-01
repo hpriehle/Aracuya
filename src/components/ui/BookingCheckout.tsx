@@ -81,6 +81,13 @@ export function trackHeader(form: HTMLFormElement | null) {
   return () => observer.disconnect();
 }
 
+/** A tap on a field that is partly in view doesn't scroll by itself, so it stayed half under the header. */
+export function showField(e: React.MouseEvent) {
+  const field = e.target as HTMLElement;
+  // A list opens on mousedown: it moves before that, never while it is open. Anything else moves once the tap is over.
+  if (field.matches(e.type === "mousedown" ? "select" : "input, select")) field.scrollIntoView({ block: "nearest" });
+}
+
 /** Stay and number → event id. A try that failed is sent again with the same id: the inbox keeps one entry per id. */
 const startIds = new Map<string, string>();
 
@@ -405,7 +412,7 @@ export function BookingCheckout({
       <div className={cn("my-6 border-t", isDark ? "border-white/10" : "border-gray-light")} />
 
       {/* Guest details */}
-      <div className="space-y-4">
+      <div className="space-y-4" onMouseDown={showField} onClick={showField}>
         {/* Moving between the country and the number is not leaving the field */}
         <div className="block" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveTypedNumber(); }}>
           <label htmlFor="booking-phone" className={label}>WhatsApp number</label>

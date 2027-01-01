@@ -7,7 +7,7 @@ import { rooms } from "@/data/rooms";
 
 vi.mock("@/context/CurrencyContext", () => ({ useCurrency: () => ({ formatPrice: String, rate: 11.6, currency: "GHS" }) }));
 vi.mock("@/components/price/tiers", () => ({ usePriceTag: () => "" }));
-const { BookingCheckout, trackHeader } = await import("./BookingCheckout");
+const { BookingCheckout, showField, trackHeader } = await import("./BookingCheckout");
 const { PhoneInput } = await import("./PhoneInput");
 
 afterEach(() => vi.unstubAllGlobals());
@@ -55,4 +55,17 @@ it("the margin follows the real header, also when the weekends strip comes or go
   expect(setProperty).toHaveBeenLastCalledWith("--header", "148px");
   close!();
   expect(disconnect).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["click", "input", true],
+  ["click", "select", true], // its label was tapped
+  ["mousedown", "select", true], // before the list opens
+  ["mousedown", "input", false], // the tap is not over yet
+  ["click", "span", false],
+])("%s on %s: brought into view %s", (type, tag, moves) => {
+  const scrollIntoView = vi.fn();
+  const matches = (selector: string) => selector.split(", ").includes(tag);
+  showField({ type, target: { matches, scrollIntoView } } as unknown as Parameters<typeof showField>[0]);
+  expect(scrollIntoView.mock.calls).toEqual(moves ? [[{ block: "nearest" }]] : []);
 });
