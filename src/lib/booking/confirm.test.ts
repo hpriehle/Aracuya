@@ -10,7 +10,11 @@ const sendBookingEmails = vi.fn(async () => {});
 
 const getEvent = vi.fn();
 const releaseHold = vi.fn(async (_id: string) => {});
-vi.mock("./calendar", () => ({ confirmBooking, getEvent, getEventOrDeleted: getEvent, releaseHold }));
+// Payments after the hold ran out are tested with the real calendar.ts, in calendar.test.ts.
+vi.mock("./calendar", () => ({
+  confirmBooking, getEvent, getEventOrDeleted: getEvent, releaseHold,
+  holdEnd: (p: Record<string, string>) => Date.parse(p.expiresAt),
+}));
 const sendOwnerAlert = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("./email", () => ({ sendBookingEmails, sendOwnerAlert }));
 vi.mock("./ghl-booking", () => ({ ghlBookingConfirmed }));
@@ -239,7 +243,9 @@ describe("finalizePaystackTransaction", () => {
     ...over,
   });
 
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T10:06:00Z") }); // the hold is still running
     getEvent.mockReset();
     getEvent.mockResolvedValue(hold());
     confirmBooking.mockClear();
