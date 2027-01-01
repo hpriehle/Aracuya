@@ -117,3 +117,20 @@ it.each([
   paystack.verifyTransaction.mockResolvedValue({ ...tx, customer: { email: "guest@example.com" } });
   expect(await html({ reference: "ARC-1A2B3C4D" })).toContain("A receipt is on its way to guest@example.com.");
 });
+
+it("Stripe, paid while the calendar is down: the guest still sees the payment, no Purchase", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  retrieve.mockResolvedValue({ payment_status: "paid", amount_total: 14000, currency: "usd", metadata });
+  confirm.finalizeStripeSession.mockRejectedValue(Object.assign(new Error("Google 503"), { code: 503 }));
+  const page = await html({ session_id: "cs_test_1" });
+  expect(page).toContain("Payment received");
+  expect(page).toContain("ARC-1A2B3C4D");
+  expect(page).toContain("$140.00 USD by card");
+  expect(page).toContain("Back to home");
+  expect(page).not.toMatch(/find that booking|Try again|\[Purchase/);
+
+  // Stripe itself down: we don't know that they paid.
+  retrieve.mockRejectedValue(new Error("Stripe down"));
+  expect(await html({ session_id: "cs_test_1" })).toContain("find that booking");
+  error.mockRestore();
+});
