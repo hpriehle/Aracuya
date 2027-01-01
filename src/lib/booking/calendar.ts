@@ -605,7 +605,11 @@ export async function confirmExpiredHold(
       return await confirmBooking(eventId, payment, hold.etag);
     } catch (err) {
       // 412: the other caller confirmed it or gave it back. Look again, from the start.
-      if ((err as { code?: number }).code !== 412 || tries >= WRITE_TRIES) throw err;
+      // Google answers two writes at the same instant with 403 "Rate Limit Exceeded" instead: the same, after a moment.
+      const { code, message } = err as { code?: number; message?: string };
+      const busy = code === 429 || (code === 403 && /rate limit/i.test(message ?? ""));
+      if ((code !== 412 && !busy) || tries >= WRITE_TRIES) throw err;
+      if (busy) await new Promise((r) => setTimeout(r, 400 * tries));
     }
   }
 }

@@ -522,6 +522,22 @@ describe("a Mobile Money payment after the hold ran out", () => {
       }
     });
 
+    it("the same when Google refuses the second of two writes at one instant (403 Rate Limit Exceeded)", async () => {
+      const write = patch.getMockImplementation()!;
+      let writing = false;
+      patch.mockImplementation(async (...args) => {
+        if (writing) throw Object.assign(new Error("Rate Limit Exceeded"), { code: 403 });
+        writing = true;
+        await new Promise((r) => setTimeout(r, 20));
+        return write(...args).finally(() => (writing = false));
+      });
+      hold("late1", 20, {}, over);
+      const both = await Promise.all([pay("late1"), pay("late1")]);
+      expect(both.map((p) => p?.status)).toEqual(["confirmed", "confirmed"]);
+      expect(notices()).toEqual([1, 1, 1, 1]);
+      expect(alerts()).toEqual([]);
+    });
+
     it.each([
       ["the feed can't be read", () => {
         process.env.BLOCKING_ICAL_URLS = "https://ota.example/a.ics";
