@@ -3,6 +3,8 @@ import { Metadata } from "next";
 import Image from "next/image";
 import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 import { BookingWidget } from "@/components/ui/BookingWidget";
+import { RoomPhotoRow } from "@/components/sections/rooms/RoomPhotoRow";
+import { rooms } from "@/data/rooms";
 import { TiersProvider } from "@/components/price/tiers";
 import { visitorArm, visitorPriceTag } from "@/components/price/VisitorPrices";
 import { priceTag, tiersFor } from "@/lib/ab/price";
@@ -100,6 +102,7 @@ export default async function ReservePage() {
               __html: afterCard(Object.fromEntries(tiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`])), tag),
             }}
           />
+          <RoomPhotoRow room={rooms[0]} />
         </div>
       </div>
     </section>
