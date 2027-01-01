@@ -137,7 +137,7 @@ PLAYWRIGHT=<path to playwright-core> node measure.cjs 7 4,6 \
   before=https://localhost:<port> after=https://localhost:<port>
 ```
 
-Nothing leaves the box: third parties are refused and every POST is answered locally. Run it on a quiet box;
+Nothing leaves the box: third parties are refused and every POST is answered locally. Run it on a quiet box (`LOAD_MAX=3.5` makes each run wait for one);
 a busy one gives runs of 2 s and 10 s in the same cell.
 
 <details><summary>h2.cjs</summary>
