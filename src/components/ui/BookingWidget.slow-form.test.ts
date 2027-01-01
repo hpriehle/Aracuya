@@ -2,7 +2,7 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CurrencyProvider } from "@/context/CurrencyContext";
-import { BookingWidget } from "./BookingWidget";
+import { BookingWidget, startingTier } from "./BookingWidget";
 
 const FORM = { BookingCheckout: () => "THE FORM", WhatsAppReceived: () => "RECEIVED" };
 const { load } = vi.hoisted(() => ({ load: vi.fn<() => Promise<unknown>>() }));
@@ -13,6 +13,8 @@ vi.mock("./lazy-file", () => ({ lazyFile: () => load }));
 // free nights, step, sent, notice, form, waiting.
 let states: unknown[] = [];
 let next = 0;
+let refs: { current: unknown }[] = []; // the card's, by render order: calendar field, card, "Pick your dates first." line, …
+let nextRef = 0;
 let effects: { run: () => void; deps?: unknown[] }[] = [];
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -27,6 +29,7 @@ vi.mock("react", async (original) => {
         if (rendering) set(() => states[i]);
       }];
     },
+    useRef: (initial: unknown) => (refs[nextRef++] ??= { current: initial }),
     useEffect: (run: () => void, deps?: unknown[]) => void effects.push({ run, deps }),
     useSyncExternalStore: (_: unknown, browser: () => unknown) => browser(),
   };
@@ -34,6 +37,7 @@ vi.mock("react", async (original) => {
 let rendering = false;
 let tree: ReactNode;
 const Card = () => {
+  nextRef = 0;
   next = 2; // a render started over by a setter reads the card's states again, not the provider's
   effects = [];
   return (tree = BookingWidget({}));
@@ -61,6 +65,7 @@ const FAILED = "The form didn&#x27;t load. Check your connection and tap Reserve
 const sentRequest = { url: "https://wa.me/1", stay: "", total: "" };
 
 function open(checkIn = "2027-11-09", checkOut = "2027-11-11", { calendar = false, sent = null as unknown } = {}) {
+  refs = [];
   states = ["GHS", 11.6, null, null, checkIn, checkOut, calendar, false, 0, { "2027-11-09": 3, "2027-11-10": 3 }, "select", sent];
   return render();
 }
@@ -214,5 +219,105 @@ describe.each(["on", ""])("tapping Select dates again (Paystack %j)", (paystack)
       on.keydown({ key });
       expect(states[OPEN]).toBe(key !== "Escape");
     }
+  });
+});
+
+describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
+  const [TIER, CHECK_OUT, FAILED_TO_LOAD] = [3, 5, 7];
+  const LINE = "Pick your dates first";
+  const scroll = vi.fn();
+  const focus = vi.fn();
+  let on: Record<string, (e: unknown) => void>;
+  let shown: unknown[];
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_PAYSTACK", paystack);
+    scroll.mockReset();
+    focus.mockReset();
+    on = {};
+    shown = [];
+    vi.stubGlobal("requestAnimationFrame", (f: () => void) => f());
+    vi.stubGlobal("document", { cookie: "", querySelector: () => null, addEventListener: (name: string, f: () => void) => (on[name] = f) });
+  });
+
+  /** Shows the card anew and, like React, runs the open calendar's effects when what they depend on changed. */
+  function show() {
+    const html = render();
+    const element = { getBoundingClientRect: () => ({ top: 0 }), style: {}, scrollIntoView: scroll, contains: () => false, querySelector: () => null, focus };
+    for (const ref of refs.slice(0, 3)) ref.current = element;
+    const now = [states[OPEN], states[8]];
+    if (now.some((v, i) => v !== shown[i])) for (const e of effects) if (e.deps?.[0] === true && e.deps.length !== 4) e.run();
+    shown = now;
+    return html;
+  }
+  type Props = { children?: ReactNode; onClick: (e?: unknown) => void };
+  function find(match: (props: object) => boolean, node: ReactNode = tree): Props | undefined {
+    for (const el of Children.toArray(node)) {
+      if (!isValidElement<Props>(el)) continue;
+      const hit = match(el.props) ? el.props : find(match, el.props.children ?? null);
+      if (hit) return hit;
+    }
+  }
+  function tapRoom(rooms: number) {
+    find((p) => "data-tier-rooms" in p && p["data-tier-rooms"] === rooms)!.onClick();
+    return show();
+  }
+  function start(...args: Parameters<typeof open>) {
+    open(...args);
+    show();
+  }
+
+  it("without dates: picks the room and opens the calendar, with no line, scroll or focus; more taps keep it open", () => {
+    start("", "");
+    for (const [i, rooms] of [1, 2, 3, 1].entries()) {
+      const html = tapRoom(rooms);
+      expect(states[TIER], `tap ${i}`).toBe(startingTier(rooms));
+      expect(html).toContain('aria-expanded="true"');
+      expect(html).toContain("Select check-in date");
+      expect(html).not.toContain(LINE);
+    }
+    expect(scroll).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("Select dates then brings the open calendar to the top, as it does today, and never closes it", () => {
+    start("", "");
+    tapRoom(1);
+    for (const n of [1, 2]) {
+      find((p) => "data-open-calendar" in p)!.onClick();
+      const html = show();
+      expect(states[OPEN]).toBe(true);
+      expect(html.includes(LINE)).toBe(paystack === "on");
+      expect(scroll).toHaveBeenCalledTimes(n);
+      expect(focus).toHaveBeenCalledTimes(paystack === "on" ? n : 0);
+    }
+  });
+
+  it.each([
+    ["an outside tap", () => on.mousedown({ target: {} })],
+    ["Escape", () => on.keydown({ key: "Escape" })],
+    ["a tap on the card", () => (tree as ReactElement<Props>).props.onClick({ target: { closest: () => null } })],
+  ])("closed by %s: later room taps leave it closed, and Select dates still opens it", (_, close) => {
+    start("", "");
+    tapRoom(1);
+    close();
+    show();
+    expect(states[OPEN]).toBe(false);
+    expect(tapRoom(2)).toContain('aria-expanded="false"');
+    expect(states[TIER]).toBe(startingTier(2));
+    find((p) => "data-open-calendar" in p)!.onClick();
+    show();
+    expect(states[OPEN]).toBe(true);
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("with dates picked, or a calendar that cannot load: only picks the room", () => {
+    start();
+    tapRoom(1);
+    expect([states[TIER], states[OPEN], states[CHECK_OUT]]).toEqual([startingTier(1), false, "2027-11-11"]);
+    start("", "");
+    states[FAILED_TO_LOAD] = true;
+    show();
+    tapRoom(1);
+    expect([states[TIER], states[OPEN]]).toEqual([startingTier(1), false]);
   });
 });

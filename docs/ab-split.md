@@ -22,7 +22,7 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-29 14:55:12 UTC:** "Book on WhatsApp" without both dates picked no longer opens WhatsApp; it opens the calendar and asks for the dates first. It is a WhatsApp link again once both dates are picked, or when the calendar cannot load. A tap that only opens the calendar is not a WhatsApp tap: the tracker stores no `outbound_click` for it and Meta gets no `Contact`. So `whatsapp_taps` can drop in both arms from that moment without fewer bookings behind it: compare the arms over the same days, never across this moment.
 
-**The page arm changed on ____ UTC:** on phones the photo runs up behind a see-through header and is shorter, so "Select dates" starts at 478 px, as high as on the control arm (before, 88 to 126 px lower; docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
+**The page arm changed on 2027-01-01 00:36 UTC:** on phones the photo runs up behind a see-through header and is shorter, so "Select dates" starts at 478 px, as high as on the control arm (before, 88 to 126 px lower; docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
 
 **Both arms changed on 2026-12-30 about 04:20 UTC:** with only the arrival day picked, "Book on WhatsApp" names that day and asks for the leaving day, and the calendar asks for it right after the arrival tap. Compare the arms over the same days, never across this moment.
 
@@ -45,6 +45,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 **Both arms changed on 2026-12-31 17:34 UTC:** the email became optional when Mobile Money is chosen (a card still needed it until 18:44 UTC the same day, see the next change). Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-31 18:44 UTC:** the guest form asks for the phone number first and saves it as soon as it is complete, before payment ("Started booking" in the hub), and the email is optional for cards too. A saved number sends no Meta event, so Meta's `Lead` and `InitiateCheckout` count as before; only the Siteboard inbox gains these entries. Compare the arms over the same days, never across this moment.
+
+**Both arms changed on ____ UTC:** without dates picked, a tap on a room option ("1 Room", "2 Rooms", "Entire House") also opens the calendar, without scrolling to it. From that moment taps on "Select dates" undercount opened calendars: compare taps on a day and on "Reserve" instead. Compare the arms over the same days, never across this moment.
 
 ## The switch
 
