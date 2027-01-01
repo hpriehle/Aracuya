@@ -6,9 +6,13 @@ import { NextRequest } from "next/server";
 const events = new Map<string, object>();
 const google = {
   list: vi.fn(async () => ({ data: { items: [...events.values()] } })),
-  insert: vi.fn(async ({ requestBody }: { requestBody: object }) => {
-    const event = { ...requestBody, id: "hold1", created: new Date().toISOString() };
-    events.set("hold1", event);
+  get: vi.fn(async ({ eventId }: { eventId: string }) => {
+    if (!events.has(eventId)) throw Object.assign(new Error("not found"), { code: 404 });
+    return { data: events.get(eventId) };
+  }),
+  insert: vi.fn(async ({ requestBody }: { requestBody: { id?: string } }) => {
+    const event = { id: "hold1", ...requestBody, created: new Date().toISOString() };
+    events.set(event.id, event);
     return { data: event };
   }),
   delete: vi.fn(async ({ eventId }: { eventId: string }) => void events.delete(eventId)),
@@ -27,7 +31,7 @@ vi.mock("next/cache", () => ({
   },
 }));
 
-const { createHold, listBlocks, SoldOutError } = await import("./calendar");
+const { createBooked, createHold, listBlocks, SoldOutError } = await import("./calendar");
 const { GET } = await import("@/app/api/availability/route");
 
 const SOLD = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270310\r\nDTEND;VALUE=DATE:20270312\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
@@ -191,6 +195,58 @@ describe("starting a booking", () => {
     answers = [ok(EMPTY)];
     expect(await reserve()).toBe("hold1");
     expect(reads).toHaveLength(1);
+    expect(events.size).toBe(1);
+  });
+});
+
+describe("entering a booking by hand", () => {
+  const PROPS = {
+    source: "aracuya-site", bookingId: "ABK-1", rooms: "1", roomsLabel: "1 Room", status: "confirmed", provider: "manual",
+    checkIn: "2027-03-10", checkOut: "2027-03-12", guestName: "Test Guest", paid: "GH₵700",
+  };
+  const enter = (over = {}) => createBooked({ ...PROPS, ...over }, "by hand");
+
+  it("free on every feed: both checks ask the feed, whatever the copy says, and the booking stays", async () => {
+    answers = [ok(SOLD), ok(EMPTY)];
+    expect(await show()).toEqual(SOLD_BLOCK);
+    expect(await enter()).toEqual({ created: true, props: PROPS });
+    expect(reads).toHaveLength(3);
+    expect(events.size).toBe(1);
+  });
+
+  it("a night sold after the cached copy is refused before anything is inserted", async () => {
+    answers = [ok(EMPTY), ok(SOLD)];
+    expect(await show()).toEqual([]);
+    await expect(enter()).rejects.toBeInstanceOf(SoldOutError);
+    expect(google.insert).not.toHaveBeenCalled();
+    expect(await show()).toEqual([]); // the calendar still has its copy
+    expect(reads).toHaveLength(2);
+  });
+
+  it("a night sold between the two checks is refused and the event is deleted", async () => {
+    answers = [ok(EMPTY), ok(SOLD)];
+    await expect(enter()).rejects.toBeInstanceOf(SoldOutError);
+    expect(google.insert).toHaveBeenCalledTimes(1);
+    expect(google.delete).toHaveBeenCalledTimes(1);
+    expect(events.size).toBe(0);
+  });
+
+  it.each([["first", 0, [ok(HTML)]], ["race", 1, [ok(EMPTY), ok(HTML)]]])(
+    "a feed that can't be read at the %s check: the entry fails and nothing stays",
+    async (_, inserts, bad) => {
+      answers = [ok(EMPTY), ...bad];
+      await show();
+      await expect(enter()).rejects.toThrow("iCal fetch failed for ota.example: not a complete calendar");
+      expect(google.insert).toHaveBeenCalledTimes(inserts);
+      expect(events.size).toBe(0);
+    }
+  );
+
+  it("the same ref again returns the first booking without reading a feed", async () => {
+    answers = [ok(EMPTY), ok(EMPTY), ok(SOLD)];
+    await enter();
+    expect(await enter({ guestName: "Someone Else" })).toEqual({ created: false, props: PROPS });
+    expect(reads).toHaveLength(2);
     expect(events.size).toBe(1);
   });
 });

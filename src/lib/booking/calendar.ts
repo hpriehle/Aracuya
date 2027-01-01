@@ -199,7 +199,7 @@ function mockBlocks(): CalendarBlock[] {
  * All blocks touching nights [start, end) from Google Calendar, the OTA iCal
  * feeds (Airbnb, VRBO, Booking.com) and any in-memory test bookings.
  * `ignore` drops specific calendar events (used by the hold race check).
- * `freshFeeds` reads the feeds past the 5-minute cache (used when a booking starts).
+ * `freshFeeds` reads the feeds past the 5-minute cache (used when a booking starts or is entered by hand).
  * Throws if any source fails: availability must never silently over-report.
  */
 export async function listBlocks(
@@ -540,7 +540,10 @@ export async function createBooked(
   if (first) return { created: false, props: first.extendedProperties?.private ?? {} };
 
   // Checked before the insert too: a deleted event's id can't be used again.
-  if (!rangeFits(await getFreeRooms(p.checkIn, p.checkOut), p.checkIn, p.checkOut, 1)) throw new SoldOutError();
+  const taken = await listBlocks(p.checkIn, p.checkOut, undefined, true);
+  if (!rangeFits(nightlyFreeRooms(taken, p.checkIn, p.checkOut, TOTAL_ROOMS), p.checkIn, p.checkOut, 1)) {
+    throw new SoldOutError();
+  }
 
   let event: calendar_v3.Schema$Event;
   try {
@@ -570,7 +573,7 @@ export async function createBooked(
     return (e.created ?? "") > created || (e.created === created && (e.id ?? "") > id);
   };
   try {
-    const blocks = await listBlocks(p.checkIn, p.checkOut, isLaterOrSelf);
+    const blocks = await listBlocks(p.checkIn, p.checkOut, isLaterOrSelf, true);
     if (!rangeFits(nightlyFreeRooms(blocks, p.checkIn, p.checkOut, TOTAL_ROOMS), p.checkIn, p.checkOut, 1)) {
       throw new SoldOutError();
     }
