@@ -124,6 +124,26 @@ describe("POST /api/booking (card)", () => {
   });
 });
 
+describe("POST /api/booking, the phone number", () => {
+  beforeEach(() => createSession.mockClear());
+
+  it.each([
+    ["+233 2441234567", "With 0 instead of 233, this number has 11 digits. Ghana numbers have 10, like 024 123 4567."],
+    ["+233 24412345", "With 0 instead of 233, this number has 9 digits. Ghana numbers have 10, like 024 123 4567."],
+    ["+1 201555", "This number isn't complete for +1. Please check the number and the country code."],
+    ["0244123456", "Please enter a valid phone number, with the right country code"],
+  ])("explains a wrong one and starts no payment (%s)", async (phone, error) => {
+    const res = await book(undefined, { phone });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error });
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it.each(["+233 604123456", "+233244123456", "+2330244123456", "+44 20 7946 0018", "+1 201 555 0123"])("takes a whole one (%s)", async (phone) => {
+    expect((await book(undefined, { phone })).status).toBe(200);
+  });
+});
+
 // The switch: Mobile Money is paid on the site only when PAYSTACK_SECRET_KEY is set.
 describe("POST /api/booking (Mobile Money / Ghana card)", () => {
   const { createHold, releaseHold, attachPaymentRef } = vi.mocked(calendar);

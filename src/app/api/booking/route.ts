@@ -10,9 +10,9 @@
 // Response: { url } — redirect the browser there to pay
 
 import { randomBytes } from "node:crypto";
-import { isPossiblePhoneNumber } from "libphonenumber-js/min";
 import { NextRequest, NextResponse } from "next/server";
 import { siteOrigin } from "@/lib/booking/origin";
+import { phoneError } from "@/lib/booking/phone";
 import { sendFormMessage } from "@/lib/booking/form-message";
 import { placeholderEmail } from "@/lib/bot/source";
 import { ghlBookingStarted } from "@/lib/booking/ghl-booking";
@@ -98,9 +98,9 @@ export async function POST(request: NextRequest) {
   if (name.length < 2) return fail(400, "Please enter your name");
   const noEmail = body.email == null || (typeof body.email === "string" && !email);
   if (!noEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail(400, "Please enter a valid email");
-  if (!/^\+?[\d\s()-]{7,20}$/.test(phone) || !isPossiblePhoneNumber(phone)) {
-    return fail(400, "Please enter a valid phone number, with the right country code");
-  }
+  const badPhone = phoneError(phone);
+  if (badPhone) return fail(400, badPhone);
+  if (!/^\+?[\d\s()-]{7,20}$/.test(phone)) return fail(400, "Please enter a valid phone number, with the right country code");
 
   // Price (server-side only)
   let q: Quote;

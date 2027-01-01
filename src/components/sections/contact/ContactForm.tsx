@@ -3,14 +3,14 @@
 import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import { PhoneInput } from "@/components/ui/PhoneInput";
-import { isCompletePhone } from "@/lib/booking/phone";
 
 export function ContactForm() {
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
-  const [phoneError, setPhoneError] = useState(false);
+  const [phoneProblem, setPhoneProblem] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   // False in the server HTML and while React takes it over, true right after.
   const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   const loadedAt = useRef('');
@@ -21,9 +21,12 @@ export function ContactForm() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!isCompletePhone(phone)) {
-      setPhoneError(true);
-      document.getElementById('phone')?.focus();
+    // Empty is stopped by the browser; a field with no digits in it ("-") comes here.
+    if (!phone || phoneProblem) {
+      setPhoneError(phoneProblem || 'Please enter your WhatsApp number.');
+      const el = document.getElementById('phone');
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.focus({ preventScroll: true });
       return;
     }
     setLoading(true);
@@ -139,7 +142,9 @@ export function ContactForm() {
               required
               isDark={false}
               inputClassName="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50"
-              onChange={(v) => { setPhone(v); setPhoneError(false); }}
+              invalid={!!phoneError}
+              onLeaveWrong={setPhoneError}
+              onChange={(v, problem) => { setPhone(v); setPhoneProblem(problem); setPhoneError(''); }}
             />
           ) : (
             <input id="phone" type="tel" disabled className="mt-2 w-full border-b border-gray-light bg-transparent px-1 py-3 font-body text-body font-light text-black outline-none transition-colors focus:border-green disabled:opacity-50" />
@@ -147,7 +152,7 @@ export function ContactForm() {
         </fieldset>
         {phoneError && (
           <span role="alert" className="mt-1.5 block font-body text-xs text-red-600">
-            This number isn&apos;t complete. Please check it and the country code.
+            {phoneError}
           </span>
         )}
       </div>

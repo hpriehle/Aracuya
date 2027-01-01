@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { ghlConfigured, upsertGhlLead } from '@/lib/ghl';
 import { sendToHub } from '@/lib/booking/email';
-import { isCompletePhone } from '@/lib/booking/phone';
+import { phoneError } from '@/lib/booking/phone';
 import { isStripeTestMode } from '@/lib/payments/stripe';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -91,9 +91,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate required inputs
-    if (!name || typeof phone !== 'string' || !isCompletePhone(phone) || !subject || !message) {
+    if (!name || typeof phone !== 'string' || !phone || phoneError(phone) || !subject || !message) {
       return NextResponse.json(
-        { error: 'Name, WhatsApp number, subject, and message are required' },
+        { error: (typeof phone === 'string' && phone && phoneError(phone)) || 'Name, WhatsApp number, subject, and message are required' },
         { status: 400 }
       );
     }
