@@ -137,11 +137,15 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       setCheckOut(kept.checkOut);
     }
   }
-  // The guest's own choice on this card: kept for the next page, and it ends the wait for an older one.
-  function choose(stay: Parameters<typeof keepStay>[0]) {
-    if (stay.checkIn !== undefined || stay.checkOut !== undefined) setKept(null);
-    keepStay(stay);
+  // Dates the guest chose on this card: kept for the next page, and they end the wait for older ones.
+  function choose(dates: { checkIn?: string; checkOut?: string }) {
+    setKept(null);
+    keepStay(dates);
   }
+  // So is the option the guest tapped. The one a page opens on by itself (?rooms=) is not in pickedTier.
+  useEffect(() => {
+    if (pickedTier !== null) keepStay({ rooms: property.pricingTiers[pickedTier].rooms });
+  }, [pickedTier]);
 
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
   useEffect(() => {
@@ -445,7 +449,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               data-tier-rooms={t.rooms}
               data-tier-selected={selectedTier === i || undefined}
               suppressHydrationWarning
-              onClick={() => (setSelectedTier(i), choose({ rooms: t.rooms }))}
+              onClick={() => setSelectedTier(i)}
               disabled={!fits}
               title={fits ? undefined : "Not available for these dates"}
               className={cn(

@@ -125,7 +125,12 @@ const shown = (html: string) => ({
   reserve: />Reserve</.test(html) ? (/<button[^>]*disabled=""[^>]*>Reserve</.test(html) ? "disabled" : "yes") : "no",
 });
 const EMPTY = { room: "Entire House", dates: "Select dates", total: undefined, reserve: "no" };
-const tapRoom = (rooms: number) => (find((p) => p["data-tier-rooms"] === rooms)!.onClick as () => void)();
+/** Taps an option, then the effect that follows the tapped option (the only one that depends on a number alone). */
+function tapRoom(rooms: number) {
+  (find((p) => p["data-tier-rooms"] === rooms)!.onClick as () => void)();
+  render();
+  effects.find((e) => e.deps?.length === 1 && typeof e.deps[0] === "number")?.run();
+}
 /** The guest picks both days in the card's calendar. */
 function pickInCalendar({ checkIn, checkOut }: typeof WEEKEND) {
   states[OPEN] = true;
