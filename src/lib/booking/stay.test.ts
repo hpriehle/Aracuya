@@ -109,6 +109,20 @@ describe("pageWroteRooms", () => {
     expect(pageWroteRooms("/reserve", "?rooms=1", `${SITE}/reserve`)).toBe(false); // opened by a link on the site after the load
     expect(pageWroteRooms("/stay/couples", "?rooms=1", `${SITE}/`)).toBe(false);
   });
+  it("after a reload the address was loaded with the page's own ?rooms=: still the page's, in this tab", () => {
+    expect(pageWroteRooms("/stay/couples", "?rooms=1", `${SITE}/stay/couples`)).toBe(true); // first visit
+    expect(pageWroteRooms("/stay/couples", "?rooms=1", `${SITE}/stay/couples?rooms=1`)).toBe(true); // reload, Back, Forward
+    expect(pageWroteRooms("/stay/couples", "?rooms=2", `${SITE}/stay/couples?rooms=2`)).toBe(false); // another room: a link
+    expect(pageWroteRooms("/stay/groups", "?rooms=1", `${SITE}/stay/groups?rooms=1`)).toBe(false); // another page
+    expect(pageWroteRooms("/reserve", "?rooms=1", `${SITE}/reserve?rooms=1`)).toBe(false);
+    store.clear(); // another tab
+    expect(pageWroteRooms("/stay/couples", "?rooms=1", `${SITE}/stay/couples?rooms=1`)).toBe(false);
+  });
+  it("storage that throws: only the address the page was loaded with counts", () => {
+    vi.stubGlobal("sessionStorage", undefined);
+    expect(pageWroteRooms("/stay/couples", "?rooms=1", `${SITE}/stay/couples`)).toBe(true);
+    expect(pageWroteRooms("/stay/couples", "?rooms=1", `${SITE}/stay/couples?rooms=1`)).toBe(false);
+  });
   it("no ?rooms=, or an address that cannot be known: not the page's", () => {
     expect(pageWroteRooms("/stay/couples", "", `${SITE}/stay/couples`)).toBe(false);
     expect(pageWroteRooms("/stay/couples", "?rooms=1", "")).toBe(false);

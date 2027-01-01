@@ -234,7 +234,7 @@ describe("who wins", () => {
     vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/weekend" }] });
     await visit("?rooms=1", "/stay/weekend");
     expect(shown(await stripStay(OTHER, { tapped: false }))).toEqual({ room: "1 Room", dates: "Mar 14 — Mar 16", total: "GH₵1,400", reserve: "yes" });
-    expect(store.size).toBe(0);
+    expect(store.has(KEY)).toBe(false);
     expect(shown(await visit())).toEqual(EMPTY);
   });
 
@@ -246,6 +246,25 @@ describe("who wins", () => {
     states[9] = { "2031-03-07": 3, "2031-03-08": 3 };
     render();
     expect([states[CHECK_IN], states[CHECK_OUT]]).toEqual([OTHER.checkIn, OTHER.checkOut]);
+  });
+});
+
+describe("a /stay page that opens on its own room, reloaded", () => {
+  it("the room the guest tapped there stays after a reload and Back, with its total; a link's ?rooms= still wins", async () => {
+    // /stay/groups writes ?rooms=3 into its address; nothing kept yet
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/groups" }] });
+    await visit("?rooms=3", "/stay/groups");
+    tapRoom(1);
+    pickInCalendar(WEEKEND);
+    const there = shown(render());
+    expect(there).toEqual({ room: "1 Room", dates: "Mar 7 — Mar 9", total: "GH₵1,400", reserve: "yes" });
+    // reload: the document is now loaded with the address the page wrote
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/groups?rooms=3" }] });
+    expect(shown(await visit("?rooms=3", "/stay/groups"))).toEqual(there);
+    expect(shown(await visit("?rooms=3", "/stay/groups"))).toEqual(there); // Back or Forward to it
+    expect(shown(await visit("?rooms=2", "/stay/groups")).room).toBe("2 Rooms"); // a link
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/reserve?rooms=3" }] });
+    expect(shown(await visit("?rooms=3", "/reserve")).room).toBe("Entire House"); // the home page's price link
   });
 });
 

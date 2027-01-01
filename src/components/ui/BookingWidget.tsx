@@ -168,7 +168,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     const before = readStay();
     const { location } = window;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
-    if (before.rooms && (!params.has("rooms") || pageWroteRooms(location.pathname, location.search))) setSelectedTier(startingTier(before.rooms));
+    if ((pageWroteRooms(location.pathname, location.search) || !params.has("rooms")) && before.rooms) setSelectedTier(startingTier(before.rooms));
     if (before.checkIn && before.checkOut) {
       setKept({ checkIn: before.checkIn, checkOut: before.checkOut });
       fetch(`/api/availability?start=${before.checkIn}&end=${before.checkOut}`)
