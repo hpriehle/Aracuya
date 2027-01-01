@@ -81,11 +81,21 @@ export function trackHeader(form: HTMLFormElement | null) {
   return () => observer.disconnect();
 }
 
-/** A tap on a field that is partly in view doesn't scroll by itself, so it stayed half under the header. */
-export function showField(e: React.MouseEvent) {
+/** True while a failed submit focuses its field: that jump goes to the middle of the screen by itself. */
+let jumping = false;
+
+/**
+ * Brings a field the guest goes to out from under the header. The browser alone doesn't: a tap on a field that is
+ * partly in view scrolls nothing, and older Chrome (145) ignores the scroll margin of a field already on screen.
+ */
+export function showField(e: React.SyntheticEvent) {
   const field = e.target as HTMLElement;
   // A list opens on mousedown: it moves before that, never while it is open. Anything else moves once the tap is over.
-  if (field.matches(e.type === "mousedown" ? "select" : "input, select")) field.scrollIntoView({ block: "nearest" });
+  if (jumping || !field.matches(e.type === "mousedown" ? "select" : "input, select")) return;
+  if (e.type === "focus" && field.matches(":active")) return; // pressed: its mousedown or click does it
+  const header = document.querySelector("header")?.offsetHeight ?? 0;
+  // Its label (22px above it) is cut by the header: to the top, where every browser keeps the margin.
+  field.scrollIntoView({ block: field.getBoundingClientRect().top < header + 22 ? "start" : "nearest" });
 }
 
 /** Stay and number → event id. A try that failed is sent again with the same id: the inbox keeps one entry per id. */
@@ -283,7 +293,9 @@ export function BookingCheckout({
     if (firstBad) {
       const el = document.getElementById(`booking-${firstBad}`);
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      jumping = true;
       el?.focus({ preventScroll: true });
+      jumping = false;
       return;
     }
     if (onWhatsApp) {
@@ -412,7 +424,7 @@ export function BookingCheckout({
       <div className={cn("my-6 border-t", isDark ? "border-white/10" : "border-gray-light")} />
 
       {/* Guest details */}
-      <div className="space-y-4" onMouseDown={showField} onClick={showField}>
+      <div className="space-y-4" onFocus={showField} onMouseDown={showField} onClick={showField}>
         {/* Moving between the country and the number is not leaving the field */}
         <div className="block" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveTypedNumber(); }}>
           <label htmlFor="booking-phone" className={label}>WhatsApp number</label>

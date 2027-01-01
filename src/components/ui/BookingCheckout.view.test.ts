@@ -57,15 +57,30 @@ it("the margin follows the real header, also when the weekends strip comes or go
   expect(disconnect).toHaveBeenCalledTimes(1);
 });
 
+// The header is 148 high; a field's label starts 22 above the field.
 it.each([
-  ["click", "input", true],
-  ["click", "select", true], // its label was tapped
-  ["mousedown", "select", true], // before the list opens
-  ["mousedown", "input", false], // the tap is not over yet
-  ["click", "span", false],
-])("%s on %s: brought into view %s", (type, tag, moves) => {
+  ["click", "input", "", 300, "nearest"],
+  ["click", "input", "", 170, "nearest"], // label just clear
+  ["click", "input", "", 169, "start"], // label cut: older Chrome keeps the margin only at the top
+  ["click", "input", "", -40, "start"],
+  ["click", "select", "", 128, "start"], // its label was tapped
+  ["mousedown", "select", "", 128, "start"], // before the list opens
+  ["mousedown", "input", "", 128, null], // the tap is not over yet
+  ["focus", "input", "", 128, "start"], // Tab and Shift+Tab
+  ["focus", "select", "", 300, "nearest"],
+  ["focus", "input", ":active", 128, null], // focus by a press: the click does it
+  ["click", "span", "", 128, null],
+])("%s on %s%s at %i: %s", (type, tag, state, top, block) => {
+  vi.stubGlobal("document", { querySelector: () => ({ offsetHeight: 148 }) });
   const scrollIntoView = vi.fn();
-  const matches = (selector: string) => selector.split(", ").includes(tag);
-  showField({ type, target: { matches, scrollIntoView } } as unknown as Parameters<typeof showField>[0]);
-  expect(scrollIntoView.mock.calls).toEqual(moves ? [[{ block: "nearest" }]] : []);
+  const matches = (selector: string) => selector.split(", ").includes(tag) || (state !== "" && selector === state);
+  showField({ type, target: { matches, scrollIntoView, getBoundingClientRect: () => ({ top }) } } as unknown as Parameters<typeof showField>[0]);
+  expect(scrollIntoView.mock.calls).toEqual(block ? [[{ block }]] : []);
+});
+
+it("no header on the page: the field still comes into view", () => {
+  vi.stubGlobal("document", { querySelector: () => null });
+  const scrollIntoView = vi.fn();
+  showField({ type: "focus", target: { matches: (s: string) => s !== ":active", scrollIntoView, getBoundingClientRect: () => ({ top: 10 }) } } as unknown as Parameters<typeof showField>[0]);
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
 });
