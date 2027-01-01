@@ -354,10 +354,10 @@ export async function findBooking(bookingId: string): Promise<calendar_v3.Schema
   return events.find((e) => e.extendedProperties?.private?.status === "confirmed") ?? events[0] ?? null;
 }
 
-/** The in-memory event. Like Google, throws { code: 412 } when it was changed or deleted since `etag` was read. */
+/** The in-memory event, also a deleted one. Like Google, throws { code: 412 } when it was changed or deleted since `etag` was read. */
 function memoryEvent(eventId: string, etag?: string | null): calendar_v3.Schema$Event | undefined {
-  const current = memoryEvents.get(eventId);
-  if (etag && (current ?? memoryDeleted.get(eventId)) && current?.etag !== etag) {
+  const current = memoryEvents.get(eventId) ?? memoryDeleted.get(eventId);
+  if (etag && current && current.etag !== etag) {
     throw Object.assign(new Error("Precondition Failed"), { code: 412 });
   }
   return current;
@@ -365,22 +365,30 @@ function memoryEvent(eventId: string, etag?: string | null): calendar_v3.Schema$
 
 const ifMatch = (etag?: string | null) => (etag ? { headers: { "If-Match": etag } } : {});
 
-/** `etag`: only when the event is still the version that was read; otherwise throws { code: 412 }. */
-async function patchEvent(eventId: string, patch: calendar_v3.Schema$Event, etag?: string | null): Promise<void> {
+/**
+ * `etag`: only when the event is still the version that was read; otherwise throws { code: 412 }.
+ * Status "confirmed" brings a deleted event back. Returns the new version.
+ */
+async function patchEvent(
+  eventId: string,
+  patch: calendar_v3.Schema$Event,
+  etag?: string | null
+): Promise<calendar_v3.Schema$Event> {
   const current = memoryEvent(eventId, etag);
   if (current) {
-    memoryEvents.set(eventId, { ...current, ...patch, etag: randomUUID() });
-    return;
+    const next = { ...current, ...patch, etag: randomUUID() };
+    (next.status === "cancelled" ? memoryDeleted : memoryEvents).set(eventId, next);
+    return next;
   }
   const { calendar, calendarId } = getClient();
-  await calendar.events.patch({ calendarId, eventId, requestBody: patch }, ifMatch(etag));
+  return (await calendar.events.patch({ calendarId, eventId, requestBody: patch }, ifMatch(etag))).data;
 }
 
 /** `etag`: as for patchEvent. */
 async function deleteEvent(eventId: string, etag?: string | null): Promise<void> {
   const inMemory = memoryEvent(eventId, etag);
   if (inMemory) {
-    memoryDeleted.set(eventId, { ...inMemory, status: "cancelled", updated: new Date().toISOString() });
+    memoryDeleted.set(eventId, { ...inMemory, status: "cancelled", etag: randomUUID(), updated: new Date().toISOString() });
     memoryEvents.delete(eventId);
     return;
   }
@@ -490,13 +498,18 @@ export async function attachPaymentRef(eventId: string, paymentRef: string, payP
  * event was already confirmed (so callers only send emails once), also when
  * two calls run at the same moment.
  * Throws if the hold no longer exists.
+ * `onlyEtag`: only this version may be confirmed; any other unconfirmed one throws { code: 412 }.
  */
 export async function confirmBooking(
   eventId: string,
-  payment: { paymentRef: string; paidLabel: string }
+  payment: { paymentRef: string; paidLabel: string },
+  onlyEtag?: string | null
 ): Promise<{ newlyConfirmed: boolean; props: BookingProps }> {
   for (let tries = 1; ; tries++) {
     const event = await getEvent(eventId);
+    if (onlyEtag && event?.etag !== onlyEtag && event?.extendedProperties?.private?.status !== "confirmed") {
+      throw Object.assign(new Error(`Booking event ${eventId} changed`), { code: 412 });
+    }
     if (!event) throw new Error(`Booking event ${eventId} not found`);
     const props = { ...(event.extendedProperties?.private ?? {}) } as BookingProps;
     if (props.status === "confirmed") return { newlyConfirmed: false, props };
@@ -524,6 +537,79 @@ export async function confirmBooking(
     } catch (err) {
       // 412: someone changed the event since we read it (the other caller, or an edit by hand). Look again.
       if ((err as { code?: number }).code !== 412 || tries >= WRITE_TRIES) throw err;
+    }
+  }
+}
+
+/** When the guest's hold ends (ms, NaN when unknown). confirmExpiredHold moves expiresAt and keeps the real end in ranOutAt. */
+export const holdEnd = (p: BookingProps) => Date.parse(p.ranOutAt || p.expiresAt);
+
+const RETAKE_MS = 5 * 60_000; // well past the 60 s a function may run; if it dies halfway the dates free themselves
+
+/**
+ * confirmBooking for a paid hold that ran out, whether it is still on the calendar or was swept.
+ * Takes the dates again first and then checks them against every other event, newer holds too:
+ * of two guests racing for a night, at least one sees the other.
+ * Returns null, with the event as it was, when a night is taken or Google won't bring the event back.
+ * Throws when a calendar or feed can't be read.
+ */
+export async function confirmExpiredHold(
+  eventId: string,
+  payment: { paymentRef: string; paidLabel: string }
+): Promise<{ newlyConfirmed: boolean; props: BookingProps } | null> {
+  for (let tries = 1; ; tries++) {
+    const event = await getEventOrDeleted(eventId);
+    const props = event?.extendedProperties?.private;
+    if (!event || !props) return null;
+    const deleted = event.status === "cancelled";
+    if (props.status === "confirmed") return deleted ? null : { newlyConfirmed: false, props };
+
+    try {
+      let hold = event;
+      // The webhook and the confirmation page at once: the second shares the first one's hold (same etag), so only one can confirm or undo it.
+      const shared = !deleted && props.ranOutAt && Date.parse(props.expiresAt) > Date.now() + RETAKE_MS / 2;
+      if (!shared) {
+        const taken = {
+          ...props,
+          ranOutAt: props.ranOutAt || props.expiresAt,
+          expiresAt: new Date(Date.now() + RETAKE_MS).toISOString(),
+        };
+        try {
+          hold = await patchEvent(eventId, { status: "confirmed", extendedProperties: { private: taken } }, event.etag);
+        } catch (err) {
+          // Restoring a deleted event isn't promised by Google's docs: refused for good means the owner's alert, not endless retries.
+          if (deleted && [400, 404, 410].includes((err as { code?: number }).code ?? 0)) return null;
+          throw err;
+        }
+        if (hold.status === "cancelled") return null;
+      }
+
+      const undo = async () => {
+        if (deleted) return deleteEvent(eventId, hold.etag);
+        const p = hold.extendedProperties!.private!;
+        await patchEvent(eventId, { extendedProperties: { private: { ...p, expiresAt: p.ranOutAt } } }, hold.etag);
+      };
+      let fits: boolean;
+      try {
+        const blocks = await listBlocks(props.checkIn, props.checkOut, (e) => e.id === eventId, true);
+        const free = nightlyFreeRooms(blocks, props.checkIn, props.checkOut, TOTAL_ROOMS);
+        fits = rangeFits(free, props.checkIn, props.checkOut, Number(props.rooms));
+      } catch (err) {
+        await undo().catch(() => {});
+        throw err;
+      }
+      if (!fits) {
+        await undo();
+        return null;
+      }
+      return await confirmBooking(eventId, payment, hold.etag);
+    } catch (err) {
+      // 412: the other caller confirmed it or gave it back. Look again, from the start.
+      // Google answers two writes at the same instant with 403 "Rate Limit Exceeded" instead: the same, after a moment.
+      const { code, message } = err as { code?: number; message?: string };
+      const busy = code === 429 || (code === 403 && /rate limit/i.test(message ?? ""));
+      if ((code !== 412 && !busy) || tries >= WRITE_TRIES) throw err;
+      if (busy) await new Promise((r) => setTimeout(r, 400 * tries));
     }
   }
 }
