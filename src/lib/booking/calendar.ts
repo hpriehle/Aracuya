@@ -304,7 +304,7 @@ async function insertEvent(
   testPayment: boolean
 ): Promise<calendar_v3.Schema$Event> {
   if (!writesToGoogle(testPayment)) {
-    const stored = { ...event, id: event.id ?? randomUUID().replace(/-/g, ""), created: new Date().toISOString() };
+    const stored = { ...event, id: event.id ?? randomUUID().replace(/-/g, ""), etag: randomUUID(), created: new Date().toISOString() };
     // Like Google: an id can be used once.
     if (memoryEvents.has(stored.id)) throw Object.assign(new Error("duplicate event id"), { code: 409 });
     memoryEvents.set(stored.id, stored);
@@ -353,14 +353,22 @@ export async function findBooking(bookingId: string): Promise<calendar_v3.Schema
   return events.find((e) => e.extendedProperties?.private?.status === "confirmed") ?? events[0] ?? null;
 }
 
-async function patchEvent(eventId: string, patch: calendar_v3.Schema$Event): Promise<void> {
+/** `etag`: only when the event is still the version that was read; otherwise throws { code: 412 }. */
+async function patchEvent(eventId: string, patch: calendar_v3.Schema$Event, etag?: string | null): Promise<void> {
   const current = memoryEvents.get(eventId);
+  // Like Google: changed or deleted since it was read.
+  if (etag && (current ?? memoryDeleted.get(eventId)) && current?.etag !== etag) {
+    throw Object.assign(new Error("Precondition Failed"), { code: 412 });
+  }
   if (current) {
-    memoryEvents.set(eventId, { ...current, ...patch });
+    memoryEvents.set(eventId, { ...current, ...patch, etag: randomUUID() });
     return;
   }
   const { calendar, calendarId } = getClient();
-  await calendar.events.patch({ calendarId, eventId, requestBody: patch });
+  await calendar.events.patch(
+    { calendarId, eventId, requestBody: patch },
+    etag ? { headers: { "If-Match": etag } } : {}
+  );
 }
 
 async function deleteEvent(eventId: string): Promise<void> {
@@ -455,38 +463,49 @@ export async function attachPaymentRef(eventId: string, paymentRef: string, payP
   });
 }
 
+const CONFIRM_TRIES = 4;
+
 /**
  * Turn a hold into a confirmed booking. Idempotent: returns `false` if the
- * event was already confirmed (so callers only send emails once).
+ * event was already confirmed (so callers only send emails once), also when
+ * two calls run at the same moment.
  * Throws if the hold no longer exists.
  */
 export async function confirmBooking(
   eventId: string,
   payment: { paymentRef: string; paidLabel: string }
 ): Promise<{ newlyConfirmed: boolean; props: BookingProps }> {
-  const event = await getEvent(eventId);
-  if (!event) throw new Error(`Booking event ${eventId} not found`);
-  const props = { ...(event.extendedProperties?.private ?? {}) } as BookingProps;
-  if (props.status === "confirmed") return { newlyConfirmed: false, props };
+  for (let tries = 1; ; tries++) {
+    const event = await getEvent(eventId);
+    if (!event) throw new Error(`Booking event ${eventId} not found`);
+    const props = { ...(event.extendedProperties?.private ?? {}) } as BookingProps;
+    if (props.status === "confirmed") return { newlyConfirmed: false, props };
 
-  const next: BookingProps = {
-    ...props,
-    status: "confirmed",
-    expiresAt: "",
-    paymentRef: payment.paymentRef,
-    paid: payment.paidLabel,
-  };
-  await patchEvent(eventId, {
-    summary: `Aracuya · ${props.roomsLabel} · ${props.guestName} (paid ${payment.paidLabel})`,
-    description: (event.description ?? "")
-      .split("\n")
-      .filter((line) => !line.startsWith("Hold expires:"))
-      .concat(`Paid: ${payment.paidLabel} (${payment.paymentRef})`)
-      .join("\n"),
-    colorId: "10", // green: paid
-    extendedProperties: { private: next },
-  });
-  return { newlyConfirmed: true, props: next };
+    const next: BookingProps = {
+      ...props,
+      status: "confirmed",
+      expiresAt: "",
+      paymentRef: payment.paymentRef,
+      paid: payment.paidLabel,
+    };
+    const patch = {
+      summary: `Aracuya · ${props.roomsLabel} · ${props.guestName} (paid ${payment.paidLabel})`,
+      description: (event.description ?? "")
+        .split("\n")
+        .filter((line) => !line.startsWith("Hold expires:"))
+        .concat(`Paid: ${payment.paidLabel} (${payment.paymentRef})`)
+        .join("\n"),
+      colorId: "10", // green: paid
+      extendedProperties: { private: next },
+    };
+    try {
+      await patchEvent(eventId, patch, event.etag);
+      return { newlyConfirmed: true, props: next };
+    } catch (err) {
+      // 412: someone changed the event since we read it (the other caller, or an edit by hand). Look again.
+      if ((err as { code?: number }).code !== 412 || tries >= CONFIRM_TRIES) throw err;
+    }
+  }
 }
 
 /** Unpaid holds the WhatsApp bot made for this phone (E.164) that have not run out. */

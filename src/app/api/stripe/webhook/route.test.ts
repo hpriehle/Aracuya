@@ -10,9 +10,11 @@ const confirmBooking = vi.fn();
 const releaseHold = vi.fn(async () => {});
 const sendBookingEmails = vi.fn(async () => {});
 const ghlBookingConfirmed = vi.fn(async () => {});
+const getEventOrDeleted = vi.fn();
+const sendOwnerAlert = vi.fn(async () => {});
 
-vi.mock("@/lib/booking/calendar", () => ({ confirmBooking, releaseHold, getEvent: vi.fn() }));
-vi.mock("@/lib/booking/email", () => ({ sendBookingEmails, sendOwnerAlert: vi.fn(async () => {}) }));
+vi.mock("@/lib/booking/calendar", () => ({ confirmBooking, releaseHold, getEvent: vi.fn(), getEventOrDeleted }));
+vi.mock("@/lib/booking/email", () => ({ sendBookingEmails, sendOwnerAlert }));
 vi.mock("@/lib/booking/ghl-booking", () => ({ ghlBookingConfirmed }));
 
 const { POST } = await import("./route");
@@ -176,6 +178,26 @@ describe("POST /api/stripe/webhook", () => {
     releaseHold.mockRejectedValueOnce(new Error("Google down"));
     const res = await POST(signedRequest(checkoutEvent("checkout.session.expired")));
     expect(res.status).toBe(500);
+  });
+
+  it("Google down while confirming: 500 and no alert; Stripe's retry then confirms", async () => {
+    const event = checkoutEvent("checkout.session.completed");
+    const down = Object.assign(new Error("Google 503"), { code: 503 });
+    confirmBooking.mockRejectedValueOnce(down);
+    getEventOrDeleted.mockRejectedValueOnce(down);
+    expect((await POST(signedRequest(event))).status).toBe(500);
+    expect(sendOwnerAlert).not.toHaveBeenCalled();
+    expect(sendBookingEmails).not.toHaveBeenCalled();
+
+    expect((await POST(signedRequest(event))).status).toBe(200);
+    expect(sendBookingEmails).toHaveBeenCalledTimes(1);
+  });
+
+  it("the hold is gone: 200 and one alert", async () => {
+    confirmBooking.mockRejectedValueOnce(new Error("Booking event gcal_evt_1 not found"));
+    getEventOrDeleted.mockResolvedValueOnce(null);
+    expect((await POST(signedRequest(checkoutEvent("checkout.session.completed")))).status).toBe(200);
+    expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
   });
 
   it("ignores other event types with 200", async () => {

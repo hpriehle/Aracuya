@@ -75,9 +75,11 @@ export async function finalizeStripeSession(
     return props;
   } catch (err) {
     const m = session.metadata ?? {};
-    // A failed look-up must end in the alert, never in silence.
-    const handled = await getEventOrDeleted(eventId).then((event) => needsNoAlert(event, m), () => false);
-    if (handled) return null;
+    // A Google error throws, here or in this look-up, so the webhook answers 500 and Stripe
+    // retries. Only an event that is really gone gets the alert.
+    const event = await getEventOrDeleted(eventId);
+    if (event && event.status !== "cancelled") throw err;
+    if (needsNoAlert(event, m)) return null;
     // The guest paid but the hold is gone (deleted by hand, or expired and
     // cleaned up). Don't guess at availability; get a human to sort it out.
     console.error("[booking] paid session without a hold", session.id, err);
