@@ -1,26 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/min";
+import { useMemo, useRef, useState } from "react";
+import { getCountries, getCountryCallingCode, type CountryCode } from "libphonenumber-js/min";
 import { cn } from "@/lib/utils";
+import { internationalPhone, phoneError } from "@/lib/booking/phone";
 
 /** Regional-indicator emoji flag for an ISO 3166 country code. */
 export function flagEmoji(country: string): string {
   return String.fromCodePoint(...[...country.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0)));
 }
 
-/** "0551234567" in Ghana → "+233 55 123 4567": drops the national trunk 0 where the country uses one. */
-export function internationalPhone(country: CountryCode, national: string): string {
-  if (!national.replace(/\D/g, "")) return "";
-  return (
-    parsePhoneNumberFromString(national, country)?.formatInternational() ??
-    `+${getCountryCallingCode(country)} ${national.trim()}`
-  );
-}
+export { internationalPhone };
 
 interface PhoneInputProps {
-  /** Full number in international form, e.g. "+233 24 123 4567". */
-  onChange: (value: string) => void;
+  /** Full number in international form, e.g. "+233 24 123 4567", and what is wrong with it ("" when whole or empty). */
+  onChange: (value: string, problem: string) => void;
+  /** Called when the guest leaves the field (not just for its country) with a wrong number in it. */
+  onLeaveWrong?: (problem: string) => void;
   /** Called when the guest picks another country. */
   onCountryChange?: (country: CountryCode) => void;
   inputClassName: string;
@@ -29,6 +25,7 @@ interface PhoneInputProps {
   /** Lock the country (e.g. a Ghana-only number). */
   fixedCountry?: CountryCode;
   required?: boolean;
+  invalid?: boolean;
   placeholder?: string;
   autoComplete?: string;
   id?: string;
@@ -41,12 +38,14 @@ interface PhoneInputProps {
  */
 export function PhoneInput({
   onChange,
+  onLeaveWrong,
   onCountryChange,
   inputClassName,
   isDark,
   defaultCountry = "GH",
   fixedCountry,
   required,
+  invalid,
   placeholder,
   autoComplete = "tel-national",
   id,
@@ -63,7 +62,12 @@ export function PhoneInput({
   }, []);
 
   const dial = getCountryCallingCode(country);
-  const emit = (c: CountryCode, n: string) => onChange(internationalPhone(c, n));
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const problemOf = (c: CountryCode, n: string) => (/\d/.test(n) ? phoneError(n, c) : "");
+  const emit = (c: CountryCode, n: string) => {
+    clearTimeout(leaveTimer.current);
+    onChange(internationalPhone(c, n), problemOf(c, n));
+  };
 
   const prefix = (
     <span className="pointer-events-none flex items-center gap-1.5 whitespace-nowrap">
@@ -74,7 +78,15 @@ export function PhoneInput({
   );
 
   return (
-    <div className="flex gap-2">
+    <div
+      className="flex gap-2"
+      onBlur={(e) => {
+        const problem = problemOf(country, national);
+        if (!problem || !onLeaveWrong || e.currentTarget.contains(e.relatedTarget)) return;
+        // A moment later: the new line moves the page, and the tap that left the field must still hit its button.
+        leaveTimer.current = setTimeout(() => onLeaveWrong(problem), 200);
+      }}
+    >
       <div className={cn(inputClassName.replace("w-full", ""), "relative flex shrink-0 items-center")}>
         {prefix}
         {!fixedCountry && (
@@ -101,6 +113,7 @@ export function PhoneInput({
         id={id}
         className={cn(inputClassName, "min-w-0 flex-1")}
         required={required}
+        aria-invalid={invalid}
         type="tel"
         inputMode="tel"
         autoComplete={autoComplete}

@@ -181,6 +181,7 @@ export function BookingCheckout({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneProblem, setPhoneProblem] = useState("");
   const [guests, setGuests] = useState(Math.min(2, maxGuests));
   // Ghana visitors (by timezone) get Mobile Money first and selected; everyone else the card.
   // Rendered only after the guest taps Reserve, so reading the browser here can't break hydration.
@@ -246,6 +247,7 @@ export function BookingCheckout({
     // Checked here, not by the browser: Android webviews block the submit without showing why.
     const errs: Record<string, string> = {};
     if (!phone) errs.phone = "Please enter your WhatsApp number.";
+    else if (phoneProblem) errs.phone = phoneProblem;
     if (!name.trim()) errs.name = "Please enter your name.";
     if (email.trim() && !EMAIL_RE.test(email.trim()))
       errs.email = "This email address isn't complete. It should look like name@gmail.com.";
@@ -392,7 +394,9 @@ export function BookingCheckout({
             required
             isDark={isDark}
             inputClassName={input}
-            onChange={(v) => { setPhone(v); clearError("phone"); }}
+            invalid={!!fieldErrors.phone}
+            onLeaveWrong={(problem) => setFieldErrors((errs) => ({ ...errs, phone: problem }))}
+            onChange={(v, problem) => { setPhone(v); setPhoneProblem(problem); clearError("phone"); }}
             onCountryChange={(c) => {
               setGhana(c === "GH");
               if (!methodTapped) setMethod(c === "GH" ? "momo" : "card");
