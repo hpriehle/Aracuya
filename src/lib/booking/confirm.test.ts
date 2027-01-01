@@ -10,7 +10,7 @@ const sendBookingEmails = vi.fn(async () => {});
 
 const getEvent = vi.fn();
 const releaseHold = vi.fn(async (_id: string) => {});
-vi.mock("./calendar", () => ({ confirmBooking, getEvent, releaseHold }));
+vi.mock("./calendar", () => ({ confirmBooking, getEvent, getEventOrDeleted: getEvent, releaseHold }));
 const sendOwnerAlert = vi.fn(async (..._args: unknown[]) => {});
 vi.mock("./email", () => ({ sendBookingEmails, sendOwnerAlert }));
 vi.mock("./ghl-booking", () => ({ ghlBookingConfirmed }));
@@ -353,6 +353,71 @@ describe("finalizePaystackTransaction", () => {
     expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
     // The hub keeps one lead per id, so a retried webhook does not add a second alert.
     expect(sendOwnerAlert.mock.calls[0][2]).toMatchObject({ externalId: `${kind}-ARC-1A2B3C4D`, isTest: true });
+  });
+});
+
+describe("a paid booking that is off the calendar", () => {
+  const ID = "ARC-1A2B3C4D";
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const deleted = (status: string, bookingId = ID) => ({
+    status: "cancelled",
+    extendedProperties: { private: { bookingId, status, totalGhs: "700" } },
+  });
+  const paystack = (meta: Record<string, string>) =>
+    finalizePaystackTransaction({
+      id: 1, status: "success", reference: ID, amount: 70000, currency: "GHS", channel: "card",
+      paid_at: new Date().toISOString(), metadata: { ...session().metadata, ...meta },
+    });
+  const stripe = (meta: Record<string, string>) => finalizeStripeSession(session(meta));
+
+  beforeEach(() => {
+    getEvent.mockReset();
+    confirmBooking.mockReset();
+    confirmBooking.mockRejectedValue(new Error("Booking event evt_1 not found"));
+    for (const fn of [sendOwnerAlert, sendBookingEmails, ghlBookingConfirmed, sendMetaPurchase]) fn.mockClear();
+  });
+
+  describe.each([["Paystack", paystack], ["Stripe", stripe]])("%s", (provider, finalize) => {
+    it.each([
+      ["confirmed before and removed by a person", deleted("confirmed"), day(5)],
+      ["unknown to Google and the stay is over", null, day(-1)],
+    ])("stays silent when it was %s", async (_name, event, checkOut) => {
+      getEvent.mockResolvedValue(event);
+      // null: the guest's page keeps saying what it says today.
+      expect(await finalize({ checkOut })).toBeNull();
+      for (const fn of [sendOwnerAlert, sendBookingEmails, ghlBookingConfirmed, sendMetaPurchase, fetchMock]) {
+        expect(fn).not.toHaveBeenCalled();
+      }
+      if (provider === "Paystack") expect(confirmBooking).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["deleted while still a hold", deleted("hold"), day(5)],
+      ["deleted while still a hold, stay over", deleted("hold"), day(-1)],
+      ["another booking's deleted event", deleted("confirmed", "ARC-FFFFFFFF"), day(5)],
+      ["unknown to Google, stay ahead", null, day(5)],
+      ["unknown to Google, check-out today", null, day(0)],
+      ["unknown to Google, no check-out date known", null, ""],
+    ])("still alerts: %s", async (_name, event, checkOut) => {
+      getEvent.mockResolvedValue(event);
+      expect(await finalize({ checkOut })).toBeNull();
+      expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
+      expect(sendOwnerAlert.mock.calls[0][0]).toBe(`paid booking ${ID} has no calendar hold`);
+      expect(sendOwnerAlert.mock.calls[0][2]).toMatchObject({ externalId: `no-hold-${ID}` });
+      expect(sendBookingEmails).not.toHaveBeenCalled();
+    });
+  });
+
+  it("Paystack: a Google error throws, so the webhook retries", async () => {
+    getEvent.mockRejectedValue(new Error("calendar down"));
+    await expect(paystack({ checkOut: day(-1) })).rejects.toThrow("calendar down");
+    expect(sendOwnerAlert).not.toHaveBeenCalled();
+  });
+
+  it("Stripe: a failed look-up of the deleted event ends in the alert", async () => {
+    getEvent.mockRejectedValue(new Error("calendar down"));
+    expect(await stripe({ checkOut: day(-1) })).toBeNull();
+    expect(sendOwnerAlert).toHaveBeenCalledTimes(1);
   });
 });
 

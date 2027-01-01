@@ -4,9 +4,10 @@
 // first); confirmBooking() is idempotent so emails go out once.
 
 import type Stripe from "stripe";
-import { confirmBooking, getEvent, releaseHold, type BookingProps } from "./calendar";
+import { confirmBooking, getEvent, getEventOrDeleted, releaseHold, type BookingProps } from "./calendar";
 import { sendBookingEmails, sendOwnerAlert } from "./email";
 import { ghlBookingConfirmed } from "./ghl-booking";
+import { todayInGhana } from "./pricing";
 import { reportPaystackReferralBooking, reportReferralBooking } from "./referral-report";
 import { realEmail } from "@/lib/bot/source";
 import { sendMetaPurchase } from "@/lib/meta/capi";
@@ -25,6 +26,19 @@ export function paidLabel(session: Stripe.Checkout.Session): string {
 
 /** A bot booking has no browser behind it: Meta gets it as a chat sale. */
 const chatSale = (p: BookingProps) => (p.botPhone ? { actionSource: "chat" } : {});
+
+/**
+ * A paid booking is off the calendar and nobody needs to act: it had been confirmed and a person
+ * deleted it, or Google has forgotten the event and the stay is over.
+ */
+function needsNoAlert(
+  event: Awaited<ReturnType<typeof getEventOrDeleted>>,
+  m: Record<string, string>
+): boolean {
+  if (!event) return !!m.checkOut && m.checkOut < todayInGhana();
+  const props = event.extendedProperties?.private;
+  return event.status === "cancelled" && props?.status === "confirmed" && props.bookingId === m.bookingId;
+}
 
 export async function finalizeStripeSession(
   session: Stripe.Checkout.Session
@@ -60,10 +74,13 @@ export async function finalizeStripeSession(
     }
     return props;
   } catch (err) {
+    const m = session.metadata ?? {};
+    // A failed look-up must end in the alert, never in silence.
+    const handled = await getEventOrDeleted(eventId).then((event) => needsNoAlert(event, m), () => false);
+    if (handled) return null;
     // The guest paid but the hold is gone (deleted by hand, or expired and
     // cleaned up). Don't guess at availability; get a human to sort it out.
     console.error("[booking] paid session without a hold", session.id, err);
-    const m = session.metadata ?? {};
     const email = realEmail(session.customer_details?.email ?? session.customer_email);
     await sendOwnerAlert(`paid booking ${m.bookingId} has no calendar hold`, [
       "A guest paid, but their calendar hold no longer exists, so the dates are NOT blocked.",
@@ -117,7 +134,9 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
   const email = realEmail(tx.customer?.email);
   // A Google error throws, so the webhook answers 500 and Paystack retries
   // instead of the owner getting a false "no hold" alert.
-  const event = await getEvent(eventId);
+  const found = await getEventOrDeleted(eventId);
+  if (needsNoAlert(found, m)) return null;
+  const event = found?.status === "cancelled" ? null : found;
   const props = event?.extendedProperties?.private;
   if (props?.status === "confirmed" && props.bookingId === m.bookingId) return props;
 
