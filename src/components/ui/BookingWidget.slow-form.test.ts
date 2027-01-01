@@ -229,12 +229,14 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
   const focus = vi.fn();
   let on: Record<string, (e: unknown) => void>;
   let shown: unknown[];
+  let presetPending: boolean;
   beforeEach(() => {
     vi.stubEnv("NEXT_PUBLIC_PAYSTACK", paystack);
     scroll.mockReset();
     focus.mockReset();
     on = {};
     shown = [];
+    presetPending = false;
     vi.stubGlobal("requestAnimationFrame", (f: () => void) => f());
     vi.stubGlobal("document", { cookie: "", querySelector: () => null, addEventListener: (name: string, f: () => void) => (on[name] = f) });
   });
@@ -242,7 +244,7 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
   /** Shows the card anew and, like React, runs the open calendar's effects when what they depend on changed. */
   function show() {
     const html = render();
-    const element = { getBoundingClientRect: () => ({ top: 0 }), style: {}, scrollIntoView: scroll, contains: () => false, querySelector: () => null, focus };
+    const element = { getBoundingClientRect: () => ({ top: 0 }), style: {}, scrollIntoView: scroll, contains: () => false, querySelector: () => null, focus, parentElement: { querySelector: () => (presetPending ? {} : null) } };
     for (const ref of refs.slice(0, 3)) ref.current = element;
     const now = [states[OPEN], states[8]];
     if (now.some((v, i) => v !== shown[i])) for (const e of effects) if (e.deps?.[0] === true && e.deps.length !== 4) e.run();
@@ -308,6 +310,28 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
     show();
     expect(states[OPEN]).toBe(true);
     expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("while the weekend preset is on its way: only picks the room, which the filled-in weekend keeps", () => {
+    start("", "");
+    presetPending = true;
+    vi.stubGlobal("sessionStorage", { getItem: () => null, setItem() {}, removeItem() {} });
+    vi.stubGlobal("window", { location: { search: "", pathname: "/stay/weekend" }, addEventListener: (name: string, f: () => void) => (on[name] = f) });
+    effects.find((e) => e.deps?.length === 0)!.run();
+    tapRoom(2);
+    expect([states[TIER], states[OPEN]]).toEqual([startingTier(2), false]);
+    on["aracuya:stay"]({ detail: { checkIn: "2027-11-12", checkOut: "2027-11-14" }, preventDefault() {} });
+    show();
+    expect([states[TIER], states[CHECK_IN], states[CHECK_OUT], states[OPEN]]).toEqual([startingTier(2), "2027-11-12", "2027-11-14", false]);
+  });
+
+  it("no free weekend to fill in: the next room tap opens the calendar", () => {
+    start("", "");
+    presetPending = true;
+    tapRoom(2);
+    presetPending = false;
+    tapRoom(1);
+    expect(states[OPEN]).toBe(true);
   });
 
   it("with dates picked, or a calendar that cannot load: only picks the room", () => {
