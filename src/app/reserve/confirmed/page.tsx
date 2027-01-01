@@ -5,7 +5,7 @@ import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 import { finalizePaystackTransaction, finalizeStripeSession, paidLabel, settleUnpaidPaystack } from "@/lib/booking/confirm";
 import { isPlaceholderEmail } from "@/lib/bot/source";
 import { getStripe, isStripeTestMode } from "@/lib/payments/stripe";
-import { isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
+import { endedUnpaid, isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { metaPurchaseSkipped } from "@/lib/meta/capi";
 import { MetaEvent } from "@/lib/meta/pixel";
@@ -34,10 +34,24 @@ function formatDate(date: string): string {
 async function loadPaystackBooking(reference: string) {
   try {
     const tx = await verifyTransaction(reference);
-    if (tx.status !== "success") return { paid: false as const, waiting: await settleUnpaidPaystack(tx) };
+    if (tx.status !== "success") {
+      // A calendar error only delays freeing the dates (the hold runs out by itself); Paystack's answer stands.
+      const waiting = await settleUnpaidPaystack(tx).catch((err) => {
+        console.error("[reserve/confirmed] paystack hold not released", err);
+        return !endedUnpaid(tx);
+      });
+      return { paid: false as const, waiting };
+    }
     // The webhook normally confirms first; this covers it arriving late.
     // null = paid but needs a human (hold gone or expired); the owner has been alerted.
-    const confirmed = (await finalizePaystackTransaction(tx)) !== null;
+    // A calendar error must not hide the payment from a guest who paid; the webhook retries.
+    const confirmed = await finalizePaystackTransaction(tx).then(
+      (b) => b !== null,
+      (err) => {
+        console.error("[reserve/confirmed] paystack not confirmed yet", err);
+        return false;
+      }
+    );
     const m = transactionMetadata(tx);
     return {
       paid: true as const,
