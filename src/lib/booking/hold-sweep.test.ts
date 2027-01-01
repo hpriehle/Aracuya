@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const list = vi.fn();
 const del = vi.fn();
+const get = vi.fn();
 vi.mock("googleapis", () => ({
   google: {
     auth: { JWT: class {} },
-    calendar: () => ({ events: { list, delete: del } }),
+    calendar: () => ({ events: { list, delete: del, get } }),
   },
 }));
 
@@ -23,6 +24,8 @@ describe("scheduled hold sweep", () => {
     vi.resetModules();
     list.mockReset();
     del.mockReset().mockResolvedValue({});
+    // The sweep reads each hold again: unchanged since the list.
+    get.mockReset().mockImplementation(async ({ eventId }) => ({ data: event(eventId, "hold", minutesFromNow(-1)) }));
     process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "sa@example.com";
     process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "key";
     process.env.GOOGLE_BOOKING_CALENDAR_ID = "cal";
@@ -33,16 +36,16 @@ describe("scheduled hold sweep", () => {
     list.mockResolvedValue({
       data: {
         items: [
-          event("old-card", "hold", minutesFromNow(-1)),
-          event("old-momo", "hold", minutesFromNow(-1), "momo"),
-          event("old-paystack", "hold", minutesFromNow(-1), "paystack"),
+          event("oldcard", "hold", minutesFromNow(-1)),
+          event("oldmomo", "hold", minutesFromNow(-1), "momo"),
+          event("oldpstack", "hold", minutesFromNow(-1), "paystack"),
           event("live", "hold", minutesFromNow(5), "momo"),
           event("paid", "confirmed", ""),
         ],
       },
     });
     await (await load())();
-    expect(del.mock.calls.map(([a]) => a.eventId).sort()).toEqual(["old-card", "old-momo", "old-paystack"]);
+    expect(del.mock.calls.map(([a]) => a.eventId).sort()).toEqual(["oldcard", "oldmomo", "oldpstack"]);
   });
 
   it("is not skipped by the 5 minute throttle of the availability sweep", async () => {
@@ -56,7 +59,7 @@ describe("scheduled hold sweep", () => {
   });
 
   it("is fine when another sweep already deleted the hold", async () => {
-    list.mockResolvedValue({ data: { items: [event("gone", "hold", minutesFromNow(-1))] } });
+    list.mockResolvedValue({ data: { items: [event("gone1", "hold", minutesFromNow(-1))] } });
     del.mockRejectedValue(Object.assign(new Error("Resource has been deleted"), { code: 410 }));
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     await (await load())();

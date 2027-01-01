@@ -20,7 +20,8 @@ describe("sweepExpiredHolds", () => {
   beforeEach(() => {
     vi.resetModules();
     list.mockReset();
-    del.mockReset();
+    del.mockReset().mockResolvedValue({});
+    get.mockReset();
     process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "sa@example.com";
     process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "key";
     process.env.GOOGLE_BOOKING_CALENDAR_ID = "cal";
@@ -31,25 +32,53 @@ describe("sweepExpiredHolds", () => {
     list.mockResolvedValue({
       data: {
         items: [
-          holdEvent("old", "2026-12-17T11:00:00Z"),
+          holdEvent("stale", "2026-12-17T11:00:00Z"),
           holdEvent("live", "2026-12-17T12:20:00Z"),
           { id: "paid", extendedProperties: { private: { source: "aracuya-site", status: "confirmed" } } },
         ],
       },
     });
-    del.mockResolvedValue({});
+    get.mockResolvedValue({ data: holdEvent("stale", "2026-12-17T11:00:00Z") });
     const { sweepExpiredHolds } = await import("./calendar");
 
     await sweepExpiredHolds(NOW);
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ privateExtendedProperty: ["source=aracuya-site", "status=hold"] })
     );
-    expect(del.mock.calls.map(([a]) => a.eventId)).toEqual(["old"]);
+    expect(del.mock.calls.map(([a]) => a.eventId)).toEqual(["stale"]);
 
     await sweepExpiredHolds(NOW + 60_000); // throttled
     expect(list).toHaveBeenCalledTimes(1);
     await sweepExpiredHolds(NOW + 5 * 60_000);
     expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads each hold again and keeps one that was paid, extended, removed or unreadable since the list", async () => {
+    const old = "2026-12-17T11:00:00Z";
+    const now: Record<string, object> = {
+      paid1: { id: "paid1", extendedProperties: { private: { source: "aracuya-site", status: "confirmed", expiresAt: "" } } },
+      later1: holdEvent("later1", "2026-12-17T12:20:00Z"),
+      gone1: { ...holdEvent("gone1", old), status: "cancelled" },
+      stale1: holdEvent("stale1", old),
+    };
+    list.mockResolvedValue({ data: { items: ["fails1", ...Object.keys(now)].map((id) => holdEvent(id, old)) } });
+    get.mockImplementation(async ({ eventId }) => {
+      if (eventId === "fails1") throw new Error("calendar down");
+      return { data: now[eventId] };
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { sweepExpiredHolds } = await import("./calendar");
+
+    await sweepExpiredHolds(NOW);
+    expect(del.mock.calls.map(([a]) => a.eventId)).toEqual(["stale1"]);
+    expect(error).toHaveBeenCalledTimes(1);
+
+    // The next sweep gets the one that could not be read.
+    get.mockResolvedValue({ data: holdEvent("fails1", old) });
+    list.mockResolvedValue({ data: { items: [holdEvent("fails1", old)] } });
+    await sweepExpiredHolds(NOW, true);
+    expect(del.mock.calls.map(([a]) => a.eventId)).toEqual(["stale1", "fails1"]);
+    error.mockRestore();
   });
 });
 

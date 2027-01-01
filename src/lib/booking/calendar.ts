@@ -215,7 +215,13 @@ export async function sweepExpiredHolds(now: number = Date.now(), force = false)
     maxResults: 2500,
   });
   const expired = (res.data.items ?? []).filter((e) => isExpiredHold(e, now));
-  await Promise.all(expired.map((e) => deleteEvent(e.id!)));
+  await Promise.all(
+    expired.map(async ({ id }) => {
+      // Read again: the guest may have paid since the list was made.
+      const event = await getEvent(id!).catch((err) => console.error("[holds] re-read failed, left for the next sweep", err));
+      if (event && isExpiredHold(event, now)) await deleteEvent(id!);
+    })
+  );
 }
 
 export async function getFreeRooms(start: string, end: string) {
