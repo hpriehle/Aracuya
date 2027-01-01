@@ -10,6 +10,7 @@ import { endedUnpaid, isPaystackTestMode, PaystackError, paystackPaidLabel, tran
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { metaPurchaseSkipped } from "@/lib/meta/capi";
 import { MetaEvent } from "@/lib/meta/pixel";
+import { ClearDraft } from "./ClearDraft";
 import { CheckAgain, WaitingCheck } from "./WaitingCheck";
 
 export const metadata: Metadata = {
@@ -150,6 +151,7 @@ export default async function ConfirmedPage({
         <div className="w-full max-w-md rounded-lg border border-white/10 bg-white/5 p-6 text-cream backdrop-blur-xl md:p-8" aria-live="polite">
           {booking?.paid ? (
             <>
+              {booking.confirmed && <ClearDraft />}
               {booking.purchase && booking.confirmed && !metaPurchaseSkipped(booking.purchase.test) && (
                 <MetaEvent
                   name="Purchase"

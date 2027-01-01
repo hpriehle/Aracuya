@@ -72,6 +72,32 @@ export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: num
   return openWhatsApp(url);
 }
 
+/** Keeps the fixed header's height on the form as --header (taller once the weekends strip shows), for the fields' scroll margin. */
+export function trackHeader(form: HTMLFormElement | null) {
+  const header = document.querySelector("header");
+  if (!form || !header) return;
+  const observer = new ResizeObserver(() => form.style.setProperty("--header", `${header.offsetHeight}px`));
+  observer.observe(header); // also reports the height it has now
+  return () => observer.disconnect();
+}
+
+/** True while a failed submit focuses its field: that jump goes to the middle of the screen by itself. */
+let jumping = false;
+
+/**
+ * Brings a field the guest goes to out from under the header. The browser alone doesn't: a tap on a field that is
+ * partly in view scrolls nothing, and older Chrome (145) ignores the scroll margin of a field already on screen.
+ */
+export function showField(e: React.SyntheticEvent) {
+  const field = e.target as HTMLElement;
+  // A list opens on mousedown: it moves before that, never while it is open. Anything else moves once the tap is over.
+  if (jumping || !field.matches(e.type === "mousedown" ? "select" : "input, select")) return;
+  if (e.type === "focus" && field.matches(":active")) return; // pressed: its mousedown or click does it
+  const header = document.querySelector("header")?.offsetHeight ?? 0;
+  // Its label (22px above it) is cut by the header: to the top, where every browser keeps the margin.
+  field.scrollIntoView({ block: field.getBoundingClientRect().top < header + 22 ? "start" : "nearest" });
+}
+
 /** Stay and number → event id. A try that failed is sent again with the same id: the inbox keeps one entry per id. */
 const startIds = new Map<string, string>();
 
@@ -238,6 +264,8 @@ export function BookingCheckout({
     isDark ? "text-cream/50" : "text-gray"
   );
   const input = cn(
+    // A focused field stops below the fixed header with its label (22px) in view.
+    "scroll-mt-[calc(var(--header,0px)+24px)]",
     "mt-1.5 w-full rounded border bg-transparent px-3 py-2.5 font-body text-small outline-none transition-colors",
     isDark
       ? "border-white/15 text-cream placeholder:text-cream/30 focus:border-cream/50"
@@ -265,7 +293,9 @@ export function BookingCheckout({
     if (firstBad) {
       const el = document.getElementById(`booking-${firstBad}`);
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      jumping = true;
       el?.focus({ preventScroll: true });
+      jumping = false;
       return;
     }
     if (onWhatsApp) {
@@ -368,7 +398,7 @@ export function BookingCheckout({
   return (
     // The id is how the hub tells a reservation from the contact form: the
     // tracker reports it as form#booking-checkout, and the site goal matches it.
-    <form id="booking-checkout" onSubmit={handleSubmit} noValidate>
+    <form ref={trackHeader} id="booking-checkout" onSubmit={handleSubmit} noValidate>
       {/* Summary */}
       <button
         type="button"
@@ -394,7 +424,7 @@ export function BookingCheckout({
       <div className={cn("my-6 border-t", isDark ? "border-white/10" : "border-gray-light")} />
 
       {/* Guest details */}
-      <div className="space-y-4">
+      <div className="space-y-4" onFocus={showField} onMouseDown={showField} onClick={showField}>
         {/* Moving between the country and the number is not leaving the field */}
         <div className="block" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveTypedNumber(); }}>
           <label htmlFor="booking-phone" className={label}>WhatsApp number</label>
