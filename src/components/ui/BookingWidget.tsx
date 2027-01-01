@@ -126,7 +126,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   // A room tap leads on to the dates, once: closed without dates after that, the guest closed it.
   function pickRoom(i: number) {
     setSelectedTier(i);
-    if (calendarOpen || openedBefore.current || !noDates || calendarFailed || sent) return;
+    // `kept`: dates from another page are still being checked, and go on the card without a calendar.
+    if (calendarOpen || openedBefore.current || !noDates || kept || calendarFailed || sent) return;
     // WeekendPreset keeps a <style> after the card until it has filled in the weekend, and leaves an open calendar alone.
     if (cardRef.current?.parentElement?.querySelector(":scope > div ~ style")) return;
     openedByRoom.current = true;
