@@ -1,15 +1,16 @@
 import { Metadata } from "next";
+import Stripe from "stripe";
 import Image from "next/image";
 import Link from "next/link";
 import { whatsappAskUrl } from "@/lib/booking/whatsapp";
 import { finalizePaystackTransaction, finalizeStripeSession, paidLabel, settleUnpaidPaystack } from "@/lib/booking/confirm";
 import { isPlaceholderEmail } from "@/lib/bot/source";
 import { getStripe, isStripeTestMode } from "@/lib/payments/stripe";
-import { endedUnpaid, isPaystackTestMode, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
+import { endedUnpaid, isPaystackTestMode, PaystackError, paystackPaidLabel, transactionMetadata, verifyTransaction } from "@/lib/payments/paystack";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { metaPurchaseSkipped } from "@/lib/meta/capi";
 import { MetaEvent } from "@/lib/meta/pixel";
-import { WaitingCheck } from "./WaitingCheck";
+import { CheckAgain, WaitingCheck } from "./WaitingCheck";
 
 export const metadata: Metadata = {
   title: "Booking confirmed",
@@ -19,6 +20,9 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 const MAP_URL = "https://maps.app.goo.gl/9zerxQJ4aBhSL2n48";
+
+/** The provider gave no answer, so the guest may have paid. `unreachableAt` is new on every render: it restarts WaitingCheck. */
+const unreachable = () => ({ paid: false as const, waiting: false, unreachableAt: Date.now() });
 
 function formatDate(date: string): string {
   return new Date(date + "T12:00:00Z").toLocaleDateString("en-US", {
@@ -71,14 +75,14 @@ async function loadPaystackBooking(reference: string) {
     };
   } catch (err) {
     console.error("[reserve/confirmed] paystack", err);
-    return null;
+    return err instanceof PaystackError && err.unknownReference ? null : unreachable();
   }
 }
 
 async function loadBooking(sessionId: string | undefined) {
   if (!sessionId?.startsWith("cs_")) return null;
   try {
-    const session = await getStripe().checkout.sessions.retrieve(sessionId);
+    const session = await getStripe().checkout.sessions.retrieve(sessionId, {}, { timeout: 8_000, maxNetworkRetries: 1 });
     if (session.payment_status !== "paid") return { paid: false as const, waiting: false };
     // The webhook normally confirms first; this covers it arriving late.
     // null = paid but the hold was gone; the owner has been alerted.
@@ -113,7 +117,7 @@ async function loadBooking(sessionId: string | undefined) {
     };
   } catch (err) {
     console.error("[reserve/confirmed]", err);
-    return null;
+    return err instanceof Stripe.errors.StripeError && err.statusCode === 404 ? null : unreachable();
   }
 }
 
@@ -123,10 +127,11 @@ export default async function ConfirmedPage({
   searchParams: Promise<{ session_id?: string; reference?: string }>;
 }) {
   const { session_id, reference } = await searchParams;
-  const booking =
-    reference && /^ARC-[0-9A-F]{8}$/.test(reference)
-      ? await loadPaystackBooking(reference)
-      : await loadBooking(session_id);
+  const paystackReference = reference && /^ARC-[0-9A-F]{8}$/.test(reference) ? reference : undefined;
+  const booking = paystackReference ? await loadPaystackBooking(paystackReference) : await loadBooking(session_id);
+
+  const unreachableAt = booking && "unreachableAt" in booking ? booking.unreachableAt : undefined;
+  const mayBePaid = booking?.paid || booking?.waiting || unreachableAt;
 
   return (
     <section className="relative min-h-dvh w-full overflow-hidden">
@@ -214,16 +219,19 @@ export default async function ConfirmedPage({
           ) : (
             <>
               <h1 className="font-heading text-h3 font-light">
-                {booking?.waiting ? "Waiting for your approval" : booking ? "Payment not completed" : "We couldn't find that booking"}
+                {booking?.waiting ? "Waiting for your approval" : unreachableAt ? "We can't check your payment right now" : booking ? "Payment not completed" : "We couldn't find that booking"}
               </h1>
               <p className="mt-3 font-body text-small text-cream/70">
                 {booking?.waiting
                   ? "Your payment is still waiting for approval on your phone. Your dates are held for 30 minutes from when you started; we confirm the booking as soon as the payment goes through."
+                  : unreachableAt
+                  ? "We can't reach the payment service, so we can't see yet if your payment went through. If you approved it, please don't pay again."
                   : booking
                   ? "You weren't charged and your dates weren't booked."
                   : "If you were charged, message us and we'll sort it out right away."}
               </p>
-              {booking?.waiting && reference && <WaitingCheck reference={reference} />}
+              {booking?.waiting && reference && <WaitingCheck key="waiting" reference={reference} />}
+              {unreachableAt && (paystackReference ? <WaitingCheck key={unreachableAt} reference={paystackReference} anyAnswer /> : <CheckAgain />)}
             </>
           )}
 
@@ -237,10 +245,10 @@ export default async function ConfirmedPage({
               Message us on WhatsApp
             </a>
             <Link
-              href={booking?.paid || booking?.waiting ? "/" : "/reserve"}
+              href={mayBePaid ? "/" : "/reserve"}
               className="text-center font-body text-xs uppercase tracking-wide text-cream/50 hover:text-cream"
             >
-              {booking?.paid || booking?.waiting ? "Back to home" : "Try again"}
+              {mayBePaid ? "Back to home" : "Try again"}
             </Link>
           </div>
         </div>
