@@ -1,0 +1,313 @@
+// The room and dates a guest chose on one booking card are on the card of the next page they open in the same tab.
+
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CurrencyProvider } from "@/context/CurrencyContext";
+import { STAY_EVENT } from "@/lib/booking/availability";
+import { BookingWidget } from "./BookingWidget";
+
+vi.mock("./lazy-file", () => ({ lazyFile: () => () => new Promise(() => {}) }));
+
+// No DOM here, as in BookingWidget.slow-form.test.ts: states live in this list by render order, a setter only writes
+// there, render() shows the card anew. Currency, rate, then the card's: ?rooms=, tapped option, check-in, check-out, calendar open.
+let states: unknown[] = [];
+let next = 0;
+let effects: { run: () => void; deps?: unknown[] }[] = [];
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return {
+    ...react,
+    useState: (initial: unknown) => {
+      const i = next++;
+      if (!(i in states)) states[i] = initial;
+      const [value, set] = react.useState(states[i]);
+      return [value, (v: unknown) => {
+        states[i] = typeof v === "function" ? (v as (p: unknown) => unknown)(states[i]) : v;
+        if (rendering) set(() => states[i]);
+      }];
+    },
+    useEffect: (run: () => void, deps?: unknown[]) => void effects.push({ run, deps }),
+    useLayoutEffect: (run: () => void) => void effects.push({ run, deps: ["layout"] }),
+    useSyncExternalStore: (_: unknown, browser: () => unknown) => browser(),
+  };
+});
+let rendering = false;
+let tree: ReactNode;
+let fromUrl = true;
+const Card = () => {
+  next = 2;
+  effects = [];
+  return (tree = BookingWidget({ fromUrl }));
+};
+const [TIER, CHECK_IN, CHECK_OUT, OPEN] = [3, 4, 5, 6];
+function render() {
+  next = 0;
+  rendering = true;
+  const html = renderToStaticMarkup(createElement(CurrencyProvider, null, createElement(Card) as ReactElement));
+  rendering = false;
+  return html;
+}
+const settle = () => new Promise((done) => setTimeout(done));
+
+type Props = Record<string, unknown> & { children?: ReactNode };
+function find(has: (props: Props) => boolean, node: ReactNode = tree): Props | undefined {
+  for (const el of Children.toArray(node)) {
+    if (!isValidElement<Props>(el)) continue;
+    if (has(el.props)) return el.props;
+    const inner = find(has, el.props.children ?? null);
+    if (inner) return inner;
+  }
+}
+
+const KEY = "aracuya_stay";
+const WEEKEND = { checkIn: "2031-03-07", checkOut: "2031-03-09" };
+const OTHER = { checkIn: "2031-03-14", checkOut: "2031-03-16" };
+let store: Map<string, string>;
+let free: Record<string, number> | null; // what /api/availability answers for the nights it is asked; null: it fails
+let on: Record<string, (e?: unknown) => void>;
+let asked: string[];
+const scrolled = vi.fn();
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_PAYSTACK", "on");
+  store = new Map();
+  free = {};
+  on = {};
+  asked = [];
+  fromUrl = true;
+  scrolled.mockReset();
+  vi.stubGlobal("document", { cookie: "" });
+  vi.stubGlobal("sessionStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  });
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    const [, start, end] = /start=([\d-]+)&end=([\d-]+)/.exec(url)!;
+    if (!free) throw new Error("offline");
+    const nights: Record<string, number> = {};
+    for (let d = new Date(start + "T00:00:00Z"); d.toISOString().slice(0, 10) <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+      const night = d.toISOString().slice(0, 10);
+      nights[night] = free[night] ?? 3;
+    }
+    return { json: async () => ({ nights, totalRooms: 3 }) };
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+/** Opens a page with a booking card in this tab: first render, the effects that run once, the answers, the card after them. */
+async function visit(search = "", pathname = "/reserve") {
+  states = ["GHS", 11.6];
+  vi.stubGlobal("window", {
+    location: { search, pathname },
+    history: { replaceState() {} },
+    addEventListener: (name: string, f: () => void) => (on[name] = f),
+    removeEventListener() {},
+    scrollTo: scrolled,
+  });
+  render();
+  for (const e of effects.filter((e) => e.deps?.length === 0 || e.deps?.[0] === "layout")) e.run();
+  await settle();
+  const html = render();
+  // The card's own look at the nights of dates that did not come through the calendar.
+  effects.find((e) => e.deps?.length === 3)!.run();
+  await settle();
+  return html === render() ? html : render();
+}
+const shown = (html: string) => ({
+  room: /data-tier-selected="true"[^>]*>([^<]*)</.exec(html)?.[1],
+  dates: /data-open-calendar[^>]*><span>([^<]*)</.exec(html)?.[1],
+  total: /<span class="text-(?:cream|black)">([^<]*)<\/span><\/p>/.exec(html)?.[1],
+  reserve: />Reserve</.test(html) ? (/<button[^>]*disabled=""[^>]*>Reserve</.test(html) ? "disabled" : "yes") : "no",
+});
+const EMPTY = { room: "Entire House", dates: "Select dates", total: undefined, reserve: "no" };
+const tapRoom = (rooms: number) => (find((p) => p["data-tier-rooms"] === rooms)!.onClick as () => void)();
+/** The guest picks both days in the card's calendar. */
+function pickInCalendar({ checkIn, checkOut }: typeof WEEKEND) {
+  states[OPEN] = true;
+  render();
+  const calendar = find((p) => "onSelectCheckIn" in p) as { onSelectCheckIn: (d: string) => void; onSelectCheckOut: (d: string) => void };
+  calendar.onSelectCheckIn(checkIn);
+  calendar.onSelectCheckOut("");
+  calendar.onSelectCheckOut(checkOut);
+  states[OPEN] = false;
+}
+/** The weekend strip hands the card a stay: after a tap on its button, or (the weekend page's own first stay) without one. */
+async function stripStay(stay: typeof WEEKEND, { tapped = true } = {}) {
+  if (tapped) on.click?.(); // the card listens for the tap only since it keeps stays
+  on[STAY_EVENT]({ detail: stay, preventDefault() {} });
+  await settle();
+  return render();
+}
+
+describe("chosen on one page, still chosen on the next", () => {
+  it("the weekend strip's stay on /stay/groups is on /reserve, with its total and Reserve", async () => {
+    await visit("", "/stay/groups");
+    const there = shown(await stripStay(WEEKEND));
+    expect(there).toEqual({ room: "Entire House", dates: "Mar 7 — Mar 9", total: "GH₵4,000", reserve: "yes" });
+    expect(shown(await visit())).toEqual(there);
+  });
+
+  it("dates picked in the calendar and a tapped room are on the next card", async () => {
+    await visit("", "/stay/groups");
+    tapRoom(2);
+    pickInCalendar(WEEKEND);
+    const there = shown(render());
+    expect(there).toEqual({ room: "2 Rooms", dates: "Mar 7 — Mar 9", total: "GH₵2,700", reserve: "yes" });
+    expect(shown(await visit())).toEqual(there);
+    fromUrl = false; // the home page's and the room page's card
+    expect(shown(await visit("", "/"))).toEqual(there);
+  });
+
+  it("a room alone, or dates alone, come along", async () => {
+    await visit();
+    tapRoom(1);
+    expect(shown(await visit("", "/stay/groups"))).toEqual({ ...EMPTY, room: "1 Room" });
+    store.clear();
+    await visit();
+    pickInCalendar(WEEKEND);
+    expect(shown(await visit("", "/stay/groups"))).toEqual({ room: "Entire House", dates: "Mar 7 — Mar 9", total: "GH₵4,000", reserve: "yes" });
+  });
+
+  it("an arrival without a leaving day is not a stay: the next card is empty", async () => {
+    await visit();
+    pickInCalendar(WEEKEND);
+    states[OPEN] = true;
+    render();
+    (find((p) => "onSelectCheckIn" in p)!.onSelectCheckIn as (d: string) => void)(OTHER.checkIn);
+    (find((p) => "onSelectCheckIn" in p)!.onSelectCheckOut as (d: string) => void)("");
+    expect(shown(await visit())).toEqual(EMPTY);
+  });
+});
+
+describe("who wins", () => {
+  beforeEach(() => store.set(KEY, JSON.stringify({ rooms: 2, ...WEEKEND })));
+
+  it("the address: ?rooms=, ?checkin= and ?checkout= (also back from a cancelled payment)", async () => {
+    const html = await visit(`?rooms=1&checkin=${OTHER.checkIn}&checkout=${OTHER.checkOut}&payment=cancelled`);
+    expect(shown(html)).toEqual({ room: "1 Room", dates: "Mar 14 — Mar 16", total: "GH₵1,400", reserve: "yes" });
+  });
+
+  it("?rooms= alone wins over the kept room, the kept dates stay", async () => {
+    expect(shown(await visit("?rooms=1"))).toEqual({ room: "1 Room", dates: "Mar 7 — Mar 9", total: "GH₵1,400", reserve: "yes" });
+  });
+
+  it("a stay tapped on the strip of this page wins, also while the kept one is still being checked", async () => {
+    await visit();
+    expect(shown(await stripStay(OTHER))).toMatchObject({ room: "2 Rooms", dates: "Mar 14 — Mar 16" });
+    // the tap comes before the answer about the kept nights
+    const answers: (() => void)[] = [];
+    const answer = fetch;
+    vi.stubGlobal("fetch", (url: string) => new Promise((done) => answers.push(() => done(answer(url)))));
+    store.set(KEY, JSON.stringify({ rooms: 2, ...WEEKEND }));
+    states = ["GHS", 11.6];
+    render();
+    effects.find((e) => e.deps?.length === 0)!.run();
+    await stripStay(OTHER);
+    answers.forEach((a) => a());
+    await settle();
+    expect(shown(render())).toMatchObject({ dates: "Mar 14 — Mar 16" });
+  });
+
+  it("the guest's kept choice wins over what a page fills in by itself, and that is never kept", async () => {
+    // the weekend page: 1 Room written into its own address, then its first open weekend put on the card
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/weekend?utm_source=fb" }] });
+    free = null; // the answer about the kept nights is not here yet
+    await visit("?rooms=1", "/stay/weekend");
+    expect(shown(await stripStay(OTHER, { tapped: false }))).toMatchObject({ room: "2 Rooms", dates: "Mar 14 — Mar 16" });
+    expect(JSON.parse(store.get(KEY)!)).toEqual({ rooms: 2, ...WEEKEND });
+    states[9] = { "2031-03-07": 3, "2031-03-08": 3 }; // now it is
+    expect(shown(render())).toEqual({ room: "2 Rooms", dates: "Mar 7 — Mar 9", total: "GH₵2,700", reserve: "yes" });
+  });
+
+  it("nothing kept: the page's own room and weekend show as today, and the next page opens empty", async () => {
+    store.clear();
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/weekend" }] });
+    await visit("?rooms=1", "/stay/weekend");
+    expect(shown(await stripStay(OTHER, { tapped: false }))).toEqual({ room: "1 Room", dates: "Mar 14 — Mar 16", total: "GH₵1,400", reserve: "yes" });
+    expect(store.size).toBe(0);
+    expect(shown(await visit())).toEqual(EMPTY);
+  });
+
+  it("the form open on the page's own weekend is not changed under the guest", async () => {
+    free = null;
+    await visit("", "/stay/weekend");
+    await stripStay(OTHER, { tapped: false });
+    states[10] = "details";
+    states[9] = { "2031-03-07": 3, "2031-03-08": 3 };
+    render();
+    expect([states[CHECK_IN], states[CHECK_OUT]]).toEqual([OTHER.checkIn, OTHER.checkOut]);
+  });
+});
+
+describe("a kept stay is checked before it is shown", () => {
+  it("nights no longer free for the room: the empty card, no Reserve", async () => {
+    store.set(KEY, JSON.stringify(WEEKEND));
+    free = { "2031-03-08": 2 };
+    expect(shown(await visit())).toEqual(EMPTY);
+    store.set(KEY, JSON.stringify({ rooms: 2, ...WEEKEND })); // two rooms still fit
+    expect(shown(await visit())).toEqual({ room: "2 Rooms", dates: "Mar 7 — Mar 9", total: "GH₵2,700", reserve: "yes" });
+  });
+
+  it("nothing is shown until the nights are known, and nothing when they cannot be", async () => {
+    store.set(KEY, JSON.stringify(WEEKEND));
+    free = null;
+    states = ["GHS", 11.6];
+    vi.stubGlobal("window", { location: { search: "", pathname: "/reserve" }, addEventListener() {}, removeEventListener() {} });
+    render();
+    effects.find((e) => e.deps?.length === 0)!.run();
+    expect(shown(render())).toEqual(EMPTY); // asked, not answered
+    expect(asked).toEqual(["/api/availability?start=2031-03-07&end=2031-03-09"]);
+    expect(shown(await visit())).toEqual(EMPTY); // the answer never came
+  });
+
+  it.each([
+    ["an arrival that is past", '{"checkIn":"2020-03-06","checkOut":"2020-03-08"}'],
+    ["a room that does not exist", '{"rooms":9}'],
+    ["rubbish", "{not json"],
+    ["dates that are none", '{"checkIn":"soon","checkOut":["2031-03-09"]}'],
+  ])("%s: the empty card, nothing thrown", async (_, raw) => {
+    store.set(KEY, raw);
+    expect(shown(await visit())).toEqual(EMPTY);
+    expect(asked.filter((url) => !url.includes(new Date().toISOString().slice(0, 10)))).toEqual([]);
+  });
+
+  it("storage that throws (in-app browsers): the card works as today", async () => {
+    const refuse = () => {
+      throw new Error("SecurityError");
+    };
+    vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse, removeItem: refuse });
+    expect(shown(await visit())).toEqual(EMPTY);
+    tapRoom(2);
+    pickInCalendar(WEEKEND);
+    expect(shown(render())).toEqual({ room: "2 Rooms", dates: "Mar 7 — Mar 9", total: "GH₵2,700", reserve: "yes" });
+    expect(shown(await stripStay(OTHER))).toMatchObject({ dates: "Mar 14 — Mar 16" });
+  });
+});
+
+describe("the first render and the restore", () => {
+  it("the first render does not know the kept stay: same HTML as without it", () => {
+    states = ["GHS", 11.6];
+    const without = render();
+    store.set(KEY, JSON.stringify({ rooms: 2, ...WEEKEND }));
+    states = ["GHS", 11.6];
+    expect(render()).toBe(without);
+    expect(shown(without)).toEqual(EMPTY);
+  });
+
+  it("restoring opens no calendar, scrolls nowhere and is not kept again as a new choice", async () => {
+    const kept = JSON.stringify({ rooms: 2, ...WEEKEND });
+    store.set(KEY, kept);
+    const html = await visit();
+    expect(shown(html).dates).toBe("Mar 7 — Mar 9");
+    expect(states[OPEN]).toBe(false);
+    expect(html).not.toContain("Next month");
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(store.get(KEY)).toBe(kept);
+    expect(states[TIER]).toBe(1);
+  });
+});
