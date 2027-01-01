@@ -72,6 +72,15 @@ export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: num
   return openWhatsApp(url);
 }
 
+/** Keeps the fixed header's height on the form as --header (taller once the weekends strip shows), for the fields' scroll margin. */
+export function trackHeader(form: HTMLFormElement | null) {
+  const header = document.querySelector("header");
+  if (!form || !header) return;
+  const observer = new ResizeObserver(() => form.style.setProperty("--header", `${header.offsetHeight}px`));
+  observer.observe(header); // also reports the height it has now
+  return () => observer.disconnect();
+}
+
 /** Stay and number → event id. A try that failed is sent again with the same id: the inbox keeps one entry per id. */
 const startIds = new Map<string, string>();
 
@@ -238,6 +247,8 @@ export function BookingCheckout({
     isDark ? "text-cream/50" : "text-gray"
   );
   const input = cn(
+    // A focused field stops below the fixed header with its label (22px) in view.
+    "scroll-mt-[calc(var(--header,0px)+24px)]",
     "mt-1.5 w-full rounded border bg-transparent px-3 py-2.5 font-body text-small outline-none transition-colors",
     isDark
       ? "border-white/15 text-cream placeholder:text-cream/30 focus:border-cream/50"
@@ -368,7 +379,7 @@ export function BookingCheckout({
   return (
     // The id is how the hub tells a reservation from the contact form: the
     // tracker reports it as form#booking-checkout, and the site goal matches it.
-    <form id="booking-checkout" onSubmit={handleSubmit} noValidate>
+    <form ref={trackHeader} id="booking-checkout" onSubmit={handleSubmit} noValidate>
       {/* Summary */}
       <button
         type="button"

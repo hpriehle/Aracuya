@@ -97,7 +97,7 @@ export function PhoneInput({
         {!fixedCountry && (
           <select
             aria-label="Country code"
-            className="absolute inset-0 cursor-pointer opacity-0 [&>option]:text-black"
+            className="absolute inset-0 cursor-pointer [scroll-margin-top:inherit] opacity-0 [&>option]:text-black"
             value={country}
             onChange={(e) => {
               const c = e.target.value as CountryCode;
