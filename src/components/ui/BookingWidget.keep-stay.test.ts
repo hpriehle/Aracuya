@@ -114,9 +114,15 @@ async function visit(search = "", pathname = "/reserve") {
   await settle();
   const html = render();
   // The card's own look at the nights of dates that did not come through the calendar.
-  effects.find((e) => e.deps?.length === 3)!.run();
+  effects.find((e) => e.deps?.length === 3 && typeof e.deps[2] === "object")!.run();
   await settle();
+  keepRoom();
   return html === render() ? html : render();
+}
+/** The effect that follows the tapped option, chosen dates and the card's room (the only one whose third dependency is a number). */
+function keepRoom() {
+  render();
+  effects.find((e) => e.deps?.length === 3 && typeof e.deps[2] === "number")?.run();
 }
 const shown = (html: string) => ({
   room: /data-tier-selected="true"[^>]*>([^<]*)</.exec(html)?.[1],
@@ -125,11 +131,9 @@ const shown = (html: string) => ({
   reserve: />Reserve</.test(html) ? (/<button[^>]*disabled=""[^>]*>Reserve</.test(html) ? "disabled" : "yes") : "no",
 });
 const EMPTY = { room: "Entire House", dates: "Select dates", total: undefined, reserve: "no" };
-/** Taps an option, then the effect that follows the tapped option (the only one that depends on a number alone). */
 function tapRoom(rooms: number) {
   (find((p) => p["data-tier-rooms"] === rooms)!.onClick as () => void)();
-  render();
-  effects.find((e) => e.deps?.length === 1 && typeof e.deps[0] === "number")?.run();
+  keepRoom();
 }
 /** The guest picks both days in the card's calendar. */
 function pickInCalendar({ checkIn, checkOut }: typeof WEEKEND) {
@@ -140,12 +144,14 @@ function pickInCalendar({ checkIn, checkOut }: typeof WEEKEND) {
   calendar.onSelectCheckOut("");
   calendar.onSelectCheckOut(checkOut);
   states[OPEN] = false;
+  keepRoom();
 }
 /** The weekend strip hands the card a stay: after a tap on its button, or (the weekend page's own first stay) without one. */
 async function stripStay(stay: typeof WEEKEND, { tapped = true } = {}) {
   if (tapped) on.click?.(); // the card listens for the tap only since it keeps stays
   on[STAY_EVENT]({ detail: stay, preventDefault() {} });
   await settle();
+  keepRoom();
   return render();
 }
 
@@ -265,6 +271,53 @@ describe("a /stay page that opens on its own room, reloaded", () => {
     expect(shown(await visit("?rooms=2", "/stay/groups")).room).toBe("2 Rooms"); // a link
     vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/reserve?rooms=3" }] });
     expect(shown(await visit("?rooms=3", "/reserve")).room).toBe("Entire House"); // the home page's price link
+  });
+});
+
+describe("the dates come with the room they were chosen under", () => {
+  const ONE = { room: "1 Room", dates: "Mar 7 — Mar 9", total: "GH₵1,400", reserve: "yes" };
+
+  it("a link's ?rooms=1, then dates in the calendar: the next card has 1 Room and the same total", async () => {
+    await visit("?rooms=1");
+    pickInCalendar(WEEKEND);
+    expect(shown(render())).toEqual(ONE);
+    expect(shown(await visit())).toEqual(ONE);
+  });
+
+  it("the room a /stay page opens on, then dates in the calendar or on the strip: the same on the next card", async () => {
+    for (const pick of [() => pickInCalendar(WEEKEND), () => stripStay(WEEKEND)]) {
+      store.clear();
+      vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/couples" }] });
+      await visit("?rooms=1", "/stay/couples");
+      await pick();
+      expect(shown(render())).toEqual(ONE);
+      vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/reserve" }] });
+      expect(shown(await visit())).toEqual(ONE);
+    }
+  });
+
+  it("an older tapped room does not come back under newer dates", async () => {
+    await visit();
+    tapRoom(2);
+    await visit("?rooms=1");
+    pickInCalendar(WEEKEND);
+    expect(shown(await visit())).toEqual(ONE);
+  });
+
+  it("back from a cancelled payment: the room of the address is kept with its dates", async () => {
+    store.set(KEY, JSON.stringify({ rooms: 2, ...WEEKEND }));
+    const back = shown(await visit(`?rooms=1&checkin=${OTHER.checkIn}&checkout=${OTHER.checkOut}&payment=cancelled`));
+    expect(back).toEqual({ room: "1 Room", dates: "Mar 14 — Mar 16", total: "GH₵1,400", reserve: "yes" });
+    expect(shown(await visit())).toEqual(back);
+  });
+
+  it("a page's own room alone, or with its own untapped weekend, is still not kept", async () => {
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ name: "https://aracuya.com/stay/weekend" }] });
+    await visit("?rooms=1", "/stay/weekend");
+    await stripStay(OTHER, { tapped: false });
+    expect(store.has(KEY)).toBe(false);
+    await visit("?rooms=1");
+    expect(store.has(KEY)).toBe(false);
   });
 });
 

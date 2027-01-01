@@ -138,14 +138,17 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     }
   }
   // Dates the guest chose on this card: kept for the next page, and they end the wait for older ones.
+  const [choseDates, setChoseDates] = useState(false);
   function choose(dates: { checkIn?: string; checkOut?: string }) {
     setKept(null);
+    setChoseDates(true);
     keepStay(dates);
   }
-  // So is the option the guest tapped. The one a page opens on by itself (?rooms=) is not in pickedTier.
+  // So is the option the guest tapped, and the one on the card with the dates they chose (their total is for it).
+  // The one a page opens on by itself, with no dates chosen, is not.
   useEffect(() => {
-    if (pickedTier !== null) keepStay({ rooms: property.pricingTiers[pickedTier].rooms });
-  }, [pickedTier]);
+    if (pickedTier !== null || choseDates) keepStay({ rooms: tier.rooms });
+  }, [pickedTier, choseDates, tier.rooms]);
 
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
   useEffect(() => {
