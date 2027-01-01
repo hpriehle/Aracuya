@@ -25,6 +25,7 @@ import { utmSourceLabel } from "@/lib/referral";
 import {
   addDays,
   eventToBlock,
+  isCompleteICal,
   isExpiredHold,
   parseICalBlocks,
   rangeFits,
@@ -141,13 +142,39 @@ function icalFeedUrls(): string[] {
     .filter((u) => u.startsWith("http"));
 }
 
-async function listICalBlocks(url: string): Promise<CalendarBlock[]> {
-  const res = await fetch(url, { next: { revalidate: 300 } });
-  if (!res.ok) {
+const FEED_TRY_MS = 3_500; // two tries: about 7 s at most
+
+/**
+ * One OTA feed as blocks. `fresh` skips Next's fetch cache, which serves a copy
+ * of any age once while it refreshes. A network error, timeout, 5xx or
+ * incomplete calendar gets one more try, always fresh: a bad copy can be cached.
+ */
+async function listICalBlocks(url: string, fresh: boolean): Promise<CalendarBlock[]> {
+  type Answer = { ics?: string; why?: string | number };
+  const read = async (init: RequestInit): Promise<Answer> => {
+    const res = await fetch(url, init);
+    if (!res.ok) return { why: res.status };
+    const ics = await res.text();
+    return isCompleteICal(ics) ? { ics } : { why: "not a complete calendar" };
+  };
+  const attempt = (init: RequestInit): Promise<Answer> => {
+    let timer: NodeJS.Timeout;
+    // Not an abort signal: Next logs the whole address when a cached read is aborted halfway.
+    const timeout = new Promise<Answer>((resolve) => {
+      timer = setTimeout(() => resolve({ why: "timed out" }), FEED_TRY_MS);
+    });
+    const answer = read(init).catch((): Answer => ({ why: "network error" }));
+    return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
+  };
+
+  let { ics, why } = await attempt(fresh ? { cache: "no-store" } : { next: { revalidate: 300 } });
+  const refused = typeof why === "number" && why < 500; // asking again won't help
+  if (ics === undefined && !refused) ({ ics, why } = await attempt({ cache: "no-store" }));
+  if (ics === undefined) {
     // Log only the host: these URLs contain private access tokens.
-    throw new Error(`iCal fetch failed for ${new URL(url).host}: ${res.status}`);
+    throw new Error(`iCal fetch failed for ${new URL(url).host}: ${why}`);
   }
-  return parseICalBlocks(await res.text(), TOTAL_ROOMS);
+  return parseICalBlocks(ics, TOTAL_ROOMS);
 }
 
 /** Sample bookings relative to today so the widget can be exercised locally. */
@@ -170,12 +197,14 @@ function mockBlocks(): CalendarBlock[] {
  * All blocks touching nights [start, end) from Google Calendar, the OTA iCal
  * feeds (Airbnb, VRBO, Booking.com) and any in-memory test bookings.
  * `ignore` drops specific calendar events (used by the hold race check).
+ * `freshFeeds` reads the feeds past the 5-minute cache (used when a booking starts).
  * Throws if any source fails: availability must never silently over-report.
  */
 export async function listBlocks(
   start: string,
   end: string,
-  ignore?: (event: calendar_v3.Schema$Event) => boolean
+  ignore?: (event: calendar_v3.Schema$Event) => boolean,
+  freshFeeds = false
 ): Promise<CalendarBlock[]> {
   const now = Date.now();
   const toBlocks = (events: calendar_v3.Schema$Event[]) =>
@@ -187,7 +216,7 @@ export async function listBlocks(
   const [, googleEvents, ...feeds] = await Promise.all([
     sweepExpiredHolds(now).catch((err) => console.error("[holds] sweep failed", err)),
     listGoogleEvents(start, end),
-    ...icalFeedUrls().map(listICalBlocks),
+    ...icalFeedUrls().map((url) => listICalBlocks(url, freshFeeds)),
   ]);
   return [
     ...(isMockCalendar() ? mockBlocks() : []),
@@ -402,7 +431,7 @@ export async function createHold(
   };
 
   try {
-    const blocks = await listBlocks(d.checkIn, d.checkOut, isLaterOrSelf);
+    const blocks = await listBlocks(d.checkIn, d.checkOut, isLaterOrSelf, true);
     const free = nightlyFreeRooms(blocks, d.checkIn, d.checkOut, TOTAL_ROOMS);
     if (!rangeFits(free, d.checkIn, d.checkOut, d.rooms)) {
       await deleteEvent(holdId);
