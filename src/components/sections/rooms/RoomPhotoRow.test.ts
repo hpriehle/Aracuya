@@ -51,7 +51,8 @@ function show() {
   stop?.();
   [next, effects] = [0, []];
   const tree = RoomPhotoRow({ room });
-  stop = effects[0].run();
+  const stops = effects.map((e) => e.run());
+  stop = () => stops.forEach((f) => f?.());
   return {
     tree,
     thumbs: find(tree, (el) => el.type === "button") as ReactElement<Props & { onClick: () => void }>[],
@@ -66,6 +67,7 @@ async function tap(i: number) {
 
 beforeEach(() => {
   [own, states, listeners, stop] = [true, [], {}, undefined];
+  vi.stubGlobal("document", { readyState: "complete" });
   load.mockReset().mockResolvedValue({ Lightbox });
   vi.stubGlobal("window", {
     location: { search: "", pathname: "/reserve" },
@@ -76,10 +78,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it("shows the photos and alt texts of rooms.ts, in order, and loads no viewer before a tap", () => {
+  show(); // its effect finds the page loaded
   const { tree } = show();
   vi.unstubAllGlobals(); // from here as on the server
   const html = renderToStaticMarkup(tree);
-  const alts = [...html.matchAll(/<button type="button"[^>]*><img alt="([^"]*)"/g)].map((m) => m[1].replaceAll("&#x27;", "'"));
+  const alts = [...html.matchAll(/<button type="button" aria-label="([^"]*)"[^>]*><img alt="\1"/g)].map((m) => m[1].replaceAll("&#x27;", "'"));
   expect(alts).toEqual(room.images.alts);
   expect(alts).toHaveLength(photos.length);
   const order = photos.map((src) => html.indexOf(encodeURIComponent(src)));
@@ -88,6 +91,16 @@ it("shows the photos and alt texts of rooms.ts, in order, and loads no viewer be
   expect(html.match(/loading="lazy"/g)).toHaveLength(photos.length);
   expect(html.replace(/<[^>]*>/g, "")).toBe(""); // no words of its own
   expect(load).not.toHaveBeenCalled();
+});
+
+it.each(["load", "scroll"])("asks for no photo before the page has loaded or is scrolled (%s), and the buttons have their names already", (event) => {
+  vi.stubGlobal("document", { readyState: "interactive" });
+  show();
+  const before = show().thumbs;
+  expect(before.map((b) => b.props["aria-label"])).toEqual(room.images.alts);
+  expect(before.every((b) => !b.props.children)).toBe(true);
+  listeners[event]({});
+  expect(show().thumbs.every((b) => b.props.children)).toBe(true);
 });
 
 it.each(photos.map((_, i) => i))("a tap on photo %i opens the viewer on it, and closing ends at the row again", async (i) => {
@@ -152,8 +165,9 @@ it.each(["couples", "groups", "weekend", "reserve"])("%s has the row once, right
   vi.unstubAllGlobals();
   const page = name === "reserve" ? ReservePage() : StayPage({ params: Promise.resolve({ audience: name }) });
   const html = renderToStaticMarkup(await page);
-  const row = html.indexOf(`alt="${room.images.alts[0]}" loading="lazy"`);
+  const row = html.indexOf(`aria-label="${room.images.alts[0]}"`);
+  expect(html).not.toMatch(/rooms%2Fsuite/); // no thumbnail in the first screen's HTML
   expect(row).toBeGreaterThan(html.indexOf("data-open-calendar=\"true\""));
-  expect(html.split(`alt="${room.images.alts[1]}"`)).toHaveLength(2);
+  expect(html.split(`aria-label="${room.images.alts[1]}"`)).toHaveLength(2);
   if (name !== "reserve") expect(row).toBeLessThan(html.indexOf("Why stay here"));
 });
