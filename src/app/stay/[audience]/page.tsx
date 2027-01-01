@@ -7,6 +7,7 @@ import { StayCtas } from "@/components/landing/StayCtas";
 import { WeekendPreset } from "@/components/landing/WeekendPreset";
 import { presetRoomsScript, stayRefScript } from "@/components/landing/links";
 import { BookingWidget } from "@/components/ui/BookingWidget";
+import { RoomPhotoRow } from "@/components/sections/rooms/RoomPhotoRow";
 import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "@/app/reserve/prepaint";
 import { rooms } from "@/data/rooms";
 import { TiersProvider } from "@/components/price/tiers";
@@ -20,6 +21,9 @@ import { abTagScript } from "@/lib/ab/split";
 const property = rooms[0];
 const sleeps = property.occupancy * property.totalRooms;
 const price = (roomCount: number) => property.pricingTiers.find((t) => t.rooms === roomCount)!.price;
+
+const fewerRooms = property.pricingTiers.filter((t) => t.rooms !== property.totalRooms).map((t) => String(t.rooms));
+const fewerRoomsScript = `if(${JSON.stringify(fewerRooms)}.indexOf(new URLSearchParams(location.search).get('rooms'))>=0)document.querySelector('[data-tier-price="each"]').textContent='\\u00a0'`;
 
 const oneParty = {
   title: "The villa to yourselves",
@@ -191,14 +195,17 @@ export default async function StayPage({ params }: Props) {
           </noscript>
           <script dangerouslySetInnerHTML={{ __html: beforeCard }} />
           <TiersProvider value={tiers} tag={tag}>
-            <BookingWidget fromUrl />
+            <BookingWidget fromUrl perPerson={audience === "groups"} />
           </TiersProvider>
+          {/* An address that asks for fewer rooms (?rooms=1): no per-person line in the first paint either. Before afterCard, which shows the card. */}
+          {audience === "groups" && <script dangerouslySetInnerHTML={{ __html: fewerRoomsScript }} />}
           <script
             dangerouslySetInnerHTML={{
               __html: afterCard(Object.fromEntries(tiers.map((t) => [t.rooms, `GH₵${t.price.toLocaleString("en-US")}`])), tag),
             }}
           />
           {audience === "weekend" && <WeekendPreset />}
+          <RoomPhotoRow room={property} />
         </div>
       </section>
 
