@@ -7,6 +7,7 @@ import { StayCtas } from "@/components/landing/StayCtas";
 import { WeekendPreset } from "@/components/landing/WeekendPreset";
 import { presetRoomsScript, stayRefScript } from "@/components/landing/links";
 import { BookingWidget } from "@/components/ui/BookingWidget";
+import { RoomPhotoRow } from "@/components/sections/rooms/RoomPhotoRow";
 import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "@/app/reserve/prepaint";
 import { rooms } from "@/data/rooms";
 import { TiersProvider } from "@/components/price/tiers";
@@ -204,6 +205,7 @@ export default async function StayPage({ params }: Props) {
             }}
           />
           {audience === "weekend" && <WeekendPreset />}
+          <RoomPhotoRow room={property} />
         </div>
       </section>
 
