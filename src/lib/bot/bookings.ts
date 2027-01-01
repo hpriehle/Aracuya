@@ -29,9 +29,10 @@ import { getGhsPerUsd, ghsToUsdCents, quote, type Quote } from "@/lib/booking/pr
 import {
   HOLD_MINUTES as PAYSTACK_HOLD_MINUTES,
   PaystackNotConfiguredError,
+  endedUnpaid,
+  findTransaction,
   initializeTransaction,
   isPaystackTestMode,
-  verifyTransaction,
 } from "@/lib/payments/paystack";
 import { CHECKOUT_MINUTES, HOLD_MINUTES as CARD_HOLD_MINUTES, getStripe, isStripeTestMode } from "@/lib/payments/stripe";
 import { BOT_SOURCE, placeholderEmail } from "./source";
@@ -85,25 +86,20 @@ export async function botAvailability(checkIn: unknown, checkOut: unknown) {
 // ---------------------------------------------------------------------------
 // Status
 
-/** Paystack's answer, or null when the guest never started paying. Any other failure throws: "unknown" is not "unpaid". */
-async function paystackTransaction(bookingId: string) {
-  try {
-    return await verifyTransaction(bookingId);
-  } catch (err) {
-    if (/ failed: 40[04] .*not found/i.test((err as Error).message)) return null;
-    throw err;
-  }
-}
-
-/** Was money taken, and will the webhook confirm the booking as long as its hold is on the calendar? */
-async function payment(bookingId: string, p: BookingProps): Promise<{ paid: boolean; confirms: boolean }> {
+/**
+ * Was money taken, and will the webhook confirm the booking as long as its hold is on the calendar?
+ * `pending`: not paid, but a Mobile Money charge is still going through.
+ */
+async function payment(bookingId: string, p: BookingProps): Promise<{ paid: boolean; confirms: boolean; pending?: boolean }> {
   if (p.provider === "stripe") {
     if (!p.payPage) return { paid: false, confirms: false };
     const session = await getStripe().checkout.sessions.retrieve(p.payPage);
     return { paid: session.payment_status === "paid", confirms: true };
   }
-  const tx = await paystackTransaction(bookingId);
-  return tx?.status === "success" ? { paid: true, confirms: !paystackProblem(tx, p) } : { paid: false, confirms: false };
+  const tx = await findTransaction(bookingId);
+  return tx?.status === "success"
+    ? { paid: true, confirms: !paystackProblem(tx, p) }
+    : { paid: false, confirms: false, pending: !endedUnpaid(tx) };
 }
 
 async function statusOf(bookingId: string, event: CalendarEvent): Promise<BotStatus> {
@@ -150,7 +146,10 @@ export async function botCancel(id: unknown): Promise<{ bookingId: string; statu
       }
     }
     // Paystack can't close its page: a later payment there is paid_not_confirmed and alerts the owner.
-    if (!(await payment(bookingId, p)).paid) await releaseHold(event.id!);
+    const { paid, pending } = await payment(bookingId, p);
+    // Waiting for the PIN: no final answer yet, so 502 "try again" and the hold stays (one that ran out answers "expired" below).
+    if (pending && !isExpiredHold(event, Date.now())) throw new Error(`Payment of ${bookingId} is still going through`);
+    if (!paid && !pending) await releaseHold(event.id!);
   }
 
   // Read again: the guest may have paid while this ran.

@@ -13,6 +13,7 @@ import { realEmail } from "@/lib/bot/source";
 import { sendMetaPurchase } from "@/lib/meta/capi";
 import { isStripeTestMode } from "@/lib/payments/stripe";
 import {
+  endedUnpaid,
   isPaystackTestMode,
   paystackPaidLabel,
   transactionMetadata,
@@ -213,7 +214,7 @@ export async function finalizePaystackTransaction(tx: PaystackTransaction): Prom
  * waiting for the PIN): the hold stays. Returns whether the payment is still waiting.
  */
 export async function settleUnpaidPaystack(tx: PaystackTransaction): Promise<boolean> {
-  if (tx.status !== "failed" && tx.status !== "abandoned") return true;
+  if (!endedUnpaid(tx)) return true;
   const m = transactionMetadata(tx);
   const props = m.eventId ? (await getEvent(m.eventId))?.extendedProperties?.private : null;
   if (props?.status === "hold" && props.bookingId === m.bookingId) await releaseHold(m.eventId);

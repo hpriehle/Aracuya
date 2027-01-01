@@ -1,4 +1,4 @@
-// Paystack's "Cancel payment" link: an unpaid hold is released, a paid one is not.
+// The "Cancel payment" link of Paystack and Stripe: an unpaid hold is released; a paid one, or one still being paid, is not.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -6,7 +6,8 @@ import { NextRequest } from "next/server";
 const getEvent = vi.fn();
 const releaseHold = vi.fn(async (_id: string) => {});
 vi.mock("@/lib/booking/calendar", () => ({ getEvent, releaseHold }));
-vi.mock("@/lib/payments/stripe", () => ({ getStripe: vi.fn() }));
+const sessions = { retrieve: vi.fn(), expire: vi.fn() };
+vi.mock("@/lib/payments/stripe", () => ({ getStripe: () => ({ checkout: { sessions } }) }));
 
 const { GET } = await import("./route");
 
@@ -51,5 +52,89 @@ describe("GET /api/booking/cancel (Paystack)", () => {
     const res = await cancel();
     expect(releaseHold).not.toHaveBeenCalled();
     expect(res.headers.get("location")).toBe("https://aracuya.com/reserve/confirmed?reference=ARC-1A2B3C4D");
+  });
+
+  it.each(["ongoing", "pending", "processing", "queued", "something-new"])(
+    "%s (Mobile Money waiting for the PIN): the hold is kept and the guest sees the waiting page",
+    async (status) => {
+      paystack(status);
+      const res = await cancel();
+      expect(releaseHold).not.toHaveBeenCalled();
+      expect(res.headers.get("location")).toBe("https://aracuya.com/reserve/confirmed?reference=ARC-1A2B3C4D");
+    }
+  );
+
+  it.each([
+    ["5xx", async () => Response.json({ status: false, message: "down" }, { status: 503 })],
+    ["a 404 that is not about the reference", async () => new Response("<html>", { status: 404 })],
+    ["unreachable", async () => Promise.reject(new TypeError("fetch failed"))],
+    ["timed out", async () => Promise.reject(new DOMException("timed out", "TimeoutError"))],
+  ])("look-up fails (%s): the hold is kept and the guest goes back to /reserve", async (_name, answer) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockImplementation(answer);
+    const res = await cancel();
+    expect(releaseHold).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe("https://aracuya.com/reserve?payment=cancelled");
+    error.mockRestore();
+  });
+});
+
+describe("GET /api/booking/cancel (Stripe)", () => {
+  const BACK = "https://aracuya.com/reserve?payment=cancelled";
+  const CONFIRMED = "https://aracuya.com/reserve/confirmed?session_id=cs_test_1";
+  const booking = (over: Record<string, string>) =>
+    getEvent.mockResolvedValue({
+      extendedProperties: { private: { bookingId: "ARC-1A2B3C4D", status: "hold", provider: "stripe", paymentRef: "cs_test_1", payPage: "cs_test_1", ...over } },
+    });
+  const open = { status: "open", payment_status: "unpaid" };
+  const paid = { status: "complete", payment_status: "paid" };
+
+  beforeEach(() => {
+    sessions.retrieve.mockReset();
+    sessions.expire.mockReset().mockResolvedValue({ status: "expired", payment_status: "unpaid" });
+    booking({});
+  });
+
+  it("not paid: the page is closed, the hold released, and the guest goes back to /reserve", async () => {
+    sessions.retrieve.mockResolvedValue(open);
+    const res = await cancel();
+    expect(sessions.expire).toHaveBeenCalledWith("cs_test_1");
+    expect(releaseHold).toHaveBeenCalledWith("evt_1");
+    expect(res.headers.get("location")).toBe(BACK);
+  });
+
+  it("paid, not confirmed yet: the hold is kept and the guest lands on the confirmation", async () => {
+    sessions.retrieve.mockResolvedValue(paid);
+    const res = await cancel();
+    expect(releaseHold).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe(CONFIRMED);
+  });
+
+  it("paid while the page was being closed: the same", async () => {
+    sessions.retrieve.mockResolvedValueOnce(open).mockResolvedValue(paid);
+    sessions.expire.mockRejectedValue(new Error("not open"));
+    const res = await cancel();
+    expect(releaseHold).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe(CONFIRMED);
+  });
+
+  it("the page can't be closed: it can still be paid, so the hold is kept", async () => {
+    sessions.retrieve.mockResolvedValue(open);
+    sessions.expire.mockRejectedValue(new Error("Stripe down"));
+    const res = await cancel();
+    expect(releaseHold).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe(BACK);
+  });
+
+  it("confirmed: the confirmation by its session, as paymentRef is the payment intent by then", async () => {
+    booking({ status: "confirmed", paymentRef: "pi_1" });
+    const res = await cancel();
+    expect(releaseHold).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe(CONFIRMED);
+  });
+
+  it("confirmed without a known session: back to /reserve, as before", async () => {
+    booking({ status: "confirmed", paymentRef: "pi_1", payPage: "" });
+    expect((await cancel()).headers.get("location")).toBe(BACK);
   });
 });
