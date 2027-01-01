@@ -32,7 +32,7 @@ To look at one arm yourself: set the cookie `aracuya_price=test` (or `base`) and
 
 ## Where the price follows the arm
 
-Shown: the "from" price on `/reserve`; the rates on the home page ("Our Rooms"); the booking widget on `/reserve`, `/stay/<audience>` and `/rooms/suite` (the option's price, nights × price, the total, the USD estimate), also in the scripts that set it before the page's JavaScript (`src/app/reserve/prepaint.ts`); the guest form's total and pay button; the WhatsApp booking messages ("GH₵… /night", and "Total: GH₵…" once dates are picked).
+Shown: the "from" price on `/reserve`; the rates on the home page ("Our Rooms"); the two-night prices on `/weekend-getaway-from-accra`, its FAQ included; the booking widget on `/reserve`, `/stay/<audience>` and `/rooms/suite` (the option's price, nights × price, the total, the USD estimate), also in the scripts that set it before the page's JavaScript (`src/app/reserve/prepaint.ts`); the guest form's total and pay button; the WhatsApp booking messages ("GH₵… /night", and "Total: GH₵…" once dates are picked).
 
 Charged and recorded, from the server's own price for the arm (`quote()` in `src/lib/booking/pricing.ts`, the arm read from the cookie in `src/app/api/booking/route.ts` and `…/lead/route.ts`, never from a number the browser sends): the Stripe amount (USD from GH₵), the Paystack amount (Mobile Money or Ghana card, GH₵), the Mobile Money request on WhatsApp, the hold and the calendar event, the booking's `totalGhs`, the owner alert and the guest's confirmation, the confirmation page, the Siteboard booking, the Abeiku referral report, Meta's `InitiateCheckout` / `Lead` / `Purchase` value.
 

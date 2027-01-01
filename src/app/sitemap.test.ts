@@ -19,6 +19,7 @@ describe("sitemap", () => {
       "https://aracuya.com/nzulezu",
       "https://aracuya.com/nzulezo",
       "https://aracuya.com/nzulenzu",
+      "https://aracuya.com/weekend-getaway-from-accra",
       "https://aracuya.com/about",
       "https://aracuya.com/contact",
       "https://aracuya.com/rooms/suite",

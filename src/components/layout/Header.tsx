@@ -32,6 +32,7 @@ export function Header() {
     pathname === "/nzulezu" ||
     pathname === "/nzulezo" ||
     pathname === "/nzulenzu" ||
+    pathname === "/weekend-getaway-from-accra" ||
     onReserve ||
     AB_PATH.test(pathname) ||
     (pathname.startsWith("/rooms/") && pathname !== "/rooms");
