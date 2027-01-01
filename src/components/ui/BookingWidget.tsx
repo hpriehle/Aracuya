@@ -179,8 +179,13 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     // taken below win over the dates; the dates wait in `kept` until their nights are known.
     const before = readStay();
     const { location } = window;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
-    if ((pageWroteRooms(location.pathname, location.search) || !params.has("rooms")) && before.rooms) setKeptTier(startingTier(before.rooms));
+    const linked = pageWroteRooms(location.pathname, location.search) ? null : params.get("rooms");
+    if (linked === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
+      if (before.rooms) setKeptTier(startingTier(before.rooms));
+    }
+    // A link's room is the one the guest now sees: it replaces the kept one. With nothing kept, a link alone is not a choice.
+    else if ((before.rooms || before.checkIn) && property.pricingTiers.some((t) => t.rooms === Number(linked))) keepStay({ rooms: Number(linked) });
     if (before.checkIn && before.checkOut) {
       setKept({ checkIn: before.checkIn, checkOut: before.checkOut });
       fetch(`/api/availability?start=${before.checkIn}&end=${before.checkOut}`)

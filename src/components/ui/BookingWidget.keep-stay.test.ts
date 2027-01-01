@@ -215,6 +215,24 @@ describe("who wins", () => {
     expect(shown(await visit("?rooms=1"))).toEqual({ room: "1 Room", dates: "Mar 7 — Mar 9", total: "GH₵1,400", reserve: "yes" });
   });
 
+  it("a link's ?rooms= becomes the kept room: the next card shows the card the guest last saw", async () => {
+    // the home page's "Entire House" price, then the logo and Reserve
+    expect(shown(await visit("?rooms=3"))).toEqual({ room: "Entire House", dates: "Mar 7 — Mar 9", total: "GH₵4,000", reserve: "yes" });
+    expect(shown(await visit())).toEqual({ room: "Entire House", dates: "Mar 7 — Mar 9", total: "GH₵4,000", reserve: "yes" });
+    store.set(KEY, JSON.stringify(WEEKEND)); // only dates kept: they get the link's room too
+    await visit("?rooms=1");
+    expect(shown(await visit()).room).toBe("1 Room");
+    await visit("?rooms=7"); // no such room: the kept one stays
+    expect(JSON.parse(store.get(KEY)!)).toEqual({ rooms: 1, ...WEEKEND });
+  });
+
+  it("a link's ?rooms= with nothing kept is not a choice: nothing is stored", async () => {
+    store.clear();
+    expect(shown(await visit("?rooms=1")).room).toBe("1 Room");
+    expect(store.has(KEY)).toBe(false);
+    expect(shown(await visit())).toEqual(EMPTY);
+  });
+
   it("a stay tapped on the strip of this page wins, also while the kept one is still being checked", async () => {
     await visit();
     expect(shown(await stripStay(OTHER))).toMatchObject({ room: "2 Rooms", dates: "Mar 14 — Mar 16" });
