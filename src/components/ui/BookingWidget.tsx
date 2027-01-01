@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { STAY_EVENT, dayMonth, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef, whatsappAskUrl } from "@/lib/booking/whatsapp";
 import { setCardWhatsApp } from "@/lib/booking/dates-first";
+import { keepStay, pageWroteRooms, readStay } from "@/lib/booking/stay";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import { usePriceTag, useTiers } from "@/components/price/tiers";
@@ -126,10 +127,43 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       .catch(handleUnavailable);
   }, [handleUnavailable]);
 
+  // A stay chosen on another page of this tab, held back until its nights are known: free, it is on the card as if
+  // chosen here (over a stay the page filled in by itself); not free, or with the form open, the card stays as it is.
+  const [kept, setKept] = useState<{ checkIn: string; checkOut: string } | null>(null);
+  if (kept && eachNight(kept.checkIn, kept.checkOut).every((night) => night in nights)) {
+    setKept(null);
+    if (step === "select" && !sent && rangeFits(nights, kept.checkIn, kept.checkOut, tier.rooms)) {
+      setCheckIn(kept.checkIn);
+      setCheckOut(kept.checkOut);
+    }
+  }
+  // The kept room goes on the card one render after ?rooms=: React first draws the address's room over what the
+  // pre-paint script drew (prepaint.ts), which it cannot see. In the same render the script's tab and price would stay.
+  const [keptTier, setKeptTier] = useState<number | null>(null);
+  useEffect(() => {
+    if (keptTier === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once per kept room, see above
+    setSelectedTier(keptTier);
+    setKeptTier(null);
+  }, [keptTier]);
+  // Dates the guest chose on this card: kept for the next page, and they end the wait for older ones.
+  const [choseDates, setChoseDates] = useState(false);
+  function choose(dates: { checkIn?: string; checkOut?: string }) {
+    setKept(null);
+    setChoseDates(true);
+    keepStay(dates);
+  }
+  // So is the option the guest tapped, and the one on the card with the dates they chose (their total is for it).
+  // The one a page opens on by itself, with no dates chosen, is not.
+  useEffect(() => {
+    if (pickedTier !== null || choseDates) keepStay({ rooms: tier.rooms });
+  }, [pickedTier, choseDates, tier.rooms]);
+
   // A stay handed over by the weekends strip: by event on this page, by ?checkin=&checkout= from another.
   useEffect(() => {
-    function take(checkIn: unknown, checkOut: unknown) {
+    function take(checkIn: unknown, checkOut: unknown, chosen = true) {
       if (!isDateStr(checkIn) || !isDateStr(checkOut) || checkOut <= checkIn) return false;
+      if (chosen) choose({ checkIn, checkOut });
       setCheckIn(checkIn);
       setCheckOut(checkOut);
       setCalendarOpen(false);
@@ -141,13 +175,38 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     const params = new URLSearchParams(window.location.search);
     const urlIn = params.get("checkin");
     const urlOut = params.get("checkout");
+    // What the guest chose on another page of this tab (stay.ts). A link's ?rooms= wins over the room, and the stays
+    // taken below win over the dates; the dates wait in `kept` until their nights are known.
+    const before = readStay();
+    const { location } = window;
+    const linked = pageWroteRooms(location.pathname, location.search) ? null : params.get("rooms");
+    if (linked === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
+      if (before.rooms) setKeptTier(startingTier(before.rooms));
+    }
+    // A link's room is the one the guest now sees: it replaces the kept one. With nothing kept, a link alone is not a choice.
+    else if ((before.rooms || before.checkIn) && property.pricingTiers.some((t) => t.rooms === Number(linked))) keepStay({ rooms: Number(linked) });
+    if (before.checkIn && before.checkOut) {
+      setKept({ checkIn: before.checkIn, checkOut: before.checkOut });
+      fetch(`/api/availability?start=${before.checkIn}&end=${before.checkOut}`)
+        .then((res) => res.json())
+        .then((data) => data.nights && setNights((prev) => ({ ...prev, ...data.nights })))
+        .catch(() => {}); // not known: the card stays empty
+    }
+    // The strip's button is tapped; the stay a page puts on its card by itself (WeekendPreset) comes without a tap
+    // and is not the guest's choice.
+    let tapped = false;
+    const onTap = () => {
+      tapped = true;
+      setTimeout(() => (tapped = false));
+    };
+    window.addEventListener("click", onTap, true);
     // Back from WhatsApp in an in-app browser loads the page afresh: the guest still finds what they sent,
     // unless the address now asks for another stay. The dates the page was first opened with are not another stay.
     const stored = readSentRequest(window.location.pathname);
     if (stored && sameAsk(stored, window.location.search)) {
       take(stored.checkIn, stored.checkOut);
-      setSelectedTier(startingTier(stored.rooms)); // what was sent wins over ?rooms= in the address
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- once, at mount; the server can't read the tab's storage
+      setKeptTier(startingTier(stored.rooms)); // what was sent wins over ?rooms= in the address
       setSent(stored);
     } else if (take(urlIn, urlOut)) saveSentRequest(null);
     else setSent(stored);
@@ -160,12 +219,15 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     delete early.__openCalendar;
     function onStay(e: Event) {
       const { checkIn, checkOut } = (e as CustomEvent).detail ?? {};
-      if (!take(checkIn, checkOut)) return;
+      if (!take(checkIn, checkOut, tapped)) return;
       saveSentRequest(null);
       e.preventDefault();
     }
     window.addEventListener(STAY_EVENT, onStay);
-    return () => window.removeEventListener(STAY_EVENT, onStay);
+    return () => {
+      window.removeEventListener(STAY_EVENT, onStay);
+      window.removeEventListener("click", onTap, true);
+    };
   }, []);
 
   // Dates that didn't come through the calendar (above) still need their room counts.
@@ -550,8 +612,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
               variant={variant}
               checkIn={checkIn}
               checkOut={checkOut}
-              onSelectCheckIn={setCheckIn}
-              onSelectCheckOut={setCheckOut}
+              onSelectCheckIn={(checkIn) => (setCheckIn(checkIn), choose({ checkIn }))}
+              onSelectCheckOut={(checkOut) => (setCheckOut(checkOut), choose({ checkOut }))}
               onClose={() => setCalendarOpen(false)}
               roomsNeeded={tier.rooms}
               onAvailability={handleAvailability}
