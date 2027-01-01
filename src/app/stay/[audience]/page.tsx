@@ -37,7 +37,8 @@ interface Audience {
   offer: string;
   title: string;
   promise: string;
-  image: { alt: string };
+  /** `crop`: phones only, brings the villa or the sofa between the weekend strip and the headline. */
+  image: { alt: string; crop: string };
   reasons: { title: string; body: React.ReactNode }[];
 }
 
@@ -49,6 +50,7 @@ const audiences: Record<string, Audience> = {
     promise: "A room in a thatched villa over the lilies in Beyin, with the canoe to Nzulezu a short walk away.",
     image: {
       alt: "Aracuya at sunset: a thatched villa on stilts over the water, its windows lit",
+      crop: "max-md:origin-[45%_0] max-md:scale-110",
     },
     reasons: [
       {
@@ -66,6 +68,7 @@ const audiences: Record<string, Audience> = {
     promise: `Three bedrooms and three baths over the water in Beyin. Sleeps ${sleeps}, for friends or family.`,
     image: {
       alt: "The living room at Aracuya, with a long sofa, rattan pendant lights and a timber-slice table",
+      crop: "max-md:origin-[45%_100%] max-md:scale-110",
     },
     reasons: [
       {
@@ -88,6 +91,7 @@ const audiences: Record<string, Audience> = {
     promise: "Friday to Sunday in a floating villa in Beyin, five to seven hours west of Accra by road.",
     image: {
       alt: "Aracuya: a thatched floating villa on stilts, mirrored in lily-covered water in Beyin, Ghana",
+      crop: "max-md:origin-[50%_0] max-md:scale-130",
     },
     reasons: [
       {
@@ -153,21 +157,22 @@ export default async function StayPage({ params }: Props) {
       <script dangerouslySetInnerHTML={{ __html: abTagScript("page", priceTag(arm)) }} />
       <script dangerouslySetInnerHTML={{ __html: presetRoomsScript(a.rooms) }} />
 
-      {/* Cold ad clicks land here: short on phones so the card's "Select dates" is on the first screen of an in-app browser. */}
-      <section className="relative h-[40vh] min-h-[260px] w-full bg-black md:h-[70vh]">
+      {/* Cold ad clicks land here: on phones the photo runs up behind the header and is only as tall as the header and the
+          words need, so the card's "Select dates" is on the first screen of an in-app browser. */}
+      <section className="relative flex min-h-[260px] w-full flex-col overflow-hidden bg-black pt-[140px] max-[359px]:pt-[164px] md:h-[70vh] md:justify-end md:pt-0">
         <Image
           src={`/images/landing/${audience}.jpg`}
           alt={a.image.alt}
           fill
-          priority // phones get the 640px file, as /reserve does: sharp enough for a 40vh crop, fewer bytes on slow 4G
+          priority // phones get the 640px file, as /reserve does: sharp enough for a crop this short, fewer bytes on slow 4G
           quality={75}
           sizes="(max-width: 767px) 50vw, 100vw"
-          className="object-cover"
+          className={`object-cover ${a.image.crop}`}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/30 to-black/85" />
-        <div className="absolute inset-x-0 bottom-0 px-5 pb-6 text-center">
+        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/35 to-black/85 md:via-black/30" />
+        <div className="relative px-5 pb-3 text-center md:pb-6">
           <h1 className="mx-auto max-w-3xl font-heading text-h2 font-light text-cream">{a.title}</h1>
-          <p className="mx-auto mt-2 max-w-xl font-body text-small text-cream/85">{a.promise}</p>
+          <p className="mx-auto mt-1 max-w-xl font-body text-small leading-snug text-cream/85 md:mt-2 md:leading-[1.6]">{a.promise}</p>
         </div>
       </section>
 
@@ -178,7 +183,7 @@ export default async function StayPage({ params }: Props) {
           __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
         }}
       />
-      <section id="book" className="flex scroll-mt-20 justify-center px-5 pt-4 pb-14 md:pt-10 md:pb-20">
+      <section id="book" className="flex scroll-mt-[148px] justify-center px-5 pt-2 pb-14 md:pt-10 md:pb-20">
         <div className="w-full max-w-md">
           <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
           <noscript>
