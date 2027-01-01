@@ -245,7 +245,7 @@ export async function botHold(body: Record<string, unknown>, origin: string) {
 
   // The guest's own open hold doesn't count against the new dates, and stays when those are taken.
   const old = await openBotHolds(phone);
-  const blocks = await listBlocks(q.checkIn, q.checkOut, (e) => old.some((o) => o.id === e.id));
+  const blocks = await listBlocks(q.checkIn, q.checkOut, (e) => old.some((o) => o.id === e.id), true);
   const soldOut = () => new BotError(409, "sold_out", "Those dates are no longer available");
   if (!rangeFits(nightlyFreeRooms(blocks, q.checkIn, q.checkOut, TOTAL_ROOMS), q.checkIn, q.checkOut, q.tier.rooms)) {
     throw soldOut();

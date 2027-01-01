@@ -19,12 +19,14 @@
 //                         dates. In-memory bookings still count in availability.
 
 import { createHash, randomUUID } from "node:crypto";
+import { unstable_cache } from "next/cache";
 import { google, type calendar_v3 } from "googleapis";
 import { rooms } from "@/data/rooms";
 import { utmSourceLabel } from "@/lib/referral";
 import {
   addDays,
   eventToBlock,
+  isCompleteICal,
   isExpiredHold,
   parseICalBlocks,
   rangeFits,
@@ -141,13 +143,40 @@ function icalFeedUrls(): string[] {
     .filter((u) => u.startsWith("http"));
 }
 
-async function listICalBlocks(url: string): Promise<CalendarBlock[]> {
-  const res = await fetch(url, { next: { revalidate: 300 } });
-  if (!res.ok) {
+const FEED_TRY_MS = 3_500; // two tries: 7 s at most
+
+/**
+ * One OTA feed as blocks, asked now. A network error, timeout, 5xx or
+ * incomplete calendar gets one more try.
+ */
+async function readFeed(url: string): Promise<CalendarBlock[]> {
+  const attempt = async (): Promise<{ ics?: string; why?: string | number }> => {
+    try {
+      // no-store: a cached fetch would keep bad answers, and read a stalled one to its end.
+      const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(FEED_TRY_MS) });
+      if (!res.ok) return { why: res.status };
+      const ics = await res.text();
+      return isCompleteICal(ics) ? { ics } : { why: "not a complete calendar" };
+    } catch (err) {
+      return { why: (err as Error).name === "TimeoutError" ? "timed out" : "network error" };
+    }
+  };
+
+  let { ics, why } = await attempt();
+  const refused = typeof why === "number" && why < 500; // asking again won't help
+  if (ics === undefined && !refused) ({ ics, why } = await attempt());
+  if (ics === undefined) {
     // Log only the host: these URLs contain private access tokens.
-    throw new Error(`iCal fetch failed for ${new URL(url).host}: ${res.status}`);
+    throw new Error(`iCal fetch failed for ${new URL(url).host}: ${why}`);
   }
-  return parseICalBlocks(await res.text(), TOTAL_ROOMS);
+  return parseICalBlocks(ics, TOTAL_ROOMS);
+}
+
+/** readFeed through a 5-minute cache. A failed read is never stored. A copy past 5 minutes is served once more while it refreshes. */
+function readFeedCached(url: string): Promise<CalendarBlock[]> {
+  // Keyed by a hash, no arguments: Next logs the key when a refresh fails, and the address is private.
+  const key = createHash("sha256").update(url).digest("hex");
+  return unstable_cache(() => readFeed(url), ["ota-feed", key], { revalidate: 300 })();
 }
 
 /** Sample bookings relative to today so the widget can be exercised locally. */
@@ -170,12 +199,14 @@ function mockBlocks(): CalendarBlock[] {
  * All blocks touching nights [start, end) from Google Calendar, the OTA iCal
  * feeds (Airbnb, VRBO, Booking.com) and any in-memory test bookings.
  * `ignore` drops specific calendar events (used by the hold race check).
+ * `freshFeeds` reads the feeds past the 5-minute cache (used when a booking starts).
  * Throws if any source fails: availability must never silently over-report.
  */
 export async function listBlocks(
   start: string,
   end: string,
-  ignore?: (event: calendar_v3.Schema$Event) => boolean
+  ignore?: (event: calendar_v3.Schema$Event) => boolean,
+  freshFeeds = false
 ): Promise<CalendarBlock[]> {
   const now = Date.now();
   const toBlocks = (events: calendar_v3.Schema$Event[]) =>
@@ -187,7 +218,7 @@ export async function listBlocks(
   const [, googleEvents, ...feeds] = await Promise.all([
     sweepExpiredHolds(now).catch((err) => console.error("[holds] sweep failed", err)),
     listGoogleEvents(start, end),
-    ...icalFeedUrls().map(listICalBlocks),
+    ...icalFeedUrls().map(freshFeeds ? readFeed : readFeedCached),
   ]);
   return [
     ...(isMockCalendar() ? mockBlocks() : []),
@@ -402,7 +433,7 @@ export async function createHold(
   };
 
   try {
-    const blocks = await listBlocks(d.checkIn, d.checkOut, isLaterOrSelf);
+    const blocks = await listBlocks(d.checkIn, d.checkOut, isLaterOrSelf, true);
     const free = nightlyFreeRooms(blocks, d.checkIn, d.checkOut, TOTAL_ROOMS);
     if (!rangeFits(free, d.checkIn, d.checkOut, d.rooms)) {
       await deleteEvent(holdId);

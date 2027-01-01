@@ -194,6 +194,9 @@ export function openWeekends(
   return open;
 }
 
+/** A whole iCal file: not an error page sent with status 200, not cut off halfway. */
+export const isCompleteICal = (body: string) => body.includes("BEGIN:VCALENDAR") && body.includes("END:VCALENDAR");
+
 /**
  * Parse an iCal feed (e.g. Airbnb's export link) into whole-house blocks.
  * Airbnb uses all-day `DTSTART;VALUE=DATE:20261201` / exclusive `DTEND`.
