@@ -3,7 +3,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { settleUnpaidPaystack } from "@/lib/booking/confirm";
-import { verifyTransaction } from "@/lib/payments/paystack";
+import { endedUnpaid, verifyTransaction } from "@/lib/payments/paystack";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,13 @@ export async function GET(request: NextRequest) {
   if (!/^ARC-[0-9A-F]{8}$/.test(reference)) return NextResponse.json({ error: "Bad reference" }, { status: 400 });
   try {
     const tx = await verifyTransaction(reference);
-    return NextResponse.json({ waiting: tx.status !== "success" && (await settleUnpaidPaystack(tx)) });
+    if (tx.status === "success") return NextResponse.json({ waiting: false });
+    // A calendar error only delays freeing the dates; Paystack's answer stands, as on the page.
+    const waiting = await settleUnpaidPaystack(tx).catch((err) => {
+      console.error("[reserve/confirmed/status] hold not released", err);
+      return !endedUnpaid(tx);
+    });
+    return NextResponse.json({ waiting });
   } catch (err) {
     console.error("[reserve/confirmed/status]", err);
     return NextResponse.json({ error: "Could not check" }, { status: 502 });
