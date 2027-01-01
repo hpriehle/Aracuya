@@ -134,3 +134,39 @@ it("Stripe, paid while the calendar is down: the guest still sees the payment, n
   expect(await html({ session_id: "cs_test_1" })).toContain("find that booking");
   error.mockRestore();
 });
+
+it("Paystack, paid while the calendar is down: the guest still sees the payment, no Purchase", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  paystack.verifyTransaction.mockResolvedValue({ status: "success", amount: 140000, currency: "GHS", channel: "mobile_money", metadata });
+  confirm.finalizePaystackTransaction.mockRejectedValue(Object.assign(new Error("Google 503"), { code: 503 }));
+  const page = await html({ reference: "ARC-1A2B3C4D" });
+  expect(page).toContain("Payment received");
+  expect(page).toContain("ARC-1A2B3C4D");
+  expect(page).toContain("GH₵1,400 by mobile money");
+  expect(page).toContain("Back to home");
+  expect(page).not.toMatch(/find that booking|Try again|\[Purchase/);
+  error.mockRestore();
+});
+
+it.each([
+  ["failed", "Payment not completed"],
+  ["abandoned", "Payment not completed"],
+  ["ongoing", "Waiting for your approval"],
+])("Paystack, %s while the calendar is down: %s", async (status, title) => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  paystack.verifyTransaction.mockResolvedValue({ status });
+  confirm.settleUnpaidPaystack.mockRejectedValue(Object.assign(new Error("Google 503"), { code: 503 }));
+  const page = await html({ reference: "ARC-1A2B3C4D" });
+  expect(page).toContain(title);
+  expect(page).not.toContain("find that booking");
+  error.mockRestore();
+});
+
+it("Paystack itself down: we don't know that they paid, so the page doesn't say so", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  paystack.verifyTransaction.mockRejectedValue(new Error("Paystack down"));
+  const page = await html({ reference: "ARC-1A2B3C4D" });
+  expect(page).toContain("find that booking");
+  expect(page).not.toMatch(/Payment received|Payment not completed|Waiting for your approval/);
+  error.mockRestore();
+});
