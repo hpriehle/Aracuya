@@ -247,11 +247,12 @@ export async function sweepExpiredHolds(now: number = Date.now(), force = false)
   });
   const expired = (res.data.items ?? []).filter((e) => isExpiredHold(e, now));
   await Promise.all(
-    expired.map(async ({ id }) => {
-      // Read again: the guest may have paid since the list was made.
-      const event = await getEvent(id!).catch((err) => console.error("[holds] re-read failed, left for the next sweep", err));
-      if (event && isExpiredHold(event, now)) await deleteEvent(id!);
-    })
+    expired.map(({ id }) =>
+      // Reads again: the guest may have paid since the list was made.
+      deleteEventIf(id!, (event) => isExpiredHold(event, now)).catch((err) =>
+        console.error("[holds] not deleted, left for the next sweep", err)
+      )
+    )
   );
 }
 
@@ -353,26 +354,31 @@ export async function findBooking(bookingId: string): Promise<calendar_v3.Schema
   return events.find((e) => e.extendedProperties?.private?.status === "confirmed") ?? events[0] ?? null;
 }
 
-/** `etag`: only when the event is still the version that was read; otherwise throws { code: 412 }. */
-async function patchEvent(eventId: string, patch: calendar_v3.Schema$Event, etag?: string | null): Promise<void> {
+/** The in-memory event. Like Google, throws { code: 412 } when it was changed or deleted since `etag` was read. */
+function memoryEvent(eventId: string, etag?: string | null): calendar_v3.Schema$Event | undefined {
   const current = memoryEvents.get(eventId);
-  // Like Google: changed or deleted since it was read.
   if (etag && (current ?? memoryDeleted.get(eventId)) && current?.etag !== etag) {
     throw Object.assign(new Error("Precondition Failed"), { code: 412 });
   }
+  return current;
+}
+
+const ifMatch = (etag?: string | null) => (etag ? { headers: { "If-Match": etag } } : {});
+
+/** `etag`: only when the event is still the version that was read; otherwise throws { code: 412 }. */
+async function patchEvent(eventId: string, patch: calendar_v3.Schema$Event, etag?: string | null): Promise<void> {
+  const current = memoryEvent(eventId, etag);
   if (current) {
     memoryEvents.set(eventId, { ...current, ...patch, etag: randomUUID() });
     return;
   }
   const { calendar, calendarId } = getClient();
-  await calendar.events.patch(
-    { calendarId, eventId, requestBody: patch },
-    etag ? { headers: { "If-Match": etag } } : {}
-  );
+  await calendar.events.patch({ calendarId, eventId, requestBody: patch }, ifMatch(etag));
 }
 
-async function deleteEvent(eventId: string): Promise<void> {
-  const inMemory = memoryEvents.get(eventId);
+/** `etag`: as for patchEvent. */
+async function deleteEvent(eventId: string, etag?: string | null): Promise<void> {
+  const inMemory = memoryEvent(eventId, etag);
   if (inMemory) {
     memoryDeleted.set(eventId, { ...inMemory, status: "cancelled", updated: new Date().toISOString() });
     memoryEvents.delete(eventId);
@@ -380,10 +386,26 @@ async function deleteEvent(eventId: string): Promise<void> {
   }
   const { calendar, calendarId } = getClient();
   try {
-    await calendar.events.delete({ calendarId, eventId });
+    await calendar.events.delete({ calendarId, eventId }, ifMatch(etag));
   } catch (err) {
     const code = (err as { code?: number }).code;
     if (code !== 404 && code !== 410) throw err;
+  }
+}
+
+const WRITE_TRIES = 4;
+
+/** Delete the event only if `may` holds for the very version that is deleted: a payment confirmed in between wins. */
+async function deleteEventIf(eventId: string, may: (event: calendar_v3.Schema$Event) => boolean): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    const event = await getEvent(eventId);
+    if (!event || !may(event)) return;
+    try {
+      return await deleteEvent(eventId, event.etag);
+    } catch (err) {
+      // 412: changed since we read it. Look again.
+      if ((err as { code?: number }).code !== 412 || tries >= WRITE_TRIES) throw err;
+    }
   }
 }
 
@@ -463,8 +485,6 @@ export async function attachPaymentRef(eventId: string, paymentRef: string, payP
   });
 }
 
-const CONFIRM_TRIES = 4;
-
 /**
  * Turn a hold into a confirmed booking. Idempotent: returns `false` if the
  * event was already confirmed (so callers only send emails once), also when
@@ -503,7 +523,7 @@ export async function confirmBooking(
       return { newlyConfirmed: true, props: next };
     } catch (err) {
       // 412: someone changed the event since we read it (the other caller, or an edit by hand). Look again.
-      if ((err as { code?: number }).code !== 412 || tries >= CONFIRM_TRIES) throw err;
+      if ((err as { code?: number }).code !== 412 || tries >= WRITE_TRIES) throw err;
     }
   }
 }
@@ -528,8 +548,7 @@ export async function openBotHolds(phone: string): Promise<calendar_v3.Schema$Ev
 
 /** Remove an unpaid hold. Never touches confirmed bookings. */
 export async function releaseHold(eventId: string): Promise<void> {
-  const event = await getEvent(eventId);
-  if (event?.extendedProperties?.private?.status === "hold") await deleteEvent(eventId);
+  await deleteEventIf(eventId, (event) => event.extendedProperties?.private?.status === "hold");
 }
 
 // ---------------------------------------------------------------------------

@@ -266,3 +266,92 @@ describe("confirmBooking: confirmed once", () => {
     });
   });
 });
+
+// A payment confirmed between the read and the delete must win.
+describe("deleting a hold while its payment is confirmed", () => {
+  const ID = "abcde12345";
+  const PAID = { paymentRef: "pi_1", paidLabel: "$60" };
+  const OLD = "2026-12-17T11:00:00Z";
+  const googleError = (code: number) => Object.assign(new Error(`Google ${code}`), { code });
+  let event: { id: string; etag: string; status?: string; extendedProperties: { private: Record<string, string> } };
+  let version = 0;
+  const change = (props: Record<string, string>) => {
+    event = { ...event, etag: `"${++version}"`, extendedProperties: { private: { ...event.extendedProperties.private, ...props } } };
+  };
+  /** The next read gives the event as it was just before this change. */
+  const changeAfterRead = (props: Record<string, string>) =>
+    get.mockImplementationOnce(async () => {
+      const read = event;
+      change(props);
+      return { data: read };
+    });
+
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "sa@example.com";
+    process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY = "key";
+    process.env.GOOGLE_BOOKING_CALENDAR_ID = "cal";
+    delete process.env.BOOKING_CALENDAR_MOCK;
+    event = { ...holdEvent(ID, OLD), etag: '"0"' };
+    list.mockReset().mockImplementation(async () => ({ data: { items: [event] } }));
+    get.mockReset().mockImplementation(async () => ({ data: event }));
+    del.mockReset().mockImplementation(async (_params, options) => {
+      const ifMatch = options?.headers?.["If-Match"];
+      if (ifMatch && ifMatch !== event.etag) throw googleError(412);
+      event = { ...event, status: "cancelled" };
+    });
+  });
+
+  const release = async () => (await import("./calendar")).releaseHold(ID);
+  const sweep = async () => (await import("./calendar")).sweepExpiredHolds(NOW, true);
+
+  it.each([["releaseHold", release], ["the sweep", sweep]])("%s: paid in between, so it stays", async (_name, run) => {
+    changeAfterRead({ status: "confirmed", expiresAt: "" });
+    await run();
+    expect(event.status).toBeUndefined();
+    expect(event.extendedProperties.private.status).toBe("confirmed");
+  });
+
+  it.each([["releaseHold", release], ["the sweep", sweep]])("%s: still an unpaid hold after another change, so it goes", async (_name, run) => {
+    changeAfterRead({ payPage: "cs_1" });
+    await run();
+    expect(event.status).toBe("cancelled");
+    expect(del).toHaveBeenCalledTimes(2);
+  });
+
+  it("the sweep: extended in between, so it stays", async () => {
+    changeAfterRead({ expiresAt: "2026-12-17T12:20:00Z" });
+    await sweep();
+    expect(event.status).toBeUndefined();
+  });
+
+  it("changed every time: gives up after 4 tries; already gone (404, 410) is fine", async () => {
+    del.mockRejectedValue(googleError(412));
+    await expect(release()).rejects.toMatchObject({ code: 412 });
+    expect(del).toHaveBeenCalledTimes(4);
+    for (const code of [404, 410]) {
+      del.mockRejectedValue(googleError(code));
+      await expect(release()).resolves.toBeUndefined();
+    }
+  });
+
+  it("in-memory calendar: a booking confirmed at the same moment stays, a second release is harmless", async () => {
+    process.env.BOOKING_CALENDAR_MOCK = "1";
+    (globalThis as unknown as { __aracuyaMemoryEvents: Map<string, unknown> }).__aracuyaMemoryEvents.clear();
+    const calendar = await import("./calendar");
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const hold = (n: number) =>
+      calendar.createHold({
+        bookingId: `ARC-${n}`, rooms: 1, roomsLabel: "1 Room", checkIn: day(n), checkOut: day(n + 1), guestName: "Test Guest",
+        guestEmail: "", guestPhone: "+233 24 123 4567", guests: 2, totalGhs: 700, provider: "stripe",
+      }, 15, true);
+
+    const paid = await hold(95);
+    await Promise.all([calendar.confirmBooking(paid, PAID), calendar.releaseHold(paid)]);
+    expect((await calendar.getEvent(paid))?.extendedProperties?.private?.status).toBe("confirmed");
+
+    const unpaid = await hold(97);
+    await Promise.all([calendar.releaseHold(unpaid), calendar.releaseHold(unpaid)]);
+    expect(await calendar.getEvent(unpaid)).toBeNull();
+  });
+});

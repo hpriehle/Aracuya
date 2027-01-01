@@ -31,6 +31,9 @@ export function isPaystackTestMode(): boolean {
   return !process.env.PAYSTACK_SECRET_KEY?.startsWith("sk_live_");
 }
 
+/** Long enough for a slow answer; with the calendar calls around it well inside Netlify's 60 s per function. */
+const API_TIMEOUT_MS = 8_000;
+
 async function api<T>(path: string, init?: { method: "POST"; body: unknown }): Promise<T> {
   const res = await fetch(`https://api.paystack.co${path}`, {
     method: init?.method ?? "GET",
@@ -40,6 +43,7 @@ async function api<T>(path: string, init?: { method: "POST"; body: unknown }): P
     },
     body: init ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   const data = (await res.json().catch(() => null)) as { status?: boolean; message?: string; data?: T } | null;
   if (!res.ok || !data?.status || !data.data) {
@@ -102,6 +106,21 @@ export interface PaystackTransaction {
 /** The source of truth for a payment: ask Paystack directly, never trust a callback body. */
 export async function verifyTransaction(reference: string): Promise<PaystackTransaction> {
   return api<PaystackTransaction>(`/transaction/verify/${encodeURIComponent(reference)}`);
+}
+
+/** verifyTransaction, or null when Paystack does not know the reference (nothing was started). Any other failure throws: "unknown" is not "unpaid". */
+export async function findTransaction(reference: string): Promise<PaystackTransaction | null> {
+  try {
+    return await verifyTransaction(reference);
+  } catch (err) {
+    if (/ failed: 40[04] .*not found/i.test((err as Error).message)) return null;
+    throw err;
+  }
+}
+
+/** Unpaid and over, so the dates may go. Every other unpaid status can still turn into a payment (Mobile Money waiting for the PIN). */
+export function endedUnpaid(tx: PaystackTransaction | null): boolean {
+  return !tx || tx.status === "failed" || tx.status === "abandoned";
 }
 
 /** Our metadata, as strings. Paystack sometimes returns it JSON-encoded. */
