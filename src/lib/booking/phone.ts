@@ -1,4 +1,5 @@
-import { getCountries, getCountryCallingCode, parsePhoneNumberFromString, validatePhoneNumberLength, type CountryCode } from "libphonenumber-js/min";
+import { AsYouType, getCountries, getCountryCallingCode, parsePhoneNumberFromString, validatePhoneNumberLength, type CountryCode } from "libphonenumber-js/min";
+import metadata from "libphonenumber-js/min/metadata";
 
 const GHANA = "Ghana numbers have 10, like 024 123 4567.";
 
@@ -37,6 +38,27 @@ export function internationalPhone(country: CountryCode, national: string): stri
       ? parsePhoneNumberFromString(`+233${gh.national.replace(/^0/, "")}`)
       : undefined;
   return number?.formatInternational() ?? `+${getCountryCallingCode(country)} ${national.trim()}`;
+}
+
+/**
+ * The country a number names with its own code: "+44…", "0044…" before a whole number, "233…" before a whole Ghana number.
+ * Undefined when it names none. `picked` stays when it shares the code (+1 is the US, Canada and more).
+ */
+export function typedCountry(typed: string, picked: CountryCode): CountryCode | undefined {
+  const s = typed.replace(/[^\d+]/g, "");
+  if (/^233[1-9]\d{8}$/.test(s)) return "GH";
+  let code: string | undefined;
+  if (s.startsWith("+")) {
+    const asTyped = new AsYouType();
+    asTyped.input(s);
+    code = asTyped.getCallingCode();
+  } else if (s.startsWith("00")) {
+    // "0024…" is a Ghana number with a 0 too many: only a whole number abroad counts.
+    const abroad = parsePhoneNumberFromString(`+${s.slice(2)}`);
+    if (abroad?.isValid()) code = abroad.countryCallingCode;
+  }
+  if (!code) return;
+  return getCountryCallingCode(picked) === code ? picked : (metadata.country_calling_codes[code]?.[0] as CountryCode | undefined);
 }
 
 /** What is wrong with a number, in words for the guest; "" when it is whole. Without `country` it must be in international form. */

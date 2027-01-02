@@ -60,6 +60,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on ____ UTC:** a guest whose phone or browser fills the Reserve form for them, the hidden trap field included, now gets through to payment and their number is saved (`src/lib/booking/trap.ts`). Before, "Continue to secure payment" answered "Invalid request" and the number was not saved (one ad guest on 2027-01-01 22:40 UTC). From that moment more form-fillers reach the payment page, and such a refusal reads "Something went wrong. Please try again or message us on WhatsApp." Compare the arms over the same days, never across this moment.
 
+**Both arms changed on ____ UTC:** the Reserve form no longer opens the country list from the "+233" beside the number (two ad guests got stuck there, one left with Armenia picked): a line under the field opens it, and a number typed with its own code sets the country. On a phone the open-weekends strip is hidden while the form is open, and a line under the price opens WhatsApp with room, dates and total (`src/components/ui/PhoneInput.tsx`, `BookingCheckout.tsx`). From that moment expect more WhatsApp taps from the form in both arms. Compare the arms over the same days, never across this moment.
+
 ## The switch
 
 `AB_SPLIT=off` in the Netlify site's environment variables, then a new deploy: every visitor gets the audience page, also one who holds a `control` cookie. Unset or any other value: the split is on (so it is on in deploy previews). After switching off, read results only up to that moment.

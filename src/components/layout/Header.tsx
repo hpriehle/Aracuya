@@ -70,7 +70,8 @@ export function Header() {
         )}
       >
         {sellsStay && weekends.length > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 bg-green px-4 py-2 text-small text-cream">
+          // On a phone the open guest form takes this room (BookingCheckout's trackHeader sets data-booking-form).
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 bg-green px-4 py-2 text-small text-cream max-md:in-data-booking-form:hidden">
             <span>Weekends at Nzulezu · next open weekends:</span>
             <span className="flex gap-2">
               {weekends.map((stay) => (

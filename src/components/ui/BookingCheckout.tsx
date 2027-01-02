@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { WHATSAPP_DISPLAY, rooms } from "@/data/rooms";
+import { WHATSAPP_DISPLAY, WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
 import type { PricingTier } from "@/types/room";
 import { PhoneInput, internationalPhone, problemOf } from "./PhoneInput";
@@ -11,7 +11,7 @@ import { readDraft, writeDraft } from "@/lib/booking/draft";
 import { isCompletePhone } from "@/lib/booking/phone";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
 import { TRAP_PROPS, trapTyped } from "@/lib/booking/trap";
-import { type SentRequest, openWhatsApp, refWithPrice, urlStay, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
+import { type SentRequest, openWhatsApp, refWithPrice, urlStay, whatsappAdRef, whatsappBookingUrl, whatsappCardText } from "@/lib/booking/whatsapp";
 import { usePriceTag } from "@/components/price/tiers";
 import { trackMeta } from "@/lib/meta/pixel";
 
@@ -55,6 +55,17 @@ function formatDate(dateStr: string): string {
   });
 }
 
+/** "Jan 15, 2027", as the booking card writes a date in its WhatsApp message. */
+const fullDate = (dateStr: string) =>
+  new Date(dateStr + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/** A tap on the form in its first 400 ms was the second of a double tap on Reserve: it does nothing here. */
+export function dropEarlyTap(openedAt: number, e: Pick<React.SyntheticEvent, "preventDefault" | "stopPropagation">) {
+  if (Date.now() - openedAt >= 400) return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
 /**
  * A Mobile Money request by WhatsApp: tells the server (owner email, Meta CAPI) and the browser pixel once,
  * with one event_id so Meta counts the Lead once, then opens WhatsApp. Returns true when WhatsApp took this tab.
@@ -73,13 +84,32 @@ export function sendWhatsAppRequest(lead: Record<string, unknown>, totalGhs: num
   return openWhatsApp(url);
 }
 
-/** Keeps the fixed header's height on the form as --header (taller once the weekends strip shows), for the fields' scroll margin. */
+/**
+ * Keeps the fixed header's height on the form as --header, for the fields' scroll margin. While the form is open the
+ * header hides its weekends strip on a phone (Header.tsx reads data-booking-form), so the form gets that room.
+ */
 export function trackHeader(form: HTMLFormElement | null) {
   const header = document.querySelector("header");
   if (!form || !header) return;
   const observer = new ResizeObserver(() => form.style.setProperty("--header", `${header.offsetHeight}px`));
   observer.observe(header); // also reports the height it has now
-  return () => observer.disconnect();
+  const card = form.parentElement;
+  const withStrip = header.offsetHeight;
+  document.documentElement.setAttribute("data-booking-form", "");
+  // The strip went: the card (scrolled to by the widget right after this) stops under what is left of the header.
+  // shortcut: sets the widget's card margin from here, move it into BookingWidget when that file is next changed.
+  const lifted = !!card && header.offsetHeight < withStrip;
+  if (lifted) card.style.scrollMarginTop = `${header.offsetHeight + 12}px`;
+  return () => {
+    observer.disconnect();
+    document.documentElement.removeAttribute("data-booking-form");
+    if (!lifted) return;
+    card.style.scrollMarginTop = "";
+    // The strip is back over the card's top: the card moves out from under it, once the page is drawn again.
+    requestAnimationFrame(() => {
+      if (card.getBoundingClientRect().top < header.offsetHeight) card.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  };
 }
 
 /** True while a failed submit focuses its field: that jump goes to the middle of the screen by itself. */
@@ -209,6 +239,7 @@ export function BookingCheckout({
   // What the guest typed before in this tab. Rendered only after the guest taps Reserve,
   // so reading the browser here (and the timezone below) can't break hydration.
   const [draft] = useState(readDraft);
+  const [openedAt] = useState(Date.now);
   const [name, setName] = useState(draft.name ?? "");
   const [email, setEmail] = useState(draft.email ?? "");
   const [country, setCountry] = useState(draft.country); // undefined until the guest picks one
@@ -399,7 +430,14 @@ export function BookingCheckout({
   return (
     // The id is how the hub tells a reservation from the contact form: the
     // tracker reports it as form#booking-checkout, and the site goal matches it.
-    <form ref={trackHeader} id="booking-checkout" onSubmit={handleSubmit} noValidate>
+    <form
+      ref={trackHeader}
+      id="booking-checkout"
+      onSubmit={handleSubmit}
+      noValidate
+      onMouseDownCapture={(e) => dropEarlyTap(openedAt, e)}
+      onClickCapture={(e) => dropEarlyTap(openedAt, e)}
+    >
       {/* Summary */}
       <button
         type="button"
@@ -420,6 +458,26 @@ export function BookingCheckout({
           {nights} night{nights === 1 ? "" : "s"} × {formatPrice(tier.price)} ={" "}
           <span className={isDark ? "text-cream" : "text-black"}>{formatPrice(totalGhs)}</span>
         </p>
+        <p className={cn("mt-1 text-xs", isDark ? "text-cream/50" : "text-gray")}>
+          Rather book by chat?{" "}
+          <a
+            href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+              whatsappCardText(
+                tier.label,
+                formatPrice(tier.price),
+                `${fullDate(checkIn)} to ${fullDate(checkOut)}`,
+                // No document in the server's HTML; the form only ever opens in the browser.
+                refWithPrice(whatsappAdRef(globalThis.document?.cookie ?? ""), priceTag),
+                { nights, totalGhs }
+              )
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn("inline-block py-2 underline underline-offset-2", isDark ? "text-cream/80 hover:text-cream" : "text-green")}
+          >
+            Message us on WhatsApp
+          </a>
+        </p>
       </div>
 
       <div className={cn("my-6 border-t", isDark ? "border-white/10" : "border-gray-light")} />
@@ -432,6 +490,7 @@ export function BookingCheckout({
           <PhoneInput
             id="booking-phone"
             required
+            countryLine
             defaultCountry={country}
             defaultNational={national}
             isDark={isDark}
@@ -444,9 +503,10 @@ export function BookingCheckout({
               setGhana(c === "GH");
               if (!methodTapped) setMethod(c === "GH" ? "momo" : "card");
             }}
-          />
-          {fieldError("phone")}
-          <span className={cn("mt-1.5 block font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
+          >
+            {fieldError("phone")}
+          </PhoneInput>
+          <span className={cn("block font-body text-[11px]", isDark ? "text-cream/40" : "text-gray")}>
             We&apos;ll message you here about your booking, and if a payment doesn&apos;t go through.{email.trim() && " We'll email you too."}
           </span>
         </div>
