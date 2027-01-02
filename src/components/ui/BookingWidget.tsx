@@ -332,8 +332,30 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       // Still on its way there after an earlier tap: starting the scroll over with every tap would hold it back.
       if (field.getBoundingClientRect().top !== top) return;
       // The "Select dates" field stays in view, just under the fixed header (taller when the weekends strip shows).
-      field.style.scrollMarginTop = `${(document.querySelector("header")?.offsetHeight ?? 0) + 8}px`;
-      field.scrollIntoView({ block: "start", behavior: "smooth" });
+      const header = document.querySelector("header");
+      const place = () => {
+        field.style.scrollMarginTop = `${(header?.offsetHeight ?? 0) + 8}px`;
+        field.scrollIntoView({ block: "start", behavior: "smooth" });
+      };
+      place();
+      // After a tap made before the page's code the weekends strip arrives later and the header grows over the field:
+      // the field follows it, until the guest touches the page, the calendar closes, or 30 s have passed.
+      if (!header || typeof ResizeObserver === "undefined") return;
+      let height = header.offsetHeight;
+      const follow = new ResizeObserver(() => {
+        if (header.offsetHeight === height) return;
+        height = header.offsetHeight;
+        if (field.querySelector('[data-open-calendar][aria-expanded="true"]')) place();
+        else stop();
+      });
+      const moves = ["touchstart", "wheel", "keydown"];
+      function stop() {
+        follow.disconnect();
+        for (const move of moves) window.removeEventListener(move, stop, true);
+      }
+      follow.observe(header);
+      for (const move of moves) window.addEventListener(move, stop, { capture: true, passive: true });
+      setTimeout(stop, 30000);
     });
   }, []);
   useEffect(() => {

@@ -381,6 +381,31 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
+  it("the weekends strip arrives after the calendar came to the top: the field follows the taller header, until the guest touches the page", () => {
+    const header = { offsetHeight: 72 };
+    let grown = () => {};
+    const stops: Record<string, () => void> = {};
+    vi.stubGlobal("ResizeObserver", class { constructor(f: () => void) { grown = f; } observe() {} disconnect() { grown = () => {}; } });
+    vi.stubGlobal("setTimeout", () => 0);
+    vi.stubGlobal("window", { location: { search: "" }, addEventListener: (name: string, f: () => void) => (stops[name] = f), removeEventListener() {} });
+    vi.stubGlobal("document", { cookie: "", querySelector: (q: string) => (q === "header" ? header : null), addEventListener() {} });
+    start("", "");
+    find((p) => "data-open-calendar" in p)!.onClick();
+    show();
+    const field = refs[0].current as { style: { scrollMarginTop?: string }; querySelector: unknown };
+    field.querySelector = () => ({}); // the calendar is open
+    expect([scroll.mock.calls.length, field.style.scrollMarginTop]).toEqual([1, "80px"]);
+    grown(); // the observer's first call: same height, nothing moves
+    expect(scroll).toHaveBeenCalledTimes(1);
+    header.offsetHeight = 148;
+    grown();
+    expect([scroll.mock.calls.length, field.style.scrollMarginTop]).toEqual([2, "156px"]);
+    stops.touchstart();
+    header.offsetHeight = 200;
+    grown();
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
   it("no free weekend to fill in: the next room tap opens the calendar", () => {
     start("", "");
     presetPending = true;
