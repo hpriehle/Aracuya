@@ -413,6 +413,17 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
       expect([states[OPEN], cleared], end).toEqual([false, ["[data-tier-rooms][data-early]"]]); // the field still says "Opening…"
       presetEnded(); // something else changed next to the card: the preset is still on its way
       expect(states[OPEN], end).toBe(false);
+      // Taps on the field, the card and "Book on WhatsApp" while it still says "Opening…": nothing, it opens by itself.
+      for (let taps = 0; taps < 3; taps++) {
+        find((p) => "data-open-calendar" in p)!.onClick();
+        find((p) => "data-booking-card" in p)!.onClick({ target: { closest: () => null } });
+        find((p) => (p as Props).children === "Book on WhatsApp" && "onClick" in p)?.onClick();
+        render();
+        expect([states[OPEN], render().includes(LINE)], end).toEqual([false, false]);
+      }
+      tapRoom(2); // a room tap in the wait still picks the room
+      expect([states[TIER], states[OPEN]], end).toEqual([startingTier(2), false]);
+      (refs[1].current as { querySelectorAll: unknown }).querySelectorAll = (q: string) => (cleared.push(q), []); // the card shown anew
       if (end === "weekend") on["aracuya:stay"]({ detail: { checkIn: "2027-11-12", checkOut: "2027-11-14" }, preventDefault() {} });
       if (end === "never") sixSeconds();
       else {

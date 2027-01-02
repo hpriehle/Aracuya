@@ -106,6 +106,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const askRef = useRef<HTMLParagraphElement>(null);
   const openedBefore = useRef(false);
   const openedByRoom = useRef(false);
+  // An early tap is waiting for the weekend preset: the calendar opens by itself, further taps change nothing.
+  const earlyWaits = useRef(false);
 
   const tiers = useTiers(); // same order as property.pricingTiers: only the 1 Room price can differ
   const tier = tiers[selectedTier];
@@ -132,6 +134,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const datesFirst = hydrated && noDates && (paystackOn() || !calendarFailed);
   const askDates = useCallback(() => {
+    if (earlyWaits.current) return;
     setSent(null); // the calendar is in the card, not in the received state
     setCalendarOpen(true);
     setAsked((n) => n + 1);
@@ -255,6 +258,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     let presetLate: ReturnType<typeof setTimeout> | undefined;
     // The card itself, tapped early, opens too (the field said "Opening…"), without the line that asks for dates.
     function openEarly() {
+      earlyWaits.current = false;
       preset?.disconnect();
       clearTimeout(presetLate);
       unmark("[data-early]");
@@ -262,6 +266,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       if (early.dates && paystackOn()) setAsked(1);
     }
     if (waits) {
+      earlyWaits.current = true;
       preset = new MutationObserver(() => presetPending() || openEarly());
       preset.observe(parent, { childList: true });
       presetLate = setTimeout(openEarly, 6000); // the weekend never came: nobody is left with "Opening…"
@@ -491,7 +496,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   // Visitors tapped the card, the "Dates" label and the price expecting a date picker: any tap
   // on the card that isn't a control opens it (or closes it when open).
   function openFromCard(e: React.MouseEvent) {
-    if ((e.target as Element).closest("button, a, input, select, label")) return;
+    if (earlyWaits.current || (e.target as Element).closest("button, a, input, select, label")) return;
     setCalendarOpen((open) => !open);
   }
   // Ghana visitors would rather chat than fill a form: one tap, with the room and any chosen dates.
@@ -651,6 +656,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
           aria-expanded={calendarOpen}
           // Without both dates it only ever opens: on a slow phone guests tap again before they see the calendar.
           onClick={() => {
+            if (earlyWaits.current) return;
             if (!noDates) return setCalendarOpen(!calendarOpen);
             if (paystackOn()) return askDates();
             setCalendarOpen(true);
