@@ -373,6 +373,27 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
     expect(focus).not.toHaveBeenCalled();
   });
 
+  it("the card itself tapped before the page's code, once or more: the calendar open and at the top, as by a tap on the field", () => {
+    for (const taps of [["card"], ["card", "card"], ["card", "card", "card"]]) {
+      scroll.mockReset();
+      const html = arrive(taps);
+      expect([states[TIER], states[OPEN]], JSON.stringify(taps)).toEqual([null, true]);
+      expect(html).not.toContain(LINE); // a card tap does not ask for dates, as on a ready page
+      expect(scroll).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("the card, then a control (or the other way round), before the page's code: the control's own answer, and the calendar open", () => {
+    expect(arrive(["card", "dates"]).includes(LINE)).toBe(paystack === "on");
+    expect(states[OPEN]).toBe(true);
+    for (const taps of [["card", "1"], ["1", "card"]]) {
+      scroll.mockReset();
+      arrive(taps);
+      expect([states[TIER], states[OPEN]], JSON.stringify(taps)).toEqual([startingTier(1), true]);
+      expect(scroll).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("no early tap, or one that is not a control: the card as it loads", () => {
     for (const taps of [undefined, [], ["reserve", "7"]]) {
       arrive(taps);

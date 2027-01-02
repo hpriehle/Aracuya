@@ -245,9 +245,10 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     cardRef.current?.querySelectorAll("[data-early]").forEach((el) => el.removeAttribute("data-early"));
     // Set last, so the tapped room wins over a kept one; it goes on the card the way a kept room does.
     if (early.rooms) setKeptTier(startingTier(early.rooms));
-    if (early.dates) {
+    // The card itself, tapped early, opens too (the field said "Opening…"), without the line that asks for dates.
+    if (early.dates || early.card) {
       setCalendarOpen(true);
-      if (paystackOn()) setAsked(1);
+      if (early.dates && paystackOn()) setAsked(1);
     }
     // As in pickRoom: a room tap opens the calendar unless a stay is on the card or on its way to it.
     else if (early.rooms && !stored && !(before.checkIn && before.checkOut) && !(isDateStr(urlIn) && isDateStr(urlOut)) && !presetPending()) {
@@ -499,7 +500,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   );
 
   return (
-    <div ref={cardRef} className={cn(shell, "cursor-pointer")} onClick={openFromCard}>
+    <div ref={cardRef} data-booking-card className={cn(shell, "cursor-pointer")} onClick={openFromCard}>
       {/* fromUrl: the cancelled-payment notice is in the HTML, hidden, for the pre-paint script of /reserve (prepaint.ts). */}
       {(notice || fromUrl) && (
         <p
