@@ -242,16 +242,32 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     // Taps made before this code arrived (slow phones; early-taps.ts) count now, as the same taps would.
     const early = replayEarlyTaps((window as { __earlyTaps?: unknown }).__earlyTaps, property.pricingTiers.map((t) => t.rooms));
     Reflect.deleteProperty(window, "__earlyTaps"); // the inline script stops listening
-    cardRef.current?.querySelectorAll("[data-early]").forEach((el) => el.removeAttribute("data-early"));
+    // WeekendPreset leaves an open calendar alone: while its weekend is on its way the tapped field keeps saying
+    // "Opening…", and the calendar opens once the preset has ended (with the weekend on the card, or without one).
+    const opens = early.dates || early.card;
+    const parent = cardRef.current?.parentElement;
+    const waits = opens && !!parent && typeof MutationObserver !== "undefined" && presetPending();
+    const unmark = (marked: string) => cardRef.current?.querySelectorAll(marked).forEach((el) => el.removeAttribute("data-early"));
+    unmark(waits ? "[data-tier-rooms][data-early]" : "[data-early]");
     // Set last, so the tapped room wins over a kept one; it goes on the card the way a kept room does.
     if (early.rooms) setKeptTier(startingTier(early.rooms));
+    let preset: MutationObserver | undefined;
+    let presetLate: ReturnType<typeof setTimeout> | undefined;
     // The card itself, tapped early, opens too (the field said "Opening…"), without the line that asks for dates.
-    if (early.dates || early.card) {
+    function openEarly() {
+      preset?.disconnect();
+      clearTimeout(presetLate);
+      unmark("[data-early]");
       setCalendarOpen(true);
       if (early.dates && paystackOn()) setAsked(1);
     }
+    if (waits) {
+      preset = new MutationObserver(() => presetPending() || openEarly());
+      preset.observe(parent, { childList: true });
+      presetLate = setTimeout(openEarly, 6000); // the weekend never came: nobody is left with "Opening…"
+    } else if (opens) openEarly();
     // As in pickRoom: a room tap opens the calendar unless a stay is on the card or on its way to it.
-    else if (early.rooms && !stored && !(before.checkIn && before.checkOut) && !(isDateStr(urlIn) && isDateStr(urlOut)) && !presetPending()) {
+    if (!opens && early.rooms && !stored && !(before.checkIn && before.checkOut) && !(isDateStr(urlIn) && isDateStr(urlOut)) && !presetPending()) {
       openedByRoom.current = true;
       setCalendarOpen(true);
     }
@@ -263,6 +279,8 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     }
     window.addEventListener(STAY_EVENT, onStay);
     return () => {
+      preset?.disconnect();
+      clearTimeout(presetLate);
       window.removeEventListener(STAY_EVENT, onStay);
       window.removeEventListener("click", onTap, true);
     };
