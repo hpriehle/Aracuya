@@ -309,3 +309,23 @@ describe("POST /api/booking tells Abeiku about the form", () => {
     expect(told()).toEqual([]);
   });
 });
+
+describe("POST /api/booking, the hidden trap", () => {
+  it("a script that posts the trap filled is refused, with a sentence that says what to do next", async () => {
+    createSession.mockClear();
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "");
+    const res = await book(undefined, { website: "https://spam.example" });
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Something went wrong. Please try again or book on WhatsApp.");
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("the same sentence for a body that cannot be read, and with Paystack on it names WhatsApp for messages", async () => {
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_test_x");
+    const res = await POST(new NextRequest("https://aracuya.com/api/booking", { method: "POST", body: "{" }));
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Something went wrong. Please try again or message us on WhatsApp.");
+  });
+});

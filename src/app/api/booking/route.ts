@@ -66,6 +66,9 @@ function rateLimited(ip: string): boolean {
 /** With Paystack on guests book on the site only; WhatsApp is for questions. */
 const orWhatsApp = () => (process.env.PAYSTACK_SECRET_KEY ? "message us on WhatsApp" : "book on WhatsApp");
 
+/** Never a bare "Invalid request": a real guest's autofill can fill the trap, and must read what to do next. */
+const unreadable = () => fail(400, `Something went wrong. Please try again or ${orWhatsApp()}.`);
+
 function fail(status: number, error: string) {
   return NextResponse.json({ error }, { status });
 }
@@ -77,10 +80,10 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return fail(400, "Invalid request");
+    return unreadable();
   }
 
-  if (str(body.website, 200)) return fail(400, "Invalid request");
+  if (str(body.website, 200)) return unreadable();
 
   const ip =
     request.headers.get("x-nf-client-connection-ip") ??

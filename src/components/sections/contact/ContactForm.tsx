@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import { PhoneInput } from "@/components/ui/PhoneInput";
+import { TRAP_PROPS, trapTyped } from "@/lib/booking/trap";
 
 export function ContactForm() {
   const [submitted, setSubmitted] = useState(false);
@@ -14,6 +15,7 @@ export function ContactForm() {
   // False in the server HTML and while React takes it over, true right after.
   const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   const loadedAt = useRef('');
+  const trap = useRef('');
 
   useEffect(() => {
     loadedAt.current = String(Date.now());
@@ -39,7 +41,7 @@ export function ContactForm() {
       phone,
       subject: formData.get('subject') as string,
       message: formData.get('message') as string,
-      _company: formData.get('_company') as string,
+      _company: trap.current,
       // Read the ref directly: a hidden input bound to it stays empty, since
       // setting a ref doesn't re-render.
       _t: loadedAt.current,
@@ -82,8 +84,7 @@ export function ContactForm() {
     <form onSubmit={handleSubmit} className="space-y-6">
       {/* Honeypot — invisible to humans, bots fill it */}
       <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', top: '-9999px' }}>
-        <label htmlFor="_company">Company</label>
-        <input type="text" id="_company" name="_company" tabIndex={-1} autoComplete="off" />
+        <input {...TRAP_PROPS} onChange={(e) => (trap.current = trapTyped(e.target))} />
       </div>
 
       {error && (

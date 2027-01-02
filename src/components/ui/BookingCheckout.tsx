@@ -10,6 +10,7 @@ import { BookingHelp } from "./BookingHelp";
 import { readDraft, writeDraft } from "@/lib/booking/draft";
 import { isCompletePhone } from "@/lib/booking/phone";
 import { CANCELLATION_POLICY } from "@/lib/booking/policy";
+import { TRAP_PROPS, trapTyped } from "@/lib/booking/trap";
 import { type SentRequest, openWhatsApp, refWithPrice, urlStay, whatsappAdRef, whatsappBookingUrl } from "@/lib/booking/whatsapp";
 import { usePriceTag } from "@/components/price/tiers";
 import { trackMeta } from "@/lib/meta/pixel";
@@ -478,14 +479,10 @@ export function BookingCheckout({
 
         {/* Honeypot: hidden from people, tempting to bots */}
         <input
-          type="text"
-          name="website"
-          tabIndex={-1}
-          autoComplete="off"
+          {...TRAP_PROPS}
           value={website}
-          onChange={(e) => setWebsite(e.target.value)}
+          onChange={(e) => setWebsite(trapTyped(e.target))}
           className="absolute -left-[9999px] h-0 w-0 opacity-0"
-          aria-hidden="true"
         />
       </div>
 
