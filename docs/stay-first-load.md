@@ -126,6 +126,108 @@ split's arm, and its 3 kB would push the first screen out of the first packets.
 - `public/rr.js` (sha256 `8dcfeba0…`) is not the engine's current `ops/tracker/rr.min.js` (`386b0aab…`). It
   was so before this PR; the PR does not touch the file.
 
+## Check it on this box: a visitor who leaves early
+
+"Fewer ad clicks leave in under 2 s" can only be read from real visits after the go-live (the split at
+the go-live time, above). What can be walked here is the cause: a visitor who taps the ad and leaves after
+N seconds, was the visit counted and had anything been shown? `leave.cjs` (below) loads `/stay/weekend` as
+that phone (slow 4G, 4x CPU, Android Facebook in-app, fresh browser each visit), times each visit, and prints
+for each leaving time how many visits had been counted and shown, main against this branch.
+
+```
+cd /home/riehle/.local/share/uplink-chat/worktrees/aracuya-stay-sooner     # branch chat/aracuya-stay-sooner
+awk '/<summary>leave.cjs<\/summary>/{f=1;next} f&&/^```js/{p=1;next} p&&/^```/{exit} p' docs/stay-first-load.md > $TMPDIR/leave.cjs
+export META_PIXEL_ID=2390552015078360 PRICE_TEST_GHS=800 RESEND_API_KEY=re_dummy BOOKING_CALENDAR_MOCK=1
+free() { node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})'; }
+
+# after: this branch
+npx next build --webpack && A=$(free) && (npx next start -p $A > $TMPDIR/after.log 2>&1 &)
+# before: main, as files in scratch
+mkdir -p $TMPDIR/before && git archive origin/main | tar -x -C $TMPDIR/before && ln -s "$(readlink -f node_modules)" $TMPDIR/before/node_modules
+(cd $TMPDIR/before && npx next build --webpack) && B=$(free) && (cd $TMPDIR/before && npx next start -p $B > $TMPDIR/before.log 2>&1 &)
+
+PLAYWRIGHT=$HOME/dev/settlements/node_modules/playwright-core node $TMPDIR/leave.cjs before=http://localhost:$B after=http://localhost:$A
+```
+
+No login, no hardware, nothing leaves the box (third parties refused, POSTs answered locally; the pixel id is
+only a placeholder that switches the pixel's inline tag on). `PAGE=/stay/couples?utm_source=rr-verify`,
+`RUNS=` and `LEAVE=1,2,3` change the page, the visits per build and the leaving times. Stop the two servers
+by their own pids when done.
+
+Pass: at each leaving time "after" has counted and shown at least as many visits as "before", and more at
+some. On 2027-01-02, on a busy box (load 12-13 on 4 cores, which stretches every time; plain HTTP/1.1):
+
+```
+/stay/weekend?utm_source=rr-verify&utm_medium=paid&fbclid=x   7 visits per build, each loaded once and timed
+
+before: counted at 3.92 2.88 2.23 3.20 3.15 3.14 3.03 s | first shown at 2.44 2.32 1.87 2.05 2.03 2.08 1.90 s
+after: counted at 4.54 2.12 1.19 2.88 2.89 2.17 2.05 s | first shown at 3.62 1.48 1.24 1.50 1.63 1.43 1.35 s
+
+A visitor who leaves after N seconds: in how many of those visits had the pageview been posted (counted), had the first paint happened (shown)?
+leaves after  before: counted  shown      after: counted  shown       
+0.75 s                0/7      0/7               0/7      0/7         
+1.00 s                0/7      0/7               0/7      0/7         
+1.25 s                0/7      0/7               1/7      1/7         
+1.50 s                0/7      0/7               1/7      4/7         
+1.75 s                0/7      0/7               1/7      6/7         
+2.00 s                0/7      2/7               1/7      6/7         
+2.50 s                1/7      7/7               4/7      6/7         
+3.00 s                2/7      7/7               6/7      6/7
+```
+
+On a quiet box over HTTP/2 the same page was counted at 0.83 s and shown at 0.88 s (before: 2.01 s and 1.89 s).
+
+<details><summary>leave.cjs</summary>
+
+```js
+// leave.cjs [name=origin ...] : a visitor who taps the ad and leaves after N seconds. Was the visit counted, had anything been shown?
+// Each visit is loaded once and timed; the table is read off those times. Run it on a quiet box (a busy one stretches every time).
+// Slow 4G, 4x CPU, Android Facebook in-app, 360x640, a fresh browser per visit. Nothing leaves this box:
+// third parties are refused, every POST is answered here.
+//   PLAYWRIGHT=<path to playwright-core> node leave.cjs before=http://localhost:<port> after=http://localhost:<port>
+const { chromium } = require(process.env.PLAYWRIGHT || "playwright-core");
+const UA = "Mozilla/5.0 (Linux; Android 12; TECNO KG5j Build/SP1A.210812.016; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/493.0.0.60.81;]";
+const PATH = process.env.PAGE || "/stay/weekend?utm_source=rr-verify&utm_medium=paid&fbclid=x", RUNS = Number(process.env.RUNS || 7);
+const LEAVE = (process.env.LEAVE || "0.75,1.0,1.25,1.5,1.75,2.0,2.5,3.0").split(",").map(Number);
+
+async function visit(origin) {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: UA, timezoneId: "Africa/Accra" });
+  await context.addCookies([{ name: "aracuya_ab_weekend", value: "page", url: origin }]); // one arm, so both builds serve the same page
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, downloadThroughput: (1.6 * 1024 * 1024 * 0.9) / 8, uploadThroughput: (750 * 1024 * 0.9) / 8, latency: 562.5 });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.route((u) => !u.href.startsWith(origin) || u.pathname.startsWith("/api/"), (r) => (!r.request().url().startsWith(origin) ? r.abort() : r.request().method() === "GET" ? r.continue() : r.fulfill({ status: 204, body: "" })));
+  let t0 = null, counted = null;
+  cdp.on("Network.requestWillBeSent", (e) => {
+    if (t0 == null) t0 = e.timestamp;
+    if (/\/api\/collect/.test(e.request.url) && /"t":"pageview"/.test(e.request.postData || "") && counted == null) counted = e.timestamp - t0;
+  });
+  await page.addInitScript(() => new PerformanceObserver((l) => l.getEntries().forEach((e) => e.name === "first-contentful-paint" && (window.__fcp = e.startTime))).observe({ type: "paint", buffered: true }));
+  await page.goto(origin + PATH, { waitUntil: "load", timeout: 120000 });
+  for (let i = 0; i < 40 && counted == null; i++) await page.waitForTimeout(250);
+  const shown = (await page.evaluate(() => window.__fcp)) / 1000;
+  await browser.close();
+  return { counted, shown }; // seconds after the tap; null = never
+}
+
+(async () => {
+  const targets = process.argv.slice(2).map((t) => [t.split("=")[0], t.slice(t.indexOf("=") + 1)]);
+  const visits = Object.fromEntries(targets.map(([n]) => [n, []]));
+  for (let i = 0; i < RUNS; i++) for (const [name, origin] of targets) visits[name].push(await visit(origin)); // in turns
+  console.log(`${PATH}   ${RUNS} visits per build, each loaded once and timed\n`);
+  for (const [name] of targets) console.log(`${name}: counted at ${visits[name].map((v) => (v.counted == null ? "never" : v.counted.toFixed(2))).join(" ")} s | first shown at ${visits[name].map((v) => v.shown.toFixed(2)).join(" ")} s`);
+  console.log("\nA visitor who leaves after N seconds: in how many of those visits had the pageview been posted (counted), had the first paint happened (shown)?");
+  console.log("leaves after".padEnd(14) + targets.map(([n]) => `${n}: counted  shown`.padEnd(28)).join(""));
+  for (const t of LEAVE)
+    console.log(`${t.toFixed(2)} s`.padEnd(14) + targets.map(([name]) => `${" ".repeat(name.length + 2)}${visits[name].filter((v) => v.counted != null && v.counted <= t).length}/${RUNS}      ${visits[name].filter((v) => v.shown <= t).length}/${RUNS}`.padEnd(28)).join(""));
+})();
+```
+
+</details>
+
 ## How to repeat it
 
 Build both sides with `META_PIXEL_ID=<id> PRICE_TEST_GHS=800 RESEND_API_KEY=re_dummy npx next build --webpack`,
