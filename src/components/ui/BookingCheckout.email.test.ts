@@ -160,11 +160,26 @@ describe("the number is saved before any payment", () => {
     expect(saves().map((s) => s.phone)).toEqual(["+233241234567", "+233241234568"]);
   });
 
-  it("not for a bot that filled the hidden field", async () => {
-    call(form().find((el) => el.props.name === "website")!, "onChange", { target: { value: "x" } });
+  const trap = () => form().find((el) => el.props.tabIndex === -1)!;
+
+  it("not for a bot that went into the hidden field and typed", async () => {
+    const target = { value: "x" };
+    vi.stubGlobal("document", { getElementById: () => null, activeElement: target });
+    call(trap(), "onChange", { target });
     blur();
     await submit();
     expect(saves()).toHaveLength(0);
+    expect(bookings()).toEqual([expect.objectContaining({ website: "x" })]); // the server refuses it
+  });
+
+  it("a phone's autofill fills the hidden field too, from outside: the number is saved and the guest goes on to payment", async () => {
+    expect(trap().props.name).not.toMatch(/website|url|company|mail/i);
+    call(trap(), "onChange", { target: { value: "https://ama.example" } });
+    blur();
+    await submit();
+    expect(saves()).toEqual([expect.objectContaining({ phone: "+233241234567", website: "" })]);
+    expect(bookings()).toEqual([expect.objectContaining({ phone: "+233241234567", website: "" })]);
+    expect((window.location.assign as ReturnType<typeof vi.fn>).mock.calls).toEqual([["https://checkout.paystack.com/abc"]]);
   });
 
   it("a failed try is silent and goes again with the same id", async () => {

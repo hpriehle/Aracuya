@@ -54,9 +54,11 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on 2026-12-31 18:44 UTC:** the guest form asks for the phone number first and saves it as soon as it is complete, before payment ("Started booking" in the hub), and the email is optional for cards too. A saved number sends no Meta event, so Meta's `Lead` and `InitiateCheckout` count as before; only the Siteboard inbox gains these entries. Compare the arms over the same days, never across this moment.
 
-**Both arms changed on ____ UTC:** a tap on "Select dates" or a room option made before the page's code has arrived (slow phones) is kept and done when it arrives, and shows at once: the field says "Opening…", the tapped room is underlined (`src/lib/booking/early-taps.ts`). Before, such a tap on "Select dates" opened the calendar late without a sign, and one on a room was lost. No tracker event is added: the tap itself is counted once, as before. Compare the arms over the same days, never across this moment.
+**Both arms changed on 2027-01-02 07:02 UTC:** a tap on "Select dates" or a room option made before the page's code has arrived (slow phones) is kept and done when it arrives, and shows at once: the field says "Opening…", the tapped room is underlined (`src/lib/booking/early-taps.ts`). Before, such a tap on "Select dates" opened the calendar late without a sign, and one on a room was lost. No tracker event is added: the tap itself is counted once, as before. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on ____ UTC:** a tap on the booking card itself (the "ROOMS" label, the price line, its padding) made before the page's code has arrived is kept too: the dates field says "Opening…" at once and the calendar opens when the code arrives, as the same tap does on a ready page. Before, such a tap did nothing. No tracker event is added. Compare the arms over the same days, never across this moment.
+
+**Both arms changed on ____ UTC:** a guest whose phone or browser fills the Reserve form for them, the hidden trap field included, now gets through to payment and their number is saved (`src/lib/booking/trap.ts`). Before, "Continue to secure payment" answered "Invalid request" and the number was not saved (one ad guest on 2027-01-01 22:40 UTC). From that moment more form-fillers reach the payment page, and such a refusal reads "Something went wrong. Please try again or message us on WhatsApp." Compare the arms over the same days, never across this moment.
 
 ## The switch
 
