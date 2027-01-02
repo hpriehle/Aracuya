@@ -373,6 +373,71 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
     expect(focus).not.toHaveBeenCalled();
   });
 
+  it("the card itself tapped before the page's code, once or more: the calendar open and at the top, as by a tap on the field", () => {
+    for (const taps of [["card"], ["card", "card"], ["card", "card", "card"]]) {
+      scroll.mockReset();
+      const html = arrive(taps);
+      expect([states[TIER], states[OPEN]], JSON.stringify(taps)).toEqual([null, true]);
+      expect(html).not.toContain(LINE); // a card tap does not ask for dates, as on a ready page
+      expect(scroll).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("the card, then a control (or the other way round), before the page's code: the control's own answer, and the calendar open", () => {
+    expect(arrive(["card", "dates"]).includes(LINE)).toBe(paystack === "on");
+    expect(states[OPEN]).toBe(true);
+    for (const taps of [["card", "1"], ["1", "card"]]) {
+      scroll.mockReset();
+      arrive(taps);
+      expect([states[TIER], states[OPEN]], JSON.stringify(taps)).toEqual([startingTier(1), true]);
+      expect(scroll).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each(["card", "dates"])("%s tapped early while the weekend preset is on its way: the field waits, then the calendar opens with the weekend on the card", (tap) => {
+    // `weekend`: the preset found one; without, or when it never ends (6 s), the calendar opens as on any other page.
+    for (const end of ["weekend", "none", "never"]) {
+      start("", "");
+      presetPending = true;
+      const cleared: string[] = [];
+      (refs[1].current as { querySelectorAll: unknown }).querySelectorAll = (q: string) => (cleared.push(q), []);
+      let presetEnded = () => {};
+      let sixSeconds = () => {};
+      vi.stubGlobal("MutationObserver", class { constructor(f: () => void) { presetEnded = f; } observe() {} disconnect() {} });
+      vi.stubGlobal("setTimeout", (f: () => void, ms: number) => (ms === 6000 && (sixSeconds = f), 0));
+      vi.stubGlobal("clearTimeout", () => {});
+      vi.stubGlobal("sessionStorage", { getItem: () => null, setItem() {}, removeItem() {} });
+      vi.stubGlobal("window", { location: { search: "", pathname: "/stay/weekend" }, addEventListener: (name: string, f: () => void) => (on[name] = f), __earlyTaps: [tap] });
+      effects.find((e) => e.deps?.length === 0)!.run();
+      render();
+      expect([states[OPEN], cleared], end).toEqual([false, ["[data-tier-rooms][data-early]"]]); // the field still says "Opening…"
+      presetEnded(); // something else changed next to the card: the preset is still on its way
+      expect(states[OPEN], end).toBe(false);
+      // Taps on the field, the card and "Book on WhatsApp" while it still says "Opening…": nothing, it opens by itself.
+      for (let taps = 0; taps < 3; taps++) {
+        find((p) => "data-open-calendar" in p)!.onClick();
+        find((p) => "data-booking-card" in p)!.onClick({ target: { closest: () => null } });
+        find((p) => (p as Props).children === "Book on WhatsApp" && "onClick" in p)?.onClick();
+        render();
+        expect([states[OPEN], render().includes(LINE)], end).toEqual([false, false]);
+      }
+      tapRoom(2); // a room tap in the wait still picks the room
+      expect([states[TIER], states[OPEN]], end).toEqual([startingTier(2), false]);
+      (refs[1].current as { querySelectorAll: unknown }).querySelectorAll = (q: string) => (cleared.push(q), []); // the card shown anew
+      if (end === "weekend") on["aracuya:stay"]({ detail: { checkIn: "2027-11-12", checkOut: "2027-11-14" }, preventDefault() {} });
+      if (end === "never") sixSeconds();
+      else {
+        presetPending = false;
+        presetEnded();
+      }
+      (refs[1].current as { querySelectorAll: unknown }).querySelectorAll = () => [];
+      const html = show();
+      expect([states[CHECK_IN], states[CHECK_OUT], states[OPEN]], end).toEqual(end === "weekend" ? ["2027-11-12", "2027-11-14", true] : ["", "", true]);
+      expect(cleared, end).toContain("[data-early]");
+      expect(html.includes(LINE), end).toBe(end !== "weekend" && tap === "dates" && paystack === "on");
+    }
+  });
+
   it("no early tap, or one that is not a control: the card as it loads", () => {
     for (const taps of [undefined, [], ["reserve", "7"]]) {
       arrive(taps);
