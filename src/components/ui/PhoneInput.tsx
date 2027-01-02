@@ -71,6 +71,9 @@ export function PhoneInput({
   // Ghana by default, not guessed from the browser language: Ghanaian phones set to English (US/UK) showed +1 / +44.
   const [country, setCountry] = useState<CountryCode>(fixedCountry ?? defaultCountry);
   const [national, setNational] = useState(defaultNational);
+  // The country to go back to once the number no longer names one: the one picked from the list, else the first one.
+  // A restored number that names its country ("+44…") falls back to Ghana: its country may have come from the number alone.
+  const [picked, setPicked] = useState<CountryCode>(() => (typedCountry(defaultNational, country) ? (fixedCountry ?? "GH") : country));
 
   const options = useMemo(() => {
     const names = new Intl.DisplayNames(["en"], { type: "region" });
@@ -103,6 +106,7 @@ export function PhoneInput({
       onChange={(e) => {
         const c = e.target.value as CountryCode;
         setCountry(c);
+        setPicked(c);
         emit(c, national);
         onCountryChange?.(c);
       }}
@@ -148,8 +152,8 @@ export function PhoneInput({
         value={national}
         onChange={(e) => {
           const typed = e.target.value;
-          // A number with its own "+44" brings its country along.
-          const c = (!fixedCountry && typedCountry(typed, country)) || country;
+          // A number with its own "+44" brings its country along, and takes it away again when the code is erased.
+          const c = fixedCountry ?? typedCountry(typed, country) ?? picked;
           setNational(typed);
           if (c !== country) setCountry(c);
           emit(c, typed);

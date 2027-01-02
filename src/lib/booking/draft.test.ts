@@ -182,6 +182,50 @@ describe("the form", () => {
     expect(form.shows()).toMatchObject({ country: "GB", method: "momo", first: "card" });
   });
 
+  it.each([
+    ["erased and typed again", ["+44", "", "0241234567"]],
+    ["replaced in one step, as autofill does", ["+44 7911 123456", "0241234567"]],
+  ])("a country that came from a typed code goes when the code does (%s): a Ghana number is sent as one", async (_how, typed) => {
+    const form = open();
+    for (const value of typed) form.number(value);
+    expect(form.shows()).toMatchObject({ country: "GH", method: "momo", first: "momo" });
+    form.type("booking-name", "Ama");
+    await form.submit();
+    expect(numberSaves().at(-1)).toMatchObject({ phone: "+233 24 123 4567" });
+    expect(sent("/api/booking")[0]).toMatchObject({ phone: "+233 24 123 4567", method: "momo" });
+  });
+
+  it("a country picked from the list stays when a typed code comes and goes; a tapped method stays too", () => {
+    const form = open();
+    form.country("US");
+    form.number("+44 7911 123456");
+    expect(form.shows().country).toBe("GB");
+    form.number("415 555 2671");
+    expect(form.shows()).toMatchObject({ country: "US", method: "card" });
+    const tapped = open();
+    tapped.country("GH");
+    tapped.tap("card");
+    tapped.number("+44");
+    tapped.number("024 123 4567");
+    expect(tapped.shows()).toMatchObject({ country: "GH", method: "card" });
+  });
+
+  it("+447911… typed key by key switches and stays switched, also when the details come back", () => {
+    const form = open();
+    const shown: string[] = [];
+    for (let i = 1; i <= "+447911123456".length; i++) {
+      form.number("+447911123456".slice(0, i));
+      shown.push(form.shows().country as string);
+    }
+    expect(shown).toEqual(["GH", "GH", ...Array(11).fill("GB")]);
+    const again = open();
+    expect(again.shows()).toMatchObject({ country: "GB", number: "+447911123456", method: "card" });
+    again.number("+447911123457"); // edited: still its own country
+    expect(again.shows().country).toBe("GB");
+    again.number("024 123 4567"); // the code erased after coming back
+    expect(again.shows()).toMatchObject({ country: "GH", method: "momo" });
+  });
+
   it("guests above the room's maximum is cut to it", () => {
     open(3).guests(6);
     expect(open(1).shows().guests).toBe(2);
