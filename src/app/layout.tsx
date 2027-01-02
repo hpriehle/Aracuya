@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { preconnect, preload } from "react-dom";
+import { preconnect } from "react-dom";
 import localFont from "next/font/local";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { Header } from "@/components/layout/Header";
@@ -8,7 +8,7 @@ import { Footer } from "@/components/layout/Footer";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import { WHATSAPP_NUMBER } from "@/data/rooms";
 import { MetaPageView, MetaWhatsAppContact } from "@/lib/meta/pixel";
-import { termScript } from "@/lib/ab/price";
+import { trackerScript } from "@/lib/tracker";
 import "./fonts/fallback.css";
 import "./globals.css";
 
@@ -115,10 +115,7 @@ export default function RootLayout({
 
   const pixelId = process.env.META_PIXEL_ID;
 
-  // The tracker is 3 kB: always fetched with the CSS. A fresh browser does that anyway; one that
-  // has been used fetched it after the page's JS, 2 s later on a slow phone.
   // For Meta only the connections open early, its script waits.
-  preload("/rr.js", { as: "script" });
   if (pixelId) {
     preconnect("https://connect.facebook.net");
     preconnect("https://www.facebook.com");
@@ -167,12 +164,9 @@ export default function RootLayout({
             <Footer />
           </SmoothScroll>
         </CurrencyProvider>
-        {/* Price test: an old .pNNN in the address is corrected before the tracker reads it (docs/price-test.md). */}
-        <script dangerouslySetInnerHTML={{ __html: termScript() }} />
-        {/* Siteboard tracker. Keep it a plain tag (not next/script) and keep
-            public/rr.js byte-identical to the engine's ops/tracker/rr.min.js:
-            the engine's checks match this exact tag and compare the file's sha. */}
-        <script src="/rr.js" defer></script>
+        {/* Price test, then the Siteboard tracker, in one tag (src/lib/tracker.ts). Keep it here, after the
+            page, and keep public/rr.js byte-identical to the engine's ops/tracker/rr.min.js: the engine compares its sha. */}
+        <script dangerouslySetInnerHTML={{ __html: trackerScript() }} />
       </body>
     </html>
   );
