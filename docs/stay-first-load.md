@@ -85,11 +85,22 @@ site carries 2.8 kB more.
 
 ### The home page: one number is worse, and accepted
 
-<!-- HOME -->
-With 11 runs a cell the home page's headline lands 160 ms later at 4x (4.50 → 4.66 s, runs 4420-4632 against 4624-4768 ms) and 136 ms later at 6x (4.75 → 4.88 s), while its first paint goes from 1.85 s to 0.87 s.
-<!-- /HOME -->
-The page is laid out 0.9 s sooner, so the photos below the fold start 0.9 s sooner and share the line with
-the JS that reveals the headline. The desk accepted this on 2027-01-01 against first text 1 s sooner.
+The home page's headline (its largest paint; the page's JS fades it in) lands **0.1-0.4 s later**, against
+a first paint about 1 s sooner. The page is laid out 0.9 s sooner, so the photos below the fold start 0.9 s
+sooner and share the line with the JS that reveals the headline. The size was never measured on a quiet box:
+
+| where, slow 4G, medians | box | 4x CPU | 6x CPU |
+|---|---|---|---|
+| local builds over HTTP/2, 11 runs a cell (2027-01-01) | quiet | 4.50 → 4.66 s (+0.16) | 4.75 → 4.88 s (+0.14) |
+| live against the PR preview on Netlify, 11 runs a cell (2027-01-02) | load 9-14 | 5.18 → 5.25 s (+0.08), runs 4.84-6.16 against 4.38-6.55 | 6.83 → 6.26 s, runs 4.82-11.0 against 3.17-7.86: not usable |
+| the same by the independent checker, 7 and 9 runs (2027-01-02) | load 6-11 | 4.68 → 5.12 s (+0.44) and 4.95 → 5.29 s (+0.34) | - |
+
+In the Netlify runs the first paint went from 2.38 s to 1.46 s (4x) and the pageview from 2.62 s to 1.42 s.
+A run that waits for a quiet box did not finish one cell in 40 minutes. Nothing short of opening the home
+Hero or giving up the inlined stylesheet cuts it.
+
+**Desk decisions:** 2027-01-01, accepted at +0.15 s. 2027-01-02, accepted as 0.1-0.4 s later, not measured on
+a quiet box, against first paint about 1 s sooner; a check should not fail the PR on this number again.
 
 ## What still holds the top photo, and why it stays
 
