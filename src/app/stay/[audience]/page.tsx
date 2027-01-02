@@ -10,6 +10,7 @@ import { BookingWidget } from "@/components/ui/BookingWidget";
 import { RoomPhotoRow } from "@/components/sections/rooms/RoomPhotoRow";
 import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "@/app/reserve/prepaint";
 import { rooms } from "@/data/rooms";
+import { earlyTapScript, earlyTapStyle } from "@/lib/booking/early-taps";
 import { TiersProvider } from "@/components/price/tiers";
 import { visitorArm, visitorPriceTag } from "@/components/price/VisitorPrices";
 import { priceTag, tiersFor } from "@/lib/ab/price";
@@ -184,12 +185,12 @@ export default async function StayPage({ params }: Props) {
           not a page away (docs/stay-page-taps.md). */}
       <script
         dangerouslySetInnerHTML={{
-          __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
+          __html: earlyTapScript,
         }}
       />
       <section id="book" className="flex scroll-mt-[148px] justify-center px-5 pt-2 pb-14 md:pt-10 md:pb-20">
         <div className="w-full max-w-md">
-          <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
+          <style dangerouslySetInnerHTML={{ __html: pendingStyle + earlyTapStyle }} />
           <noscript>
             <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
           </noscript>
