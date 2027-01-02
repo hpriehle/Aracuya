@@ -20,13 +20,19 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **The page arm changed on 2026-12-29 at 06:15:30 UTC (PR #49 went live):** the booking card is on the audience page itself (docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
 
+**The page arm of the groups split changed on ____ UTC:** with Entire House chosen, the booking card says under the price what that is for each of 6 guests ("about GH₵334 each for 6 guests"). Compare the arms over the same days, never across this moment.
+
 **Both arms changed on 2026-12-29 14:55:12 UTC:** "Book on WhatsApp" without both dates picked no longer opens WhatsApp; it opens the calendar and asks for the dates first. It is a WhatsApp link again once both dates are picked, or when the calendar cannot load. A tap that only opens the calendar is not a WhatsApp tap: the tracker stores no `outbound_click` for it and Meta gets no `Contact`. So `whatsapp_taps` can drop in both arms from that moment without fewer bookings behind it: compare the arms over the same days, never across this moment.
 
 **The page arm changed on 2027-01-01 00:36 UTC:** on phones the photo runs up behind a see-through header and is shorter, so "Select dates" starts at 478 px, as high as on the control arm (before, 88 to 126 px lower; docs/stay-page-taps.md). Read the page arm's numbers from that moment, and compare them with the control arm over the same days.
 
 **Both arms changed on 2026-12-30 about 04:20 UTC:** with only the arrival day picked, "Book on WhatsApp" names that day and asks for the leaving day, and the calendar asks for it right after the arrival tap. Compare the arms over the same days, never across this moment.
 
+**Both arms changed on ____ UTC:** without dates picked, a tap on a room option ("1 Room", "2 Rooms", "Entire House") also opens the calendar, without scrolling to it. From that moment taps on "Select dates" undercount opened calendars: compare taps on a day and on "Reserve" instead. Compare the arms over the same days, never across this moment.
+
 **Both arms changed on 2026-12-31 21:26 UTC:** the WhatsApp number is written out under the help line, with a Copy button. A guest who copies it and writes from there is no WhatsApp tap, so `whatsapp_taps` can drop without fewer questions behind it. Compare the arms over the same days, never across this moment.
+
+**Both arms changed on ____ UTC:** a row of the villa's room photos sits under the booking card (and on `/reserve`); a tap opens them full screen without leaving the page. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on 2026-12-30 14:40 UTC:** tapping the yellow "Pick your dates first" line no longer closes the calendar. Compare the arms over the same days, never across this moment.
 

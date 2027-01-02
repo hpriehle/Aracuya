@@ -37,10 +37,11 @@ vi.mock("react", async (original) => {
 let rendering = false;
 let tree: ReactNode;
 let fromUrl = true;
+let perPerson = false;
 const Card = () => {
   next = 2;
   effects = [];
-  return (tree = BookingWidget({ fromUrl }));
+  return (tree = BookingWidget({ fromUrl, perPerson }));
 };
 const [TIER, CHECK_IN, CHECK_OUT, OPEN] = [3, 4, 5, 6];
 let commits: string[] = []; // every render of the page being visited, in order
@@ -79,6 +80,7 @@ beforeEach(() => {
   on = {};
   asked = [];
   fromUrl = true;
+  perPerson = false;
   scrolled.mockReset();
   vi.stubGlobal("document", { cookie: "" });
   vi.stubGlobal("sessionStorage", {
@@ -457,5 +459,78 @@ describe("the first render and the restore", () => {
     expect(scrolled).not.toHaveBeenCalled();
     expect(store.get(KEY)).toBe(kept);
     expect(states[TIER]).toBe(1);
+  });
+});
+
+describe("a room tap and a kept stay", () => {
+  it("nothing kept: the tap opens the calendar; a kept or linked room alone opens none until a tap", async () => {
+    await visit();
+    tapRoom(1);
+    expect(states[OPEN]).toBe(true);
+    await visit(); // the 1 Room just tapped, kept
+    expect(shown(render()).room).toBe("1 Room");
+    expect(states[OPEN]).toBe(false);
+    store.clear();
+    await visit("?rooms=2");
+    expect(states[OPEN]).toBe(false);
+    tapRoom(1);
+    expect(states[OPEN]).toBe(true);
+  });
+
+  it.each([["kept", "", { rooms: 2, ...WEEKEND }], ["in the address", "?checkin=2031-03-07&checkout=2031-03-09&rooms=2", {}]])(
+    "dates %s: a tap changes the price and the total, keeps the dates and opens no calendar",
+    async (_, search, before) => {
+      store.set(KEY, JSON.stringify(before));
+      expect(shown(await visit(search))).toMatchObject({ room: "2 Rooms", dates: "Mar 7 — Mar 9", total: "GH₵2,700" });
+      tapRoom(1);
+      expect(shown(render())).toEqual({ room: "1 Room", dates: "Mar 7 — Mar 9", total: "GH₵1,400", reserve: "yes" });
+      expect(render()).toContain("GH₵700");
+      expect(states[OPEN]).toBe(false);
+      expect(JSON.parse(store.get(KEY)!)).toEqual({ rooms: 1, ...WEEKEND });
+      expect(shown(await visit())).toMatchObject({ room: "1 Room", dates: "Mar 7 — Mar 9", total: "GH₵1,400" });
+    }
+  );
+
+  it("a tap while the kept dates are still being checked opens no calendar, and the dates come under the tapped room", async () => {
+    const answers: (() => void)[] = [];
+    const answer = fetch;
+    vi.stubGlobal("fetch", (url: string) => new Promise((done) => answers.push(() => done(answer(url)))));
+    store.set(KEY, JSON.stringify({ rooms: 2, ...WEEKEND }));
+    states = ["GHS", 11.6];
+    vi.stubGlobal("window", { location: { search: "", pathname: "/reserve" }, addEventListener() {}, removeEventListener() {} });
+    render();
+    effects.find((e) => e.deps?.length === 0)!.run();
+    render();
+    tapRoom(3);
+    expect(states[OPEN]).toBe(false);
+    answers.forEach((a) => a());
+    await settle();
+    expect(shown(render())).toEqual({ room: "Entire House", dates: "Mar 7 — Mar 9", total: "GH₵4,000", reserve: "yes" });
+    expect(states[OPEN]).toBe(false);
+  });
+});
+
+describe("the price per person on the groups card, with a kept stay", () => {
+  const each = (html: string) => /<p data-tier-price="each"[^>]*>([^<]*)<\/p>/.exec(html)?.[1];
+  beforeEach(() => void (perPerson = true));
+
+  it("the kept Entire House: the line is the total's own price a night, split by 6", async () => {
+    store.set(KEY, JSON.stringify({ rooms: 3, ...WEEKEND }));
+    const html = await visit("", "/stay/groups");
+    expect(shown(html)).toMatchObject({ room: "Entire House", total: "GH₵4,000" }); // 2 nights of GH₵2,000
+    expect(each(html)).toBe("about GH₵334 each for 6 guests"); // 2,000 / 6, rounded up
+  });
+
+  it("kept fewer rooms: no line beside their total; a tap on the Entire House brings line and total together", async () => {
+    store.set(KEY, JSON.stringify({ rooms: 2, ...WEEKEND }));
+    const html = await visit("", "/stay/groups");
+    expect(shown(html)).toMatchObject({ room: "2 Rooms", total: "GH₵2,700" });
+    expect(each(html)).toBe("\u00a0");
+    tapRoom(3);
+    expect(shown(render()).total).toBe("GH₵4,000");
+    expect(each(render())).toBe("about GH₵334 each for 6 guests");
+    tapRoom(1);
+    expect(shown(render()).total).toBe("GH₵1,400");
+    expect(each(render())).toBe("\u00a0");
   });
 });
