@@ -244,7 +244,7 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
   /** Shows the card anew and, like React, runs the open calendar's effects when what they depend on changed. */
   function show() {
     const html = render();
-    const element = { getBoundingClientRect: () => ({ top: 0 }), style: {}, scrollIntoView: scroll, contains: () => false, querySelector: () => null, focus, parentElement: { querySelector: () => (presetPending ? {} : null) } };
+    const element = { getBoundingClientRect: () => ({ top: 0 }), style: {}, scrollIntoView: scroll, contains: () => false, querySelector: () => null, querySelectorAll: () => [], focus, parentElement: { querySelector: () => (presetPending ? {} : null) } };
     for (const ref of refs.slice(0, 3)) ref.current = element;
     const now = [states[OPEN], states[8]];
     if (now.some((v, i) => v !== shown[i])) for (const e of effects) if (e.deps?.[0] === true && e.deps.length !== 4) e.run();

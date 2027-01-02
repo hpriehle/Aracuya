@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rooms } from "@/data/rooms";
 import { readSentRequest, saveSentRequest } from "@/lib/booking/whatsapp";
-import { startingTier } from "./BookingWidget";
+import { roomTapScroll, sleepsLine, startingTier } from "./BookingWidget";
 
 const label = (initialRooms?: number) => rooms[0].pricingTiers[startingTier(initialRooms)].label;
 
@@ -22,5 +22,27 @@ describe("startingTier (/reserve?rooms=N)", () => {
   });
   it("opens on the Entire House without ?rooms= or with a bad one", () => {
     for (const bad of [undefined, NaN, 0, 4, 1.5, -1]) expect(label(bad)).toBe("Entire House");
+  });
+});
+
+describe("sleepsLine (under the price)", () => {
+  it("says what each option is", () => {
+    expect(rooms[0].pricingTiers.map((t) => [t.label, sleepsLine(t.rooms)])).toEqual([
+      ["Entire House", "Sleeps 6 · all 3 bedrooms, the villa to yourselves"],
+      ["2 Rooms", "Sleeps 4 · 2 bedrooms"],
+      ["1 Room", "Sleeps 2 · 1 bedroom"],
+    ]);
+  });
+});
+
+describe("roomTapScroll (a room tap opened the calendar)", () => {
+  it("stays when the second week of days is on screen", () => {
+    expect(roomTapScroll(500, 800)).toBe(0);
+    expect(roomTapScroll(640, 640)).toBe(0);
+  });
+  it("moves just far enough to show it, in whole pixels", () => {
+    expect(roomTapScroll(700, 640)).toBe(60);
+    expect(roomTapScroll(700.4, 560)).toBe(141);
+    expect(roomTapScroll(641, 640)).toBe(1);
   });
 });

@@ -25,7 +25,7 @@ describe("the price per person on the card", () => {
   it("is right under the Entire House price on /stay/groups, the same amount as the section below", async () => {
     const html = await page("groups");
     expect(each(html)).toBe(LINE);
-    expect(html).toMatch(/GH₵2000<\/span><span[^>]*>\/ night<\/span><\/p><p data-tier-price="each"/);
+    expect(html).toMatch(/GH₵2000<\/span><span[^>]*>\/ night<\/span><\/p><p [^>]*>(<span data-tier-sleeps[^>]*>[^<]*<\/span>){3}<\/p><p data-tier-price="each"/);
     expect(html).toContain("With 6 of you, that is about GH₵334 each a night.");
   });
   it.each(["couples", "weekend"])("is not on /stay/%s", async (audience) => {
