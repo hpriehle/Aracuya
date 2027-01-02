@@ -148,6 +148,40 @@ describe("the form", () => {
     expect(again.shows().method).toBe("card");
   });
 
+  it.each(["+44 7911 123456", "0044 7911 123456"])("a number with its own code (%s) sets the country, the payment method and what is sent", async (typed) => {
+    const form = open();
+    form.number(typed);
+    expect(form.shows()).toMatchObject({ country: "GB", number: typed, method: "card", first: "card" });
+    form.type("booking-name", "Ama");
+    await form.submit();
+    expect(sent("/api/booking")[0]).toMatchObject({ phone: "+44 7911 123456", method: "card" });
+    expect(open().shows()).toMatchObject({ country: "GB", number: typed, method: "card" }); // and it is kept
+  });
+
+  it.each(["+233 24 123 4567", "233 24 123 4567", "024 123 4567"])("a Ghana number (%s) stays Ghana and is sent whole", async (typed) => {
+    const form = open();
+    form.number(typed);
+    expect(form.shows()).toMatchObject({ country: "GH", method: "momo", first: "momo" });
+    form.type("booking-name", "Ama");
+    await form.submit();
+    expect(sent("/api/booking")[0]).toMatchObject({ phone: "+233 24 123 4567", method: "momo" });
+  });
+
+  it("back to Ghana, by the list or by the number, puts Mobile Money back; a tapped method stays", () => {
+    const form = open();
+    form.country("AM");
+    expect(form.shows()).toMatchObject({ country: "AM", method: "card", first: "card" });
+    form.country("GH");
+    expect(form.shows()).toMatchObject({ country: "GH", method: "momo", first: "momo" });
+    form.number("+374 91 234567");
+    expect(form.shows()).toMatchObject({ country: "AM", method: "card" });
+    form.number("+233 24 123 4567");
+    expect(form.shows()).toMatchObject({ country: "GH", method: "momo" });
+    form.tap("momo");
+    form.number("+44 7911 123456");
+    expect(form.shows()).toMatchObject({ country: "GB", method: "momo", first: "card" });
+  });
+
   it("guests above the room's maximum is cut to it", () => {
     open(3).guests(6);
     expect(open(1).shows().guests).toBe(2);

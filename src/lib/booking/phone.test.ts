@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { internationalPhone, isCompletePhone, phoneError } from "./phone";
+import { internationalPhone, isCompletePhone, phoneError, typedCountry } from "./phone";
 
 const LIKE = "Ghana numbers have 10, like 024 123 4567.";
 
@@ -65,4 +65,23 @@ describe("a number of another country", () => {
 
 it.each(["", "0244123456", "00233244123456", "+999 123", "call me"])("without a country the code must be there (%s)", (phone) => {
   expect(phoneError(phone)).toBe("Please enter a valid phone number, with the right country code");
+});
+
+describe("the country a number names itself", () => {
+  it.each([
+    ["GH", "+44 7911 123456", "GB"], ["GH", "+44", "GB"], ["GH", "0044 7911 123456", "GB"], ["GH", "+1 415 555 2671", "US"], ["GH", "+234 80", "NG"],
+    ["AM", "+233 24 123 4567", "GH"], ["AM", "00233 24 123 4567", "GH"], ["AM", "233 24 123 4567", "GH"], ["GH", "+7 9", "RU"],
+    ["CA", "+1 416 555 0123", "CA"], // Canada was picked and shares +1: it stays
+  ] as const)("%s, %s typed: %s", (picked, typed, country) => {
+    expect(typedCountry(typed, picked)).toBe(country);
+    if (typed.length > 8) expect(isCompletePhone(internationalPhone(country, typed))).toBe(true);
+  });
+
+  it.each([
+    ["GH", "024 123 4567"], ["GH", "24 123 4567"], ["GH", "0024 123 4567"], ["GH", "+"], ["GH", "+4"], ["GH", "0044 79"], ["GH", ""],
+    ["US", "233 241 2345"], // a US number that starts with 233
+    ["GB", "020 7946 0018"],
+  ] as const)("%s, %s typed: none, the country stays", (picked, typed) => {
+    expect(typedCountry(typed, picked)).toBeUndefined();
+  });
 });
