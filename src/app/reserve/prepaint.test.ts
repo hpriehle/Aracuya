@@ -24,6 +24,8 @@ function run(search: string, cookie = "", prices = today, priceTag = "") {
   };
   const links = [link(), link()];
   const price = { textContent: prices[1] };
+  const sleeps: Record<string, Set<string>> = { 1: new Set(), 2: new Set(["invisible"]), 3: new Set(["invisible"]) };
+  const line = (k: string) => ({ classList: { add: (c: string) => sleeps[k].add(c), remove: (c: string) => sleeps[k].delete(c) } });
   const notice = { hidden: true };
   const document = {
     cookie,
@@ -33,6 +35,9 @@ function run(search: string, cookie = "", prices = today, priceTag = "") {
       if (sel === "[data-tier-selected]") return tabs[1];
       if (sel === "[data-tier-price]") return price;
       if (sel === "[data-payment-notice]") return notice;
+      if (sel === "[data-tier-sleeps]:not(.invisible)") return line(Object.keys(sleeps).find((k) => !sleeps[k].size)!);
+      const l = /^\[data-tier-sleeps="(\d)"\]$/.exec(sel);
+      if (l) return line(l[1]);
       const m = /^\[data-tier-rooms="(.*)"\]$/.exec(sel);
       if (!m || /["\\]/.test(m[1])) throw new Error("bad selector");
       return tabs[m[1]] ?? null;
@@ -43,17 +48,18 @@ function run(search: string, cookie = "", prices = today, priceTag = "") {
   new Function("document", "location", afterCard(prices, priceTag))(document, { search });
   const on = Object.keys(tabs).filter((k) => tabs[k].className === "on").join();
   const hrefs = [...new Set(links.map((l) => l.getAttribute()))];
-  return { on, price: price.textContent, href: hrefs.length === 1 ? hrefs[0] : hrefs, notice: !notice.hidden, hiddenMeanwhile, stillHidden: pending.size > 0 };
+  const sleepsOn = Object.keys(sleeps).filter((k) => !sleeps[k].size).join();
+  return { on, sleepsOn, price: price.textContent, href: hrefs.length === 1 ? hrefs[0] : hrefs, notice: !notice.hidden, hiddenMeanwhile, stillHidden: pending.size > 0 };
 }
 
 describe("/reserve before the first paint", () => {
   it("shows the option and price named in ?rooms=", () => {
-    expect(run("?rooms=2")).toEqual({ on: "2", price: "GH₵1,350", href: wa("2 Rooms", "GH₵1,350"), notice: false, hiddenMeanwhile: true, stillHidden: false });
-    expect(run("?utm_source=meta&rooms=3")).toMatchObject({ on: "3", price: "GH₵2,000", href: wa("Entire House", "GH₵2,000"), stillHidden: false });
+    expect(run("?rooms=2")).toEqual({ on: "2", sleepsOn: "2", price: "GH₵1,350", href: wa("2 Rooms", "GH₵1,350"), notice: false, hiddenMeanwhile: true, stillHidden: false });
+    expect(run("?utm_source=meta&rooms=3")).toMatchObject({ on: "3", sleepsOn: "3", price: "GH₵2,000", href: wa("Entire House", "GH₵2,000"), stillHidden: false });
   });
   it("leaves the cheapest option for no, the same or a bad ?rooms=, and never stays hidden", () => {
     for (const s of ["", "?rooms=1", "?rooms=9", "?rooms=", '?rooms=2"]', "?rooms=constructor", "?rooms=__proto__"])
-      expect(run(s)).toMatchObject({ on: "1", price: "GH₵700", href: wa("1 Room", "GH₵700"), stillHidden: false });
+      expect(run(s)).toMatchObject({ on: "1", sleepsOn: "1", price: "GH₵700", href: wa("1 Room", "GH₵700"), stillHidden: false });
   });
   it("adds an ad guest's Ref line, as whatsappAdRef reads the cookie", () => {
     const cookie = `aracuya_ref=abc; aracuya_utm=${encodeURIComponent("utm_source=meta&utm_campaign=Couples+Jan&fbclid=x")}`;

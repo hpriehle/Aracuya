@@ -39,6 +39,18 @@ const sleeps = property.occupancy * property.totalRooms;
 // The page opens on the Entire House (Harrison, 2026-12-30). A link with ?rooms= and the ad pages that sell one room pick their own.
 const defaultTier = property.pricingTiers.findIndex((t) => t.rooms === property.totalRooms);
 
+/** What an option is, under its price: "Sleeps 4 · 2 bedrooms". */
+export function sleepsLine(rooms: number): string {
+  const bedrooms = rooms === property.totalRooms ? `all ${rooms} bedrooms, the villa to yourselves` : `${rooms} bedroom${rooms === 1 ? "" : "s"}`;
+  return `Sleeps ${rooms * property.occupancy} · ${bedrooms}`;
+}
+
+/** After a room tap opened the calendar: how far the page moves (px) so its first two weeks of days are on screen,
+ *  and not a pixel more: on a short screen the room options are then just under the header. 0: they are on screen. */
+export function roomTapScroll(twoWeeksBottom: number, screenHeight: number): number {
+  return Math.max(0, Math.ceil(twoWeeksBottom - screenHeight));
+}
+
 export function startingTier(initialRooms?: number): number {
   const i = property.pricingTiers.findIndex((t) => t.rooms === initialRooms);
   return i === -1 ? defaultTier : i;
@@ -317,10 +329,17 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
   useEffect(() => {
     if (!calendarOpen) return;
     openedBefore.current = true;
-    // After a room tap nothing moves: the guest may be comparing the prices.
+    // After a room tap the page moves only when the calendar opened below the screen (small phones, where the tap
+    // looked dead), and no further than its second week: the options and the price stay up for comparing.
     const byRoom = openedByRoom.current;
     openedByRoom.current = false;
-    if (byRoom) return;
+    if (byRoom) {
+      // The 14th cell of the day grid ends its second week (Calendar.tsx: only day cells are aspect-square).
+      const cell = calendarRef.current?.querySelectorAll(".aspect-square")[13];
+      const top = cell ? roomTapScroll(cell.getBoundingClientRect().bottom, window.innerHeight) : 0;
+      if (top) window.scrollBy({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      return;
+    }
     // Keyboard and screen reader users land on the line that says why, right before the calendar.
     if (asked) askRef.current?.focus({ preventScroll: true });
     showCalendar();
@@ -529,6 +548,19 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
           >
             / night
           </span>
+        </p>
+        {/* Every option's line in one cell: the tallest sets the height, so nothing below moves with the option. */}
+        <p className={cn("mt-1 grid font-body text-xs", isDark ? "text-cream/60" : "text-gray")}>
+          {tiers.map((t, i) => (
+            <span
+              key={t.rooms}
+              data-tier-sleeps={t.rooms} // prepaint.ts shows the one for the room in the address
+              suppressHydrationWarning
+              className={cn("col-start-1 row-start-1", selectedTier !== i && "invisible")}
+            >
+              {sleepsLine(t.rooms)}
+            </span>
+          ))}
         </p>
         {perPerson && (
           <p

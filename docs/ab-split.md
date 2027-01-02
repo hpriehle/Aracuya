@@ -30,6 +30,8 @@ A visitor who lands on `/stay/couples`, `/stay/groups` or `/stay/weekend` is put
 
 **Both arms changed on ____ UTC:** without dates picked, a tap on a room option ("1 Room", "2 Rooms", "Entire House") also opens the calendar, without scrolling to it. From that moment taps on "Select dates" undercount opened calendars: compare taps on a day and on "Reserve" instead. Compare the arms over the same days, never across this moment.
 
+**Both arms changed on ____ UTC:** under the price the booking card says what the chosen option is ("Sleeps 2 · 1 bedroom", "Sleeps 4 · 2 bedrooms", "Sleeps 6 · all 3 bedrooms, the villa to yourselves"), and when a room tap opens the calendar below the screen the page scrolls until its first two weeks show. Compare the arms over the same days, never across this moment.
+
 **Both arms changed on 2026-12-31 21:26 UTC:** the WhatsApp number is written out under the help line, with a Copy button. A guest who copies it and writes from there is no WhatsApp tap, so `whatsapp_taps` can drop without fewer questions behind it. Compare the arms over the same days, never across this moment.
 
 **Both arms changed on ____ UTC:** a row of the villa's room photos sits under the booking card (and on `/reserve`); a tap opens them full screen without leaving the page. Compare the arms over the same days, never across this moment.
