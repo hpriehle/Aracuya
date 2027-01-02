@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { STAY_EVENT, dayMonth, eachNight, isDateStr, rangeFits } from "@/lib/booking/availability";
 import { type SentRequest, readSentRequest, refWithPrice, sameAsk, saveSentRequest, whatsappAdRef, whatsappAskUrl } from "@/lib/booking/whatsapp";
 import { setCardWhatsApp } from "@/lib/booking/dates-first";
+import { replayEarlyTaps } from "@/lib/booking/early-taps";
 import { keepStay, pageWroteRooms, readStay } from "@/lib/booking/stay";
 import { WHATSAPP_NUMBER, rooms } from "@/data/rooms";
 import { useCurrency } from "@/context/CurrencyContext";
@@ -135,13 +136,14 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
     setCalendarOpen(true);
     setAsked((n) => n + 1);
   }, []);
+  // WeekendPreset keeps a <style> after the card until it has filled in the weekend, and leaves an open calendar alone.
+  const presetPending = () => !!cardRef.current?.parentElement?.querySelector(":scope > div ~ style");
   // A room tap leads on to the dates, once: closed without dates after that, the guest closed it.
   function pickRoom(i: number) {
     setSelectedTier(i);
     // `kept`: dates from another page are still being checked, and go on the card without a calendar.
     if (calendarOpen || openedBefore.current || !noDates || kept || calendarFailed || sent) return;
-    // WeekendPreset keeps a <style> after the card until it has filled in the weekend, and leaves an open calendar alone.
-    if (cardRef.current?.parentElement?.querySelector(":scope > div ~ style")) return;
+    if (presetPending()) return;
     openedByRoom.current = true;
     setCalendarOpen(true);
   }
@@ -237,13 +239,21 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
       setSent(stored);
     } else if (take(urlIn, urlOut)) saveSentRequest(null);
     else setSent(stored);
-    // A tap on "Select dates" before this code arrived (slow phones; see the script on /reserve) still opens it.
-    const early = window as { __openCalendar?: boolean };
-    if (early.__openCalendar) {
+    // Taps made before this code arrived (slow phones; early-taps.ts) count now, as the same taps would.
+    const early = replayEarlyTaps((window as { __earlyTaps?: unknown }).__earlyTaps, property.pricingTiers.map((t) => t.rooms));
+    Reflect.deleteProperty(window, "__earlyTaps"); // the inline script stops listening
+    cardRef.current?.querySelectorAll("[data-early]").forEach((el) => el.removeAttribute("data-early"));
+    // Set last, so the tapped room wins over a kept one; it goes on the card the way a kept room does.
+    if (early.rooms) setKeptTier(startingTier(early.rooms));
+    if (early.dates) {
       setCalendarOpen(true);
       if (paystackOn()) setAsked(1);
     }
-    delete early.__openCalendar;
+    // As in pickRoom: a room tap opens the calendar unless a stay is on the card or on its way to it.
+    else if (early.rooms && !stored && !(before.checkIn && before.checkOut) && !(isDateStr(urlIn) && isDateStr(urlOut)) && !presetPending()) {
+      openedByRoom.current = true;
+      setCalendarOpen(true);
+    }
     function onStay(e: Event) {
       const { checkIn, checkOut } = (e as CustomEvent).detail ?? {};
       if (!take(checkIn, checkOut, tapped)) return;
@@ -596,6 +606,7 @@ export function BookingWidget({ variant = "light", fromUrl = false, initialMonth
         <button
           type="button"
           data-open-calendar
+          suppressHydrationWarning // early-taps.ts marks a tap made before React
           aria-expanded={calendarOpen}
           // Without both dates it only ever opens: on a slow phone guests tap again before they see the calendar.
           onClick={() => {

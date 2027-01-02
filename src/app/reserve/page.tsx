@@ -5,6 +5,7 @@ import { afterCard, beforeCard, noScriptStyle, pendingStyle } from "./prepaint";
 import { BookingWidget } from "@/components/ui/BookingWidget";
 import { RoomPhotoRow } from "@/components/sections/rooms/RoomPhotoRow";
 import { rooms } from "@/data/rooms";
+import { earlyTapScript, earlyTapStyle } from "@/lib/booking/early-taps";
 import { TiersProvider } from "@/components/price/tiers";
 import { visitorArm, visitorPriceTag } from "@/components/price/VisitorPrices";
 import { priceTag, tiersFor } from "@/lib/ab/price";
@@ -84,12 +85,12 @@ export default async function ReservePage() {
       {/* On a slow phone the button is on screen seconds before its code: remember a tap made in that gap. */}
       <script
         dangerouslySetInnerHTML={{
-          __html: `addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-open-calendar]'))window.__openCalendar=1},!0)`,
+          __html: earlyTapScript,
         }}
       />
       <div className="relative flex justify-center px-5 pb-24 lg:px-10 lg:pt-40">
         <div className="w-full max-w-md">
-          <style dangerouslySetInnerHTML={{ __html: pendingStyle }} />
+          <style dangerouslySetInnerHTML={{ __html: pendingStyle + earlyTapStyle }} />
           <noscript>
             <style dangerouslySetInnerHTML={{ __html: noScriptStyle }} />
           </noscript>

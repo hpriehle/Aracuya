@@ -203,10 +203,13 @@ describe.each(["on", ""])("tapping Select dates again (Paystack %j)", (paystack)
   it("a tap before the page's code arrived opens it, and the next taps keep it open", () => {
     open("", "");
     vi.stubGlobal("sessionStorage", { getItem: () => null, setItem() {}, removeItem() {} });
-    vi.stubGlobal("window", { location: { search: "", pathname: "/reserve" }, addEventListener() {}, __openCalendar: 1 });
+    // Two early taps: open, not open then closed.
+    const window = { location: { search: "", pathname: "/reserve" }, addEventListener() {}, __earlyTaps: ["dates", "dates"] as unknown };
+    vi.stubGlobal("window", window);
     effects.find((e) => e.deps?.length === 0)!.run();
-    render();
+    expect(render().includes("Pick your dates first.")).toBe(paystack === "on"); // as a tap on the field says it
     expect(states[OPEN]).toBe(true);
+    expect("__earlyTaps" in window).toBe(false);
     expect(tapDates(2)).toEqual([true, true]);
   });
 
@@ -323,6 +326,59 @@ describe.each(["on", ""])("a room tap (Paystack %j)", (paystack) => {
     on["aracuya:stay"]({ detail: { checkIn: "2027-11-12", checkOut: "2027-11-14" }, preventDefault() {} });
     show();
     expect([states[TIER], states[CHECK_IN], states[CHECK_OUT], states[OPEN]]).toEqual([startingTier(2), "2027-11-12", "2027-11-14", false]);
+  });
+
+  /** The page's code arrives after these taps (early-taps.ts); `marked`: the controls the inline script marked as tapped. */
+  function arrive(taps: unknown, { search = "", kept = "" } = {}) {
+    start("", "");
+    const marked = [{ removeAttribute: vi.fn() }];
+    (refs[1].current as { querySelectorAll: unknown }).querySelectorAll = () => marked;
+    vi.stubGlobal("sessionStorage", { getItem: (k: string) => (k === "aracuya_stay" ? kept || null : null), setItem() {}, removeItem() {} });
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    vi.stubGlobal("window", { location: { search, pathname: "/stay/groups" }, addEventListener() {}, __earlyTaps: taps });
+    for (const e of effects.filter((e) => e.deps?.length === 0)) e.run();
+    render(); // the tapped room goes on the card one render later, as a kept room does
+    for (const e of effects.filter((e) => e.deps?.length === 1 && typeof e.deps[0] === "number")) e.run();
+    expect(marked[0].removeAttribute).toHaveBeenCalledWith("data-early");
+    return show();
+  }
+
+  it("a room tapped before the page's code: chosen and the calendar open, as by the same tap later", () => {
+    const html = arrive(["2", "1"]);
+    expect([states[TIER], states[OPEN]]).toEqual([startingTier(1), true]);
+    expect(html).not.toContain(LINE);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("a room, then Select dates, before the page's code: both, and the calendar comes to the top as for the field", () => {
+    const html = arrive(["2", "dates", "dates"]);
+    expect([states[TIER], states[OPEN]]).toEqual([startingTier(2), true]);
+    expect(html.includes(LINE)).toBe(paystack === "on");
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("an early room tap with dates in the address, or while the weekend preset is on its way: the room, no calendar", () => {
+    arrive(["1"], { search: "?checkin=2027-11-12&checkout=2027-11-14" });
+    expect([states[TIER], states[OPEN], states[CHECK_IN]]).toEqual([startingTier(1), false, "2027-11-12"]);
+    presetPending = true;
+    arrive(["1"]);
+    expect([states[TIER], states[OPEN]]).toEqual([startingTier(1), false]);
+  });
+
+  it("an early room tap with a stay kept from another page: the tapped room, and no calendar, scroll or focus", () => {
+    arrive(["1"], { kept: JSON.stringify({ rooms: 2, checkIn: "2027-11-12", checkOut: "2027-11-14" }) });
+    expect([states[TIER], states[OPEN]]).toEqual([startingTier(1), false]);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("no early tap, or one that is not a control: the card as it loads", () => {
+    for (const taps of [undefined, [], ["reserve", "7"]]) {
+      arrive(taps);
+      expect([states[TIER], states[OPEN]], JSON.stringify(taps)).toEqual([null, false]);
+    }
+    expect(scroll).not.toHaveBeenCalled();
   });
 
   it("no free weekend to fill in: the next room tap opens the calendar", () => {
